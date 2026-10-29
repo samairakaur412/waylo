@@ -9639,3 +9639,550 @@ a {
   outline: 2px solid var(--color-primary-lavender, #9373C8) !important;
   outline-offset: 2px !important;
 }
+
+
+/* ==========================================================================
+   CARD: DAILY HABITS (Restored Styling & Layout)
+   ========================================================================== */
+
+.card-habits {
+  position: relative !important;
+  background-color: #ffffff !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  border-radius: var(--radius-xl, 16px) !important;
+  padding: 16px 20px !important;
+  box-shadow: 0 1px 3px rgba(36, 52, 77, 0.05) !important;
+  border: 1px solid rgba(183, 167, 216, 0.35) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+@media (min-width: 769px) {
+  .dashboard-grid .card-habits {
+    height: 380px !important;
+    min-height: 380px !important;
+    max-height: 380px !important;
+  }
+}
+
+/* 1. Habits Header */
+.card-habits .card-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+  flex-shrink: 0 !important;
+  flex-wrap: nowrap !important;
+}
+
+.card-habits .card-title-group {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+
+.card-habits .card-title {
+  color: var(--color-deep-navy, #24344D) !important;
+  font-family: var(--font-heading, "Bricolage Grotesque", sans-serif) !important;
+  font-size: 1.1rem !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+}
+
+.card-habits #habitsCountLabel,
+.card-habits .card-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  background-color: #EDE8F5 !important;
+  color: var(--color-primary-lavender, #9373C8) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+  line-height: 1.3 !important;
+  border: 1px solid rgba(183, 167, 216, 0.3) !important;
+}
+
+.card-habits .habits-header-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+}
+
+.card-habits #aiSuggestHabitsBtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  border: 1px solid rgba(183, 167, 216, 0.4) !important;
+  color: var(--color-primary-lavender, #9373C8) !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+  transition: all var(--transition-fast) !important;
+}
+
+.card-habits #aiSuggestHabitsBtn:hover {
+  background-color: #EDE8F5 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  transform: translateY(-1px) !important;
+}
+
+.card-habits #aiSuggestHabitsBtn svg,
+.card-habits #aiSuggestHabitsBtn i {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.card-habits #openAddHabitBtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 30px !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  background-color: var(--color-primary-lavender, #9373C8) !important;
+  color: #ffffff !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  border: none !important;
+  cursor: pointer !important;
+  transition: all var(--transition-fast) !important;
+  box-shadow: 0 2px 6px var(--color-primary-lavender-glow) !important;
+  white-space: nowrap !important;
+}
+
+.card-habits #openAddHabitBtn:hover {
+  background-color: var(--color-primary-lavender-hover, #7E5EB6) !important;
+  transform: translateY(-1px) !important;
+}
+
+/* 2. Habits Content Container */
+.habits-content {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+/* 3. Horizontal Progress Bar */
+.habits-progress-wrap {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  width: 100% !important;
+  margin-bottom: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.habits-progress-track {
+  flex: 1 1 auto !important;
+  height: 6px !important;
+  background-color: #EDE8F5 !important;
+  border-radius: 999px !important;
+  overflow: hidden !important;
+  position: relative !important;
+}
+
+.habits-progress-fill {
+  height: 100% !important;
+  background-color: var(--color-primary-lavender, #9373C8) !important;
+  border-radius: 999px !important;
+  transition: width 0.3s ease !important;
+  min-width: 0 !important;
+}
+
+.habits-progress-percent {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  min-width: 32px !important;
+  text-align: right !important;
+  flex-shrink: 0 !important;
+}
+
+/* 4. Add Habit Inline Form */
+.quick-habit-inline-form {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-bottom: 8px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+  flex-shrink: 0 !important;
+}
+
+#quickHabitInput {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  background-color: #ffffff !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.82rem !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  outline: none !important;
+  transition: all var(--transition-fast) !important;
+  box-sizing: border-box !important;
+}
+
+#quickHabitInput::placeholder {
+  color: var(--color-pending-slate, #66758A) !important;
+  opacity: 0.8 !important;
+}
+
+#quickHabitInput:focus {
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  box-shadow: 0 0 0 2px var(--color-primary-lavender-glow) !important;
+}
+
+#quickHabitCategory {
+  width: 105px !important;
+  min-width: 105px !important;
+  height: 32px !important;
+  padding: 0 24px 0 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  background-color: #ffffff !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  outline: none !important;
+  cursor: pointer !important;
+  transition: all var(--transition-fast) !important;
+  box-sizing: border-box !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2366758A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 8px center !important;
+  flex-shrink: 0 !important;
+}
+
+#quickHabitCategory:focus {
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  box-shadow: 0 0 0 2px var(--color-primary-lavender-glow) !important;
+}
+
+.quick-habit-inline-form .inline-submit-btn {
+  position: static !important;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  background-color: var(--color-primary-lavender, #9373C8) !important;
+  color: #ffffff !important;
+  border: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  transition: all var(--transition-fast) !important;
+  flex-shrink: 0 !important;
+  padding: 0 !important;
+}
+
+.quick-habit-inline-form .inline-submit-btn:hover {
+  background-color: var(--color-primary-lavender-hover, #7E5EB6) !important;
+  transform: translateY(-1px) !important;
+}
+
+.quick-habit-inline-form .inline-submit-btn svg,
+.quick-habit-inline-form .inline-submit-btn i {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+/* 5. Habits List & Internal Scrolling */
+.habits-list {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 2px 0 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  overflow-y: auto !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+
+.habits-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.habits-list::-webkit-scrollbar-thumb {
+  background: rgba(183, 167, 216, 0.4);
+  border-radius: 4px;
+}
+
+.habit-empty-state {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 24px 16px !important;
+  text-align: center !important;
+  color: var(--color-pending-slate, #66758A) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.85rem !important;
+}
+
+/* 6. Compact Habit Rows */
+.habit-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 6px 10px !important;
+  background-color: #ffffff !important;
+  border: 1px solid rgba(183, 167, 216, 0.35) !important;
+  border-radius: 10px !important;
+  gap: 8px !important;
+  transition: all var(--transition-fast) !important;
+  box-sizing: border-box !important;
+}
+
+.habit-row:hover {
+  border-color: rgba(147, 115, 200, 0.5) !important;
+  background-color: #FAFAFD !important;
+}
+
+.habit-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+/* Checkbox */
+.habit-toggle {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  width: 17px !important;
+  height: 17px !important;
+  border: 1.8px solid var(--color-pending-slate, #66758A) !important;
+  border-radius: 4px !important;
+  background-color: #ffffff !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  outline: none !important;
+  margin: 0 !important;
+  flex-shrink: 0 !important;
+  transition: all var(--transition-fast) !important;
+  position: relative !important;
+}
+
+.habit-toggle:hover {
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  transform: scale(1.06) !important;
+}
+
+.habit-toggle:focus-visible {
+  outline: 2px solid var(--color-primary-lavender, #9373C8) !important;
+  outline-offset: 1px !important;
+}
+
+.habit-toggle:checked {
+  background-color: var(--color-completed-teal, #087F8C) !important;
+  border-color: var(--color-completed-teal, #087F8C) !important;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E") !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  background-size: 11px 11px !important;
+}
+
+/* Category Icons */
+.category-icon-box {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  background-color: #EDE8F5 !important;
+  color: var(--color-primary-lavender, #9373C8) !important;
+}
+
+.category-icon-box svg,
+.category-icon-box i {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+.category-icon-box.cat-health, .category-icon-box.health { background-color: #CCFBF1 !important; color: #087F8C !important; }
+.category-icon-box.cat-fitness, .category-icon-box.fitness { background-color: #FFEDD5 !important; color: #EA580C !important; }
+.category-icon-box.cat-learning, .category-icon-box.learning { background-color: #FEF3C7 !important; color: #B96A08 !important; }
+.category-icon-box.cat-reading, .category-icon-box.reading { background-color: #E0F2FE !important; color: #0284C7 !important; }
+.category-icon-box.cat-focus, .category-icon-box.focus { background-color: #EDE8F5 !important; color: #9373C8 !important; }
+.category-icon-box.cat-wellness, .category-icon-box.wellness { background-color: #EDE8F5 !important; color: #9373C8 !important; }
+.category-icon-box.cat-self-care { background-color: #EDE8F5 !important; color: #9373C8 !important; }
+.category-icon-box.cat-other, .category-icon-box.other { background-color: #F1F5F9 !important; color: #66758A !important; }
+
+/* Habit Info */
+.habit-info {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 1px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+.habit-title-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-wrap: wrap !important;
+  min-width: 0 !important;
+}
+
+.habit-name {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.84rem !important;
+  font-weight: 600 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  line-height: 1.3 !important;
+  word-break: break-word !important;
+  transition: all var(--transition-fast) !important;
+}
+
+.habit-name.completed {
+  text-decoration: line-through !important;
+  color: var(--color-pending-slate, #66758A) !important;
+  font-weight: 500 !important;
+}
+
+/* 7. Streak Badges & Meta */
+.habit-streak-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  padding: 1px 6px !important;
+  border-radius: 999px !important;
+  background-color: #EDE8F5 !important;
+  color: var(--color-primary-lavender, #9373C8) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  border: 1px solid rgba(183, 167, 216, 0.4) !important;
+}
+
+.habit-streak-badge.zero {
+  background-color: #F1F5F9 !important;
+  color: var(--color-pending-slate, #66758A) !important;
+  border-color: rgba(102, 117, 138, 0.2) !important;
+  font-weight: 600 !important;
+}
+
+.habit-fresh-start-tag {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 1px 6px !important;
+  border-radius: 999px !important;
+  background-color: #E6F4EA !important;
+  color: #137333 !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.68rem !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+}
+
+.habit-meta-group {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-wrap: wrap !important;
+}
+
+.habit-freq-pill {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.72rem !important;
+  font-weight: 500 !important;
+  color: var(--color-pending-slate, #66758A) !important;
+}
+
+.habit-off-day-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 1px 5px !important;
+  border-radius: 4px !important;
+  background-color: #F1F5F9 !important;
+  color: var(--color-pending-slate, #66758A) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.68rem !important;
+  font-weight: 600 !important;
+}
+
+.habit-longest-streak {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.72rem !important;
+  font-weight: 500 !important;
+  color: var(--color-pending-slate, #66758A) !important;
+}
+
+/* 8. Action Buttons (Edit / Delete) */
+.habit-right {
+  display: flex !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+}
+
+.habit-actions,
+.habit-row .habit-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  opacity: 1 !important;
+}
+
+.habit-actions .task-action-btn {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: transparent !important;
+  border: none !important;
+  color: var(--color-pending-slate, #66758A) !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+  transition: all var(--transition-fast) !important;
+}
+
+.habit-actions .task-action-btn:hover {
+  background-color: #EDE8F5 !important;
+  color: var(--color-primary-lavender, #9373C8) !important;
+  transform: translateY(-1px) !important;
+}
+
+.habit-actions .task-action-btn.delete-habit-btn:hover {
+  background-color: #FEE2E2 !important;
+  color: #DC2626 !important;
+}
+
+.habit-actions .task-action-btn svg,
+.habit-actions .task-action-btn i {
+  width: 12px !important;
+  height: 12px !important;
+}
