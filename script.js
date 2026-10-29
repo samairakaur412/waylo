@@ -2043,14 +2043,14 @@
           platEl.setAttribute('aria-label', `Step ${plat.stepIndex}: ${task.title} (Next Up)`);
           if (badge) {
             badge.className = 'island-badge next-target';
-            badge.textContent = plat.stepIndex;
+            badge.innerHTML = `<span>${plat.stepIndex}</span><svg class="badge-dir-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="9 6 15 12 9 18"></polyline></svg>`;
             badge.title = `Step ${plat.stepIndex}: Next Target`;
           }
           if (tooltip) {
             tooltip.innerHTML = `
               <div class="tooltip-header">
                 <span class="tooltip-step">Step ${plat.stepIndex}</span>
-                <span class="tooltip-status-pill status-next">Next Up</span>
+                <span class="tooltip-status-pill status-next">Next Up &rarr;</span>
               </div>
               <div class="tooltip-title">${escapeHtml(task.title)}</div>
             `;
@@ -2061,7 +2061,7 @@
           platEl.setAttribute('aria-label', `Step ${plat.stepIndex}: ${task.title} (Pending)`);
           if (badge) {
             badge.className = 'island-badge neutral';
-            badge.textContent = plat.stepIndex;
+            badge.innerHTML = `<span>${plat.stepIndex}</span>`;
             badge.title = `Step ${plat.stepIndex}: Pending`;
           }
           if (tooltip) {
@@ -2434,14 +2434,14 @@
     }
   }
 
-  function renderTaskRowHtml(task) {
+  function renderTaskRowHtml(task, isNextStep = false) {
     const catMeta = CATEGORIES[task.category] || CATEGORIES.other;
     const priorityClass = task.priority && task.priority !== 'none' ? `priority-${task.priority.toLowerCase()}` : '';
 
     return `
-      <li class="task-item ${task.completed ? 'completed' : ''}" data-id="${task.id}">
+      <li class="task-item ${task.completed ? 'completed' : ''} ${isNextStep ? 'is-next-step' : ''}" data-id="${task.id}">
         <div class="task-item-left">
-          <button type="button" class="task-check-circle-btn" data-id="${task.id}" aria-label="${task.completed ? 'Mark step incomplete' : 'Mark step complete'}">
+          <button type="button" class="task-check-circle-btn ${task.completed ? 'checked' : ''}" data-id="${task.id}" aria-label="${task.completed ? 'Mark step incomplete (Completed)' : (isNextStep ? 'Mark step complete (Next Up)' : 'Mark step complete (Pending)')}">
             <i data-lucide="check" class="check-tick-icon"></i>
           </button>
           <div class="category-icon-box ${catMeta.className}" title="Category: ${catMeta.name}">
@@ -2450,6 +2450,7 @@
           <div class="task-info" data-id="${task.id}" title="${escapeHtml(task.title)}">
             <span class="task-text" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</span>
             <div class="task-meta-group">
+              ${isNextStep ? `<span class="priority-pill priority-next-up" style="background: rgba(185, 106, 8, 0.12); color: #B96A08; border: 1px solid rgba(185, 106, 8, 0.35); font-weight: 700;">&rarr; Next Up</span>` : ''}
               ${task.priority && task.priority !== 'none' ? `<span class="priority-pill ${priorityClass}">${escapeHtml(task.priority)}</span>` : ''}
               <span class="task-time-pill"><i data-lucide="clock"></i> ${escapeHtml(task.time || 'Today')}</span>
             </div>
@@ -2485,6 +2486,7 @@
         state.journeys.forEach(journey => {
           const isActive = (journey.id === state.activeJourneyId);
           const steps = state.tasks.filter(t => t.journeyId === journey.id);
+          const firstIncompleteIdx = steps.findIndex(t => !t.completed);
           const completedCount = steps.filter(t => t.completed).length;
           const pct = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;
 
@@ -2494,7 +2496,7 @@
 
           const stepsHtml = steps.length === 0
             ? `<div class="journey-empty-steps">No steps yet. Add your first step below.</div>`
-            : steps.map(s => renderTaskRowHtml(s)).join('');
+            : steps.map((s, sIdx) => renderTaskRowHtml(s, isActive && sIdx === firstIncompleteIdx)).join('');
 
           card.innerHTML = `
             <div class="journey-header" data-journey-id="${journey.id}" role="button" tabindex="0" aria-expanded="${!journey.isCollapsed}">
