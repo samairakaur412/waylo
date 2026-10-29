@@ -1103,11 +1103,7 @@
       renderWeeklyAnalytics();
 
       // Re-render habits (today's checkboxes reset visually while preserving history)
-
       renderHabits();
-
-      showToast('A new day begins on the mountain! 🌅', 'info');
-
     }
 
   }
@@ -3724,14 +3720,11 @@
       const streakAfter = calculateHabitStreak(habit, todayDate);
       habit.longestStreak = Math.max(habit.longestStreak || 0, streakAfter, calculateLongestStreak(habit));
 
-      // Encouraging feedback:
-      // "When a streak restarts, show a subtle message such as 'A fresh start.'"
+      // Inline encouraging streak tag on habit card
       if (streakBefore === 0 && streakAfter === 1) {
         habit.justRestarted = true;
-        showToast('A fresh start. 🌱', 'success');
       } else {
         delete habit.justRestarted;
-        showToast(`${habit.name} completed! 🔥`, 'success');
       }
     } else {
       // Uncheck habit: recalculate dynamically without negative warning
