@@ -3662,10 +3662,14 @@ a {
   user-select: none;
   flex-shrink: 1;
   min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  align-self: stretch;
 }
 
 .islands-victory-banner.is-visible {
   display: flex;
+  align-items: stretch;
   opacity: 1;
   pointer-events: none;
   animation: victoryBannerFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -3677,6 +3681,8 @@ a {
 
 .islands-victory-banner.is-leaving {
   display: flex;
+  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   animation: victoryBannerFadeOut 0.45s ease-out forwards;
 }
@@ -3711,24 +3717,26 @@ a {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   background: rgba(15, 23, 42, 0.92);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(251, 191, 36, 0.40);
   border-radius: 14px;
-  padding: 6px 12px;
+  padding: 6px 10px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.30);
   color: #f8fafc;
-  max-width: 100%;
+  width: fit-content;
+  max-width: 320px;
+  height: 100%;
   box-sizing: border-box;
   white-space: nowrap;
 }
 
 .victory-banner-badge {
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
   border-radius: 50%;
   background: linear-gradient(135deg, #f59e0b, #d97706);
   display: flex;
@@ -3739,16 +3747,17 @@ a {
 }
 
 .victory-trophy-svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 .victory-banner-content {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-width: 0;
+  flex-shrink: 0;
   gap: 1px;
+  white-space: nowrap;
 }
 
 .victory-banner-tag {
@@ -3756,7 +3765,7 @@ a {
 }
 
 .victory-banner-title {
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: #ffffff;
   line-height: 1.2;
@@ -3765,7 +3774,7 @@ a {
 }
 
 .victory-banner-text {
-  font-size: 0.68rem;
+  font-size: 0.65rem;
   color: #cbd5e1;
   margin: 0;
   line-height: 1.2;
@@ -3775,21 +3784,21 @@ a {
 .victory-banner-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-left: 2px;
+  gap: 5px;
+  margin-left: 0;
 }
 
 .victory-action-btn.victory-btn-primary {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   background: linear-gradient(135deg, #f59e0b, #b45309);
   color: #ffffff;
-  font-size: 0.72rem;
+  font-size: 0.70rem;
   font-weight: 700;
   border: none;
   border-radius: 6px;
-  padding: 4px 9px;
+  padding: 4px 8px;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35);
   transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
@@ -3806,9 +3815,9 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
+  width: 21px;
+  height: 21px;
+  min-width: 21px;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -3847,19 +3856,27 @@ a {
   }
 
   .islands-victory-banner {
-    width: 100%;
-    max-width: 360px;
+    top: 0;
+    left: 0;
+    width: fit-content;
+    max-width: 100%;
+    transform: none;
+    align-self: auto;
+    height: auto;
   }
 
   .victory-banner-card {
+    height: auto;
+    min-height: 40px;
     padding: 5px 8px;
     gap: 6px;
-    width: 100%;
-    justify-content: space-between;
+    max-width: 100%;
+    width: fit-content;
+    white-space: nowrap;
   }
 
   .victory-banner-text {
-    white-space: normal;
+    white-space: nowrap;
   }
 }
 
@@ -3870,16 +3887,6 @@ a {
     animation: none !important;
     transition: opacity 0.15s ease !important;
     transform: none !important;
-  }
-}}
-  .victory-banner-card {
-    padding: 5px 9px;
-    gap: 7px;
-    flex-wrap: wrap;
-    justify-content: space-between;
-  }
-  .victory-banner-text {
-    white-space: normal;
   }
 }
 
@@ -3913,8 +3920,9 @@ a {
   z-index: 45;
   display: flex;
   flex-direction: row;
-  align-items: flex-start;
-  gap: 16px;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px 16px;
   pointer-events: none;
   max-width: calc(100% - 28px);
 }
@@ -7510,10 +7518,14 @@ a {
   user-select: none;
   flex-shrink: 1;
   min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  align-self: stretch;
 }
 
 .islands-victory-banner.is-visible {
   display: flex;
+  align-items: stretch;
   opacity: 1;
   visibility: visible;
   pointer-events: none;
@@ -7542,24 +7554,26 @@ a {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   background: rgba(15, 23, 42, 0.92);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(251, 191, 36, 0.40);
   border-radius: 14px;
-  padding: 6px 14px;
+  padding: 6px 10px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.30);
   color: #f8fafc;
-  max-width: 100%;
+  width: fit-content;
+  max-width: 320px;
+  height: 100%;
   box-sizing: border-box;
   white-space: nowrap;
 }
 
 .victory-banner-badge {
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
   border-radius: 50%;
   background: linear-gradient(135deg, #f59e0b, #d97706);
   display: flex;
@@ -7571,15 +7585,15 @@ a {
 }
 
 .victory-trophy-svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 .victory-banner-content {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-width: 0;
+  flex-shrink: 0;
   gap: 1px;
   white-space: nowrap;
 }
@@ -7589,7 +7603,7 @@ a {
 }
 
 .victory-banner-title {
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: #ffffff;
   line-height: 1.2;
@@ -7598,7 +7612,7 @@ a {
 }
 
 .victory-banner-text {
-  font-size: 0.68rem;
+  font-size: 0.65rem;
   color: #cbd5e1;
   margin: 0;
   line-height: 1.2;
@@ -7608,22 +7622,22 @@ a {
 .victory-banner-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-left: 2px;
+  gap: 5px;
+  margin-left: 0;
   flex-shrink: 0;
 }
 
 .victory-action-btn.victory-btn-primary {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   background: linear-gradient(135deg, #f59e0b, #b45309);
   color: #ffffff;
-  font-size: 0.72rem;
+  font-size: 0.70rem;
   font-weight: 700;
   border: none;
   border-radius: 6px;
-  padding: 5px 10px;
+  padding: 4px 8px;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35);
   transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
@@ -7640,9 +7654,9 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
+  width: 21px;
+  height: 21px;
+  min-width: 21px;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -7658,17 +7672,28 @@ a {
 }
 
 .victory-btn-icon {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
 }
 
 @media (max-width: 680px) {
+  .islands-top-row {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    max-width: calc(100% - 16px);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
   .islands-victory-banner {
     top: 0;
     left: 0;
-    width: 100%;
-    max-width: 320px;
+    width: fit-content;
+    max-width: 100%;
     transform: none;
+    align-self: auto;
+    height: auto;
   }
   .islands-victory-banner.is-visible {
     transform: none;
@@ -7677,13 +7702,16 @@ a {
     transform: none;
   }
   .victory-banner-card {
-    padding: 5px 9px;
-    gap: 7px;
-    flex-wrap: wrap;
-    justify-content: space-between;
+    height: auto;
+    min-height: 40px;
+    padding: 5px 8px;
+    gap: 6px;
+    max-width: 100%;
+    width: fit-content;
+    white-space: nowrap;
   }
   .victory-banner-text {
-    white-space: normal;
+    white-space: nowrap;
   }
 }
 

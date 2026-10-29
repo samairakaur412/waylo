@@ -1417,6 +1417,9 @@
     saveData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, state.activeJourneyId);
     saveData(STORAGE_KEYS.TASKS, state.tasks);
 
+    if (FloatingIslandsEngine.dismissedJourneyIds) {
+      FloatingIslandsEngine.dismissedJourneyIds.delete(journeyId);
+    }
     if (FloatingIslandsEngine.dismissVictoryCelebration) {
       FloatingIslandsEngine.dismissVictoryCelebration();
     }
@@ -1476,6 +1479,7 @@
     viewportHeight: 380,
     victoryTimeoutId: null,
     hasTriggeredVictory: false,
+    dismissedJourneyIds: new Set(),
 
     // Measures hero viewport dimensions
     updateDimensions() {
@@ -2130,6 +2134,20 @@
       });
     },
 
+    // Shows victory banner statically without replaying celebration animations
+    showVictoryBanner(totalSteps) {
+      const banner = document.getElementById('islandsVictoryBanner');
+      if (banner) {
+        const bannerText = document.getElementById('victoryBannerText');
+        if (bannerText) {
+          bannerText.textContent = `All ${totalSteps} steps completed`;
+        }
+        banner.classList.remove('is-leaving');
+        banner.classList.add('is-visible');
+        banner.setAttribute('aria-hidden', 'false');
+      }
+    },
+
     // Triggers the celebratory victory sequence on the summit island (Recovered Step 2265)
     triggerVictoryCelebration(totalSteps) {
       if (this.victoryTimeoutId) {
@@ -2138,7 +2156,13 @@
       }
       this.hasTriggeredVictory = true;
 
+      const activeJourney = (typeof getActiveJourney === 'function') ? getActiveJourney() : null;
+      if (activeJourney && this.dismissedJourneyIds) {
+        this.dismissedJourneyIds.delete(activeJourney.id);
+      }
+
       this.victoryTimeoutId = setTimeout(() => {
+        this.victoryTimeoutId = null;
         const gameWorld = dom.islandsGameWorld || document.getElementById('islandsGameWorld');
         if (!gameWorld) return;
 
@@ -2162,26 +2186,12 @@
           }
         }
 
-        const banner = document.getElementById('islandsVictoryBanner');
-        if (banner) {
-          const bannerText = document.getElementById('victoryBannerText');
-          if (bannerText) {
-            bannerText.textContent = `All ${totalSteps} steps completed`;
-          }
-          banner.classList.remove('is-leaving');
-          banner.classList.add('is-visible');
-          banner.setAttribute('aria-hidden', 'false');
-
-          // Auto-dismiss after approximately 5 seconds
-          this.victoryTimeoutId = setTimeout(() => {
-            this.dismissVictoryCelebration();
-          }, 5000);
-        }
+        this.showVictoryBanner(totalSteps);
       }, 420);
     },
 
     // Dismisses celebration banner and restores idle summit state (Recovered Step 2265)
-    dismissVictoryCelebration(bannerOnly = false) {
+    dismissVictoryCelebration(bannerOnly = false, userDismissed = false) {
       if (this.victoryTimeoutId) {
         clearTimeout(this.victoryTimeoutId);
         this.victoryTimeoutId = null;
@@ -2190,6 +2200,12 @@
       if (banner) {
         banner.classList.remove('is-visible');
         banner.setAttribute('aria-hidden', 'true');
+      }
+      if (userDismissed) {
+        const activeJourney = (typeof getActiveJourney === 'function') ? getActiveJourney() : null;
+        if (activeJourney && this.dismissedJourneyIds) {
+          this.dismissedJourneyIds.add(activeJourney.id);
+        }
       }
       if (!bannerOnly) {
         this.hasTriggeredVictory = false;
@@ -2423,6 +2439,20 @@
     const targetStep = total === 0 ? 0 : Math.min(completed, FloatingIslandsEngine.currentPlatforms.length - 1);
     const currentStep = FloatingIslandsEngine.currentStep !== undefined ? FloatingIslandsEngine.currentStep : 0;
 
+    const isComplete = total > 0 && completed === total;
+
+    if (!isComplete) {
+      if (FloatingIslandsEngine.dismissVictoryCelebration) {
+        FloatingIslandsEngine.dismissVictoryCelebration();
+      }
+    } else if (!isInteractiveToggle) {
+      // Keep banner visible while active journey remains 100% complete (without replaying animations)
+      const isDismissed = activeJourney && FloatingIslandsEngine.dismissedJourneyIds && FloatingIslandsEngine.dismissedJourneyIds.has(activeJourney.id);
+      if (!isDismissed && FloatingIslandsEngine.showVictoryBanner) {
+        FloatingIslandsEngine.showVictoryBanner(total);
+      }
+    }
+
     if (isInteractiveToggle && currentStep !== targetStep) {
       FloatingIslandsEngine.animateExplorerJump(currentStep, targetStep, isJumpForward);
     } else {
@@ -2620,6 +2650,9 @@
           FloatingIslandsEngine.triggerPlatformSparkles(taskStep);
         }
       } else {
+        if (FloatingIslandsEngine.dismissedJourneyIds && task.journeyId) {
+          FloatingIslandsEngine.dismissedJourneyIds.delete(task.journeyId);
+        }
         if (FloatingIslandsEngine.dismissVictoryCelebration) {
           FloatingIslandsEngine.dismissVictoryCelebration();
         }
@@ -5490,18 +5523,7 @@
     if (victoryNewJourneyBtn) {
       victoryNewJourneyBtn.addEventListener('click', () => {
         FloatingIslandsEngine.dismissVictoryCelebration();
-        const todayCard = document.getElementById('todayTasksCard') || dom.taskList;
-        if (todayCard) {
-          todayCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-        if (dom.quickTaskInlineForm) {
-          dom.quickTaskInlineForm.classList.add('active');
-          if (dom.quickTaskInput) {
-            dom.quickTaskInput.focus();
-          }
-        }
         if (typeof openCreateJourneyModal === 'function') openCreateJourneyModal();
-        showToast('Ready for your next adventure! Create a new journey to begin.', 'success');
       });
     }
 
