@@ -62,13 +62,14 @@
 }
 
 .header-brand .brand-title {
-  font-family: "Fredoka", sans-serif !important;
+  font-family: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   font-size: 1.80rem !important;
-  font-weight: 700 !important;
-  letter-spacing: -0.035em !important;
+  font-weight: 800 !important;
+  letter-spacing: -1.5px !important;
   color: #F8F3EA !important;
   line-height: 1 !important;
   margin: 0 !important;
+  text-transform: lowercase !important;
 }
 
 .brand-divider {
@@ -248,8 +249,11 @@
   --radius-full: 9999px;
 
   /* Typography Families */
-  --font-serif: "Fraunces", "Newsreader", "Georgia", serif;
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-heading: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-body);
+  --font-serif: var(--font-heading);
+  --font-logo: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
   /* Transitions */
   --transition-fast: 0.18s cubic-bezier(0.16, 1, 0.3, 1);
@@ -266,7 +270,7 @@
 
 html, body {
   height: 100%;
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
   background-color: var(--bg-app);
   color: var(--text-dark);
   line-height: 1.5;
@@ -274,8 +278,14 @@ html, body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  color: var(--text-dark);
+  letter-spacing: -0.015em;
+}
+
 button, input, select, textarea {
-  font: inherit;
+  font-family: var(--font-body);
   color: inherit;
 }
 
@@ -404,13 +414,14 @@ a {
 }
 
 .brand-title {
-  font-family: var(--font-serif);
+  font-family: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   font-size: 1.65rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 800 !important;
+  letter-spacing: -1.5px !important;
   color: #f7f6f2 !important;
   text-decoration: none !important;
   line-height: 1;
+  text-transform: lowercase !important;
 }
 
 .brand-tagline {
@@ -536,9 +547,12 @@ a {
 }
 
 .mobile-brand .brand-title {
-  font-family: var(--font-serif);
+  font-family: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   font-size: 1.3rem;
+  font-weight: 800 !important;
+  letter-spacing: -1.5px !important;
   color: #f7f6f2;
+  text-transform: lowercase !important;
 }
 
 .mobile-actions {
@@ -588,9 +602,9 @@ a {
 }
 
 .greeting-headline {
-  font-family: var(--font-serif);
+  font-family: var(--font-heading);
   font-size: 2.75rem;
-  font-weight: 500;
+  font-weight: 700;
   letter-spacing: -0.025em;
   color: var(--text-dark);
   line-height: 1.1;
@@ -1372,6 +1386,7 @@ a {
 }
 
 .card-title {
+  font-family: var(--font-heading);
   font-size: 1.15rem;
   font-weight: 700;
   letter-spacing: -0.015em;
@@ -2270,7 +2285,8 @@ a {
   color: #2E4057;
   letter-spacing: -0.02em;
   line-height: 1.1;
-  font-family: var(--font-heading, "Bricolage Grotesque", sans-serif);
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-desc {
@@ -2475,7 +2491,7 @@ a {
 }
 
 .timer-digits {
-  font-family: var(--font-heading);
+  font-family: var(--font-body, "DM Sans", sans-serif);
   font-size: 2.35rem;
   font-weight: 700;
   color: #2E4057;
@@ -2981,8 +2997,9 @@ a {
 }
 
 .modal-title {
-  font-family: var(--font-serif);
+  font-family: var(--font-heading);
   font-size: 1.35rem;
+  font-weight: 700;
   color: var(--text-dark);
 }
 
@@ -3073,7 +3090,7 @@ a {
   font-size: 1.1rem;
   font-weight: 600;
   color: var(--text-dark);
-  font-family: var(--font-serif);
+  font-family: var(--font-heading);
 }
 
 /* Search Palette Modal */
@@ -3920,7 +3937,7 @@ a {
 
 html, body {
   height: 100%;
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
   background-color: var(--bg-app);
   color: var(--text-dark);
   line-height: 1.5;
@@ -4058,13 +4075,14 @@ a {
 }
 
 .brand-title {
-  font-family: var(--font-serif);
+  font-family: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   font-size: 1.65rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 800 !important;
+  letter-spacing: -1.5px !important;
   color: #f7f6f2 !important;
   text-decoration: none !important;
   line-height: 1;
+  text-transform: lowercase !important;
 }
 
 .brand-tagline {
@@ -4190,9 +4208,12 @@ a {
 }
 
 .mobile-brand .brand-title {
-  font-family: var(--font-serif);
+  font-family: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   font-size: 1.3rem;
+  font-weight: 800 !important;
+  letter-spacing: -1.5px !important;
   color: #f7f6f2;
+  text-transform: lowercase !important;
 }
 
 .mobile-actions {
@@ -4242,9 +4263,9 @@ a {
 }
 
 .greeting-headline {
-  font-family: var(--font-serif);
+  font-family: var(--font-heading);
   font-size: 2.75rem;
-  font-weight: 500;
+  font-weight: 700;
   letter-spacing: -0.025em;
   color: var(--text-dark);
   line-height: 1.1;
@@ -4981,6 +5002,7 @@ a {
 }
 
 .card-title {
+  font-family: var(--font-heading);
   font-size: 1.15rem;
   font-weight: 700;
   letter-spacing: -0.015em;
@@ -5879,7 +5901,8 @@ a {
   color: #2E4057;
   letter-spacing: -0.02em;
   line-height: 1.1;
-  font-family: var(--font-heading, "Bricolage Grotesque", sans-serif);
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-desc {
@@ -6701,8 +6724,9 @@ a {
 }
 
 .modal-title {
-  font-family: var(--font-serif);
+  font-family: var(--font-heading);
   font-size: 1.35rem;
+  font-weight: 700;
   color: var(--text-dark);
 }
 
@@ -6793,7 +6817,7 @@ a {
   font-size: 1.1rem;
   font-weight: 600;
   color: var(--text-dark);
-  font-family: var(--font-serif);
+  font-family: var(--font-heading);
 }
 
 /* Search Palette Modal */
@@ -9061,7 +9085,8 @@ a {
 
 .card-focus .card-header .card-title {
   color: #2E4057 !important;
-  font-family: "Fredoka", sans-serif !important;
+  font-family: var(--font-heading) !important;
+  font-weight: 700 !important;
 }
 
 .focus-modes {
@@ -9075,6 +9100,7 @@ a {
 .focus-modes .mode-pill {
   padding: 5px 14px !important;
   border-radius: 999px !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
   font-size: 0.82rem !important;
   font-weight: 600 !important;
   color: #2E4057 !important;
@@ -9130,14 +9156,17 @@ a {
 }
 
 .timer-display {
-  font-family: "Fredoka", sans-serif !important;
-  font-size: 2.8rem !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 2.85rem !important;
   font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
   color: #2E4057 !important;
   line-height: 1 !important;
+  letter-spacing: -0.02em !important;
 }
 
 .timer-sublabel {
+  font-family: var(--font-body) !important;
   font-size: 0.78rem !important;
   font-weight: 700 !important;
   letter-spacing: 0.12em !important;
@@ -9155,13 +9184,18 @@ a {
 }
 
 .focus-actions .btn-start {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 38px !important;
+  padding: 0 28px !important;
+  border-radius: 999px !important;
   background-color: #9382C5 !important;
   color: #ffffff !important;
   border: none !important;
-  font-weight: 600 !important;
-  padding: 10px 28px !important;
-  border-radius: 999px !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
   font-size: 0.95rem !important;
+  font-weight: 600 !important;
   box-shadow: 0 4px 14px rgba(147, 130, 197, 0.35) !important;
   cursor: pointer !important;
   transition: all var(--transition-fast) !important;
@@ -9173,24 +9207,28 @@ a {
 }
 
 .focus-actions .btn-reset {
-  width: 40px !important;
-  height: 40px !important;
-  border-radius: 50% !important;
-  background-color: #ffffff !important;
-  border: 1px solid rgba(183, 167, 216, 0.4) !important;
-  color: #2E4057 !important;
-  display: flex !important;
+  display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
+  height: 38px !important;
+  padding: 0 22px !important;
+  min-width: 82px !important;
+  border-radius: 999px !important;
+  background-color: #ffffff !important;
+  border: 1px solid rgba(183, 167, 216, 0.5) !important;
+  color: #2E4057 !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.95rem !important;
+  font-weight: 600 !important;
   cursor: pointer !important;
-  font-size: 1.1rem !important;
   transition: all var(--transition-fast) !important;
 }
 
 .focus-actions .btn-reset:hover {
   background-color: #EDE8F5 !important;
+  border-color: #9382C5 !important;
   color: #9382C5 !important;
-  transform: rotate(-45deg) !important;
+  transform: translateY(-1px) !important;
 }
 
 .focus-ambient-toolbar {
