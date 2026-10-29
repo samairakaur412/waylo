@@ -1,0 +1,20 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Temporary files
+*.log
+.DS_Store
+Thumbs.db
+
+# Local backups
+*-backup/
+*-backup.zip

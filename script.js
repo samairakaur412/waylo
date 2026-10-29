@@ -1,0 +1,6570 @@
+/**
+
+ * UNSTUCK — Productivity & Mountain Journey Application
+
+ * Complete Functional Dashboard Controller
+
+ * Vanilla JavaScript (ES6+) with localStorage persistence
+
+ */
+
+
+
+(function () {
+
+  'use strict';
+
+
+
+  // ==========================================================================
+
+  // 1. Initial State, Storage & Date Utilities
+
+  // ==========================================================================
+
+
+
+  const STORAGE_KEYS = {
+
+    TASKS: 'unstuck_tasks_v1',
+
+    JOURNEYS: 'unstuck_journeys_v1',
+
+    ACTIVE_JOURNEY_ID: 'unstuck_active_journey_id_v1',
+
+    QUICK_TASKS_COLLAPSED: 'unstuck_quick_tasks_collapsed',
+
+    HABITS: 'unstuck_habits_v1',
+
+    FOCUS_TIME: 'unstuck_focus_time_seconds_v1',
+
+    JOURNEY_STEP: 'unstuck_journey_step_v1',
+
+    USER_NAME: 'unstuck_user_name',
+
+    ANALYTICS: 'unstuck_analytics_v1',
+
+    TIMER_STATE: 'unstuck_timer_state_v1'
+
+  };
+
+
+
+  /**
+
+   * Centralized Date & Time Utility
+
+   * Guarantees all calculations use the user's local timezone (NO UTC date shifting)
+
+   */
+
+  const DateUtils = {
+
+    // Formats date into local 'YYYY-MM-DD'
+
+    parseLocalDateString(str) {
+      if (!str || typeof str !== 'string') return new Date();
+      const parts = str.split('-').map(Number);
+      return new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0);
+    },
+
+    // Formats date into local 'YYYY-MM-DD'
+    getLocalDateString(d = new Date()) {
+
+      const year = d.getFullYear();
+
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+
+      const day = String(d.getDate()).padStart(2, '0');
+
+      return `${year}-${month}-${day}`;
+
+    },
+
+
+
+    // Formats header date, e.g. "Friday, 23 October 2026"
+
+    formatHeaderDate(d = new Date()) {
+
+      try {
+
+        return d.toLocaleDateString('en-US', {
+
+          weekday: 'long',
+
+          day: 'numeric',
+
+          month: 'long',
+
+          year: 'numeric'
+
+        });
+
+      } catch (e) {
+
+        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+        const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+        return `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+
+      }
+
+    },
+
+
+
+    // Dynamic greeting based on user's local hour
+
+    getGreetingWord(d = new Date()) {
+
+      const hour = d.getHours();
+
+      if (hour >= 5 && hour < 12) return 'Good morning';
+
+      if (hour >= 12 && hour < 17) return 'Good afternoon';
+
+      if (hour >= 17 && hour < 21) return 'Good evening';
+
+      return 'Good night';
+
+    },
+
+
+
+    // Returns 7 days for the current Monday–Sunday week
+
+    getCurrentWeekDays(baseDate = new Date()) {
+
+      const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+
+      const dayOfWeek = d.getDay(); // 0 is Sunday, 1 is Monday ...
+
+      const diffToMonday = (dayOfWeek + 6) % 7; // Monday = 0, Sun = 6
+
+      const monday = new Date(d);
+
+      monday.setDate(d.getDate() - diffToMonday);
+
+
+
+      const week = [];
+
+      const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+      const todayStr = this.getLocalDateString(baseDate);
+
+
+
+      for (let i = 0; i < 7; i++) {
+
+        const curr = new Date(monday);
+
+        curr.setDate(monday.getDate() + i);
+
+        const dateString = this.getLocalDateString(curr);
+
+        week.push({
+          name: dayNames[i],
+          fullName: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][i],
+
+          date: curr,
+
+          dateString: dateString,
+
+          isToday: dateString === todayStr,
+
+          dayOfMonth: curr.getDate(),
+
+          monthName: curr.toLocaleString('en-US', { month: 'short' })
+
+        });
+
+      }
+
+      return week;
+    },
+
+    // Generates 12 most recent weeks (84 calendar days) ending on current week Sunday
+    getLast12Weeks(baseDate = new Date()) {
+      const todayStr = this.getLocalDateString(baseDate);
+      const dayOfWeek = baseDate.getDay();
+      const diffToMonday = (dayOfWeek + 6) % 7; // Monday = 0, Sunday = 6
+      
+      const currentMonday = new Date(baseDate);
+      currentMonday.setDate(baseDate.getDate() - diffToMonday);
+
+      // Start from Monday 11 weeks prior (total 12 weeks = 84 days)
+      const startMonday = new Date(currentMonday);
+      startMonday.setDate(currentMonday.getDate() - (11 * 7));
+
+      const weeks = [];
+      const allDays = [];
+      const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+      for (let w = 0; w < 12; w++) {
+        const weekDays = [];
+        for (let d = 0; d < 7; d++) {
+          const curr = new Date(startMonday);
+          curr.setDate(startMonday.getDate() + (w * 7) + d);
+          const dateString = this.getLocalDateString(curr);
+          const isToday = dateString === todayStr;
+          const isFuture = dateString > todayStr;
+          const dayObj = {
+            date: curr,
+            dateString: dateString,
+            isToday: isToday,
+            isFuture: isFuture,
+            dayOfMonth: curr.getDate(),
+            monthName: curr.toLocaleString('en-US', { month: 'short' }),
+            dayName: dayNames[d],
+            weekIndex: w,
+            dayOfWeekIndex: d
+          };
+          weekDays.push(dayObj);
+          allDays.push(dayObj);
+        }
+        weeks.push(weekDays);
+      }
+
+      return {
+        weeks,
+        allDays,
+        startDate: allDays[0],
+        endDate: allDays[allDays.length - 1]
+      };
+    }
+  };
+
+
+
+  // 15 Expanded Categories with Lucide icons and distinct styling classes
+
+  const CATEGORIES = {
+
+    study: { name: 'Study', icon: 'graduation-cap', className: 'cat-study' },
+
+    work: { name: 'Work', icon: 'briefcase', className: 'cat-work' },
+
+    coding: { name: 'Coding', icon: 'code', className: 'cat-coding' },
+
+    fitness: { name: 'Fitness', icon: 'dumbbell', className: 'cat-fitness' },
+
+    reading: { name: 'Reading', icon: 'book-open', className: 'cat-reading' },
+
+    planning: { name: 'Planning', icon: 'compass', className: 'cat-planning' },
+
+    'self-care': { name: 'Self-Care', icon: 'sparkles', className: 'cat-self-care' },
+
+    personal: { name: 'Personal', icon: 'user', className: 'cat-personal' },
+
+    finance: { name: 'Finance', icon: 'wallet', className: 'cat-finance' },
+
+    creative: { name: 'Creative', icon: 'palette', className: 'cat-creative' },
+
+    social: { name: 'Social', icon: 'users', className: 'cat-social' },
+
+    health: { name: 'Health', icon: 'heart', className: 'cat-health' },
+
+    household: { name: 'Household', icon: 'home', className: 'cat-household' },
+
+    learning: { name: 'Learning', icon: 'lightbulb', className: 'cat-learning' },
+
+    other: { name: 'Other', icon: 'tag', className: 'cat-other' }
+
+  };
+
+
+
+  // Migration helper: migrates legacy category 'code' to 'coding'
+
+  function normalizeCategory(cat) {
+
+    if (!cat) return 'other';
+
+    const lower = String(cat).toLowerCase().trim();
+
+    if (lower === 'code') return 'coding';
+
+    if (CATEGORIES[lower]) return lower;
+
+    return 'other';
+
+  }
+
+
+
+  // Seed tasks
+
+  const DEFAULT_TASKS = [
+
+    { id: 'task-1', title: 'Gym workout', category: 'fitness', time: '8:00 AM', priority: 'medium', completed: true, completedAt: '2026-10-23T08:30:00' },
+
+    { id: 'task-2', title: 'Edit podcast teaser', category: 'work', time: '10:30 AM', priority: 'high', completed: true, completedAt: '2026-10-23T11:00:00' },
+
+    { id: 'task-3', title: 'DSA algorithm practice', category: 'coding', time: '1:00 PM', priority: 'high', completed: false },
+
+    { id: 'task-4', title: 'Read 20 pages', category: 'reading', time: '6:00 PM', priority: 'low', completed: false },
+
+    { id: 'task-5', title: 'Plan tomorrow', category: 'planning', time: '9:00 PM', priority: 'medium', completed: false }
+
+  ];
+
+
+
+  // Seed habits with persistent local-date history
+
+  const todayDateString = DateUtils.getLocalDateString();
+
+  const DEFAULT_HABITS = [
+
+    { id: 'habit-1', name: 'Workout', category: 'fitness', frequency: 'daily', completionHistory: [todayDateString] },
+
+    { id: 'habit-2', name: 'Read 15 mins', category: 'reading', frequency: 'daily', completionHistory: [] },
+
+    { id: 'habit-3', name: 'No Junk Food', category: 'health', frequency: 'daily', completionHistory: [todayDateString] },
+
+    { id: 'habit-4', name: 'Sleep 8+ hours', category: 'self-care', frequency: 'daily', completionHistory: [] },
+
+    { id: 'habit-5', name: 'Drink 2L Water', category: 'health', frequency: 'daily', completionHistory: [todayDateString] }
+
+  ];
+
+
+
+  // Curated 32 Daily Motivational Quotes (verified authors & Unstuck credits)
+
+  const QUOTES = [
+
+    { text: 'Discipline today builds the freedom you want tomorrow.', author: 'Marcus Aurelius' },
+
+    { text: 'We are what we repeatedly do. Excellence, then, is not an act, but a habit.', author: 'Will Durant' },
+
+    { text: 'Small disciplines repeated with consistency every day lead to great achievements.', author: 'John C. Maxwell' },
+
+    { text: 'Action is the foundational key to all success.', author: 'Pablo Picasso' },
+
+    { text: 'You do not rise to the level of your goals. You fall to the level of your systems.', author: 'James Clear' },
+
+    { text: 'The secret of getting ahead is getting started.', author: 'Mark Twain' },
+
+    { text: 'Focus is a muscle. The more you protect your attention, the stronger it becomes.', author: 'Cal Newport' },
+
+    { text: 'It does not matter how slowly you go as long as you do not stop.', author: 'Confucius' },
+
+    { text: 'Success is the sum of small efforts, repeated day in and day out.', author: 'Robert Collier' },
+
+    { text: 'Start where you are. Use what you have. Do what you can.', author: 'Arthur Ashe' },
+
+    { text: 'A year from now you may wish you had started today.', author: 'Karen Lamb' },
+
+    { text: 'Simplicity boils down to two steps: Identify the essential. Eliminate the rest.', author: 'Leo Babauta' },
+
+    { text: 'Energy flows where attention goes.', author: 'Tony Robbins' },
+
+    { text: 'Amateurs sit and wait for inspiration, the rest of us just get up and go to work.', author: 'Stephen King' },
+
+    { text: 'The best time to plant a tree was 20 years ago. The second best time is now.', author: 'Chinese Proverb' },
+
+    { text: 'Do what you can, with what you have, where you are.', author: 'Theodore Roosevelt' },
+
+    { text: 'Motivation gets you started. Habit is what keeps you going.', author: 'Jim Ryun' },
+
+    { text: 'Great things are done by a series of small things brought together.', author: 'Vincent van Gogh' },
+
+    { text: 'Patience and persistence have a magical effect before which difficulties disappear.', author: 'John Quincy Adams' },
+
+    { text: "You don't have to be extreme, just consistent.", author: 'Unstuck' },
+
+    { text: 'Peace of mind arrives the moment you turn intentions into quiet action.', author: 'Unstuck' },
+
+    { text: 'Every task completed is a step higher on the mountain.', author: 'Unstuck' },
+
+    { text: 'Courage is not the absence of fear, but the triumph over it.', author: 'Nelson Mandela' },
+
+    { text: 'The obstacle in the path becomes the path.', author: 'Ryan Holiday' },
+
+    { text: 'Rest when you are weary. Refresh and renew yourself, then get back to work.', author: 'Ralph Marston' },
+
+    { text: 'Clarity comes from engagement, not thought.', author: 'Marie Forleo' },
+
+    { text: 'One small positive thought in the morning can change your whole day.', author: 'Dalai Lama' },
+
+    { text: "Don't count the days, make the days count.", author: 'Muhammad Ali' },
+
+    { text: 'Focus on being productive instead of busy.', author: 'Tim Ferriss' },
+
+    { text: 'The secret of your future is hidden in your daily routine.', author: 'Mike Murdock' },
+
+    { text: 'Little by little, one travels far.', author: 'J.R.R. Tolkien' },
+
+    { text: 'Focus on the step in front of you, not the whole mountain.', author: 'Unstuck' }
+
+  ];
+
+
+
+  // Six Journey Milestones (Clarity, Plan, Build, Improve, Stay Consistent, Summit)
+
+  const MILESTONES_DATA = [
+
+    { id: 1, name: 'Clarity', subtitle: 'Step 1 • Basecamp', desc: 'Define your priorities and eliminate what does not serve your focus.', threshold: 0.18, status: 'Completed' },
+
+    { id: 2, name: 'Plan', subtitle: 'Step 2 • The Trailhead', desc: 'Structure your day into clear, bite-sized tasks.', threshold: 0.36, status: 'Completed' },
+
+    { id: 3, name: 'Build', subtitle: 'Step 3 • Mid-Mountain', desc: 'Execute deep work sessions with steady momentum.', threshold: 0.54, status: 'Active Focus' },
+
+    { id: 4, name: 'Improve', subtitle: 'Step 4 • High Plateau', desc: 'Refine your systems and celebrate incremental wins.', threshold: 0.68, status: 'Upcoming' },
+
+    { id: 5, name: 'Stay Consistent', subtitle: 'Step 5 • The Ridge', desc: 'Protect daily habits and maintain your streak.', threshold: 0.84, status: 'Upcoming' },
+
+    { id: 6, name: 'Summit', subtitle: 'Step 6 • The Summit', desc: 'Goal achieved: quiet confidence and peak productivity.', threshold: 1.0, status: 'Summit Goal' }
+
+  ];
+
+
+
+  // Seed analytics if empty
+
+  const DEFAULT_ANALYTICS = {
+
+    focusSessions: [
+
+      { date: todayDateString, minutes: 25 },
+
+      { date: '2026-10-22', minutes: 50 },
+
+      { date: '2026-10-21', minutes: 35 }
+
+    ],
+
+    taskCompletions: [
+
+      { id: 'task-1', title: 'Gym workout', date: todayDateString, timestamp: Date.now() - 14400000 },
+
+      { id: 'task-2', title: 'Edit podcast teaser', date: todayDateString, timestamp: Date.now() - 7200000 }
+
+    ]
+
+  };
+
+
+
+  function loadData(key, fallback) {
+
+    try {
+
+      const data = localStorage.getItem(key);
+
+      if (!data) return fallback;
+
+      const parsed = JSON.parse(data);
+
+      return parsed !== null && parsed !== undefined ? parsed : fallback;
+
+    } catch (e) {
+
+      console.warn('LocalStorage read error for key', key, e);
+
+      return fallback;
+
+    }
+
+  }
+
+
+
+  function saveData(key, value) {
+
+    try {
+
+      localStorage.setItem(key, JSON.stringify(value));
+
+    } catch (e) {
+
+      console.warn('LocalStorage save error for key', key, e);
+
+    }
+
+  }
+
+
+
+  // Default Seed Journeys
+  const DEFAULT_JOURNEYS = [
+    {
+      id: 'journey-1',
+      title: 'Peak Expedition',
+      isCollapsed: true,
+      createdAt: '2026-10-23T08:00:00'
+    }
+  ];
+
+  // Load and migrate tasks
+  const rawTasks = loadData(STORAGE_KEYS.TASKS, DEFAULT_TASKS);
+  let tasks = rawTasks.map(t => ({
+    ...t,
+    category: normalizeCategory(t.category),
+    priority: t.priority || 'medium',
+    time: t.time || 'Anytime',
+    journeyId: t.journeyId !== undefined ? t.journeyId : null
+  }));
+
+  // Load and normalize journeys
+  const rawJourneys = loadData(STORAGE_KEYS.JOURNEYS, null);
+  let journeys;
+  if (!rawJourneys || !Array.isArray(rawJourneys) || rawJourneys.length === 0) {
+    journeys = DEFAULT_JOURNEYS;
+    saveData(STORAGE_KEYS.JOURNEYS, journeys);
+
+    // If fresh journeys and no task has journeyId, seed initial steps for journey-1
+    if (!tasks.some(t => t.journeyId === 'journey-1')) {
+      tasks.push(
+        { id: 'step-1', title: 'Basecamp preparations', category: 'planning', time: '8:00 AM', priority: 'high', completed: true, completedAt: '2026-10-28T08:30:00', journeyId: 'journey-1' },
+        { id: 'step-2', title: 'Ascend the misty crag', category: 'work', time: '11:00 AM', priority: 'medium', completed: true, completedAt: '2026-10-28T11:00:00', journeyId: 'journey-1' },
+        { id: 'step-3', title: 'Summit sky castle', category: 'coding', time: '2:00 PM', priority: 'high', completed: false, journeyId: 'journey-1' }
+      );
+    }
+  } else {
+    journeys = rawJourneys;
+  }
+  saveData(STORAGE_KEYS.TASKS, tasks);
+
+  const rawActiveJourneyId = loadData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, null);
+  const activeJourneyId = (rawActiveJourneyId && journeys.some(j => j.id === rawActiveJourneyId))
+    ? rawActiveJourneyId
+    : (journeys[0] ? journeys[0].id : null);
+
+
+
+  // Load and normalize habits
+
+  const rawHabits = loadData(STORAGE_KEYS.HABITS, DEFAULT_HABITS);
+
+  const habits = rawHabits.map(h => ({
+
+    ...h,
+
+    category: normalizeCategory(h.category),
+
+    frequency: h.frequency || 'daily',
+
+    completionHistory: Array.isArray(h.completionHistory) ? h.completionHistory : []
+
+  }));
+
+  saveData(STORAGE_KEYS.HABITS, habits);
+
+
+
+  // Load analytics
+
+  const analytics = loadData(STORAGE_KEYS.ANALYTICS, DEFAULT_ANALYTICS);
+
+
+
+  // Global State
+
+  const state = {
+
+    userName: loadData(STORAGE_KEYS.USER_NAME, null),
+
+    tasks: tasks,
+
+    journeys: journeys,
+
+    activeJourneyId: activeJourneyId,
+
+    quickTasksCollapsed: loadData(STORAGE_KEYS.QUICK_TASKS_COLLAPSED, false),
+
+    habits: habits,
+
+    analytics: analytics,
+
+    lastKnownDateString: todayDateString,
+
+    explorer: {
+
+      currentRatio: 0,
+
+      isJumping: false,
+
+      jumpAnimationId: null
+
+    },
+
+    timer: {
+
+      mode: 'pomodoro', // 'pomodoro' | 'deepwork' | 'custom'
+
+      duration: 1500,
+
+      remaining: 1500,
+
+      customMinutes: 45,
+
+      isRunning: false,
+
+      intervalId: null,
+
+      targetEndTime: null
+
+    },
+
+    ambientSound: {
+      isPlaying: false,
+      currentTrack: 'rain',
+      volume: 0.5,
+      audioElement: null
+    },
+
+    chatMessages: [
+
+      {
+
+        sender: 'bot',
+
+        html: '<p>Welcome! I am <strong>UNSTUCK AI</strong>. I can break down big, overwhelming projects into manageable steps, or suggest powerful daily habits.</p><p class="ai-demo-note">⚡ <em>Operating in Demo Mode: Real task breakdown active. Connect your API key in settings for live LLM.</em></p>'
+
+      }
+
+    ],
+
+    selectedWeeklyDay: todayDateString
+
+  };
+
+
+
+  // ==========================================================================
+
+  // 2. DOM Elements & Selectors
+
+  // ==========================================================================
+
+
+
+  const dom = {
+
+    // Header & Greeting
+
+    currentDateDisplay: document.getElementById('currentDateDisplay'),
+
+    greetingText: document.getElementById('greetingText'),
+
+    userNameBtn: document.getElementById('userNameBtn'),
+
+    journeyStatusSubtext: document.getElementById('journeyStatusSubtext'),
+
+    userProfileBtn: document.getElementById('userProfileBtn'),
+
+    mobileProfileBtn: document.getElementById('mobileProfileBtn'),
+
+
+
+    // Floating Islands Game Scene & Explorer
+
+    mountainHeroCard: document.getElementById('mountainHeroCard'),
+
+    floatingIslandsContainer: document.getElementById('floatingIslandsContainer'),
+
+    islandsGameWorld: document.getElementById('islandsGameWorld'),
+
+    islandsPlatformsContainer: document.getElementById('islandsPlatformsContainer'),
+
+    explorerCharacter: document.getElementById('explorerCharacter'),
+
+    explorerSpeechBubble: document.getElementById('explorerSpeechBubble'),
+
+    explorerParticles: document.getElementById('explorerParticles'),
+
+    popoverStepNum: document.getElementById('popoverStepNum'),
+
+    popoverStatusBadge: document.getElementById('popoverStatusBadge'),
+
+    popoverTitle: document.getElementById('popoverTitle'),
+
+    popoverDesc: document.getElementById('popoverDesc'),
+
+    popoverTip: document.getElementById('popoverTip'),
+
+    popoverCloseBtn: document.getElementById('popoverCloseBtn'),
+
+
+
+    // Tasks & Journeys Panel
+    taskHeaderCount: document.getElementById('taskHeaderCount'),
+    taskList: document.getElementById('taskList'),
+    taskPanelContent: document.getElementById('taskPanelContent'),
+    journeysList: document.getElementById('journeysList'),
+    quickTasksCount: document.getElementById('quickTasksCount'),
+    quickTasksBody: document.getElementById('quickTasksBody'),
+    quickTasksHeader: document.getElementById('quickTasksHeader'),
+    toggleQuickTasksCollapseBtn: document.getElementById('toggleQuickTasksCollapseBtn'),
+    quickTasksChevron: document.getElementById('quickTasksChevron'),
+    openCreateJourneyBtn: document.getElementById('openCreateJourneyBtn'),
+    subCreateJourneyBtn: document.getElementById('subCreateJourneyBtn'),
+    createJourneyModal: document.getElementById('createJourneyModal'),
+    closeCreateJourneyModal: document.getElementById('closeCreateJourneyModal'),
+    createJourneyForm: document.getElementById('createJourneyForm'),
+    newJourneyTitleInput: document.getElementById('newJourneyTitleInput'),
+    newJourneyFirstStepInput: document.getElementById('newJourneyFirstStepInput'),
+    renameJourneyModal: document.getElementById('renameJourneyModal'),
+    closeRenameJourneyModal: document.getElementById('closeRenameJourneyModal'),
+    cancelRenameJourneyBtn: document.getElementById('cancelRenameJourneyBtn'),
+    renameJourneyForm: document.getElementById('renameJourneyForm'),
+    renameJourneyId: document.getElementById('renameJourneyId'),
+    renameJourneyInput: document.getElementById('renameJourneyInput'),
+    openAddTaskModalBtn: document.getElementById('openAddTaskModalBtn'),
+    quickTaskInlineForm: document.getElementById('quickTaskInlineForm'),
+    quickTaskInput: document.getElementById('quickTaskInput'),
+    quickTaskCategory: document.getElementById('quickTaskCategory'),
+    quickTaskPriority: document.getElementById('quickTaskPriority'),
+    quickTaskTime: document.getElementById('quickTaskTime'),
+    openAiChatBtn: document.getElementById('openAiChatBtn'),
+
+
+
+    // Focus Timer Card
+
+    modePills: document.querySelectorAll('.mode-pill'),
+
+    timerDisplay: document.getElementById('timerDisplay'),
+
+    timerSublabel: document.getElementById('timerSublabel'),
+
+    timerRingProgress: document.getElementById('timerRingProgress'),
+
+    timerStartBtn: document.getElementById('timerStartBtn'),
+
+    timerResetBtn: document.getElementById('timerResetBtn'),
+
+    customTimerBar: document.getElementById('customTimerBar'),
+
+    customMinutesInput: document.getElementById('customMinutesInput'),
+
+    applyCustomTimerBtn: document.getElementById('applyCustomTimerBtn'),
+
+    ambientMusicBtn: document.getElementById('ambientMusicBtn'),
+
+    musicActiveDot: document.getElementById('musicActiveDot'),
+
+    ambientSoundPopover: document.getElementById('ambientSoundPopover'),
+
+    closeAmbientPopoverBtn: document.getElementById('closeAmbientPopoverBtn'),
+
+    ambientSoundBtns: document.querySelectorAll('.ambient-sound-btn'),
+
+    ambientVolumeSlider: document.getElementById('ambientVolumeSlider'),
+
+    ambientVolumePercent: document.getElementById('ambientVolumePercent'),
+
+    ambientPlayPauseBtn: document.getElementById('ambientPlayPauseBtn'),
+
+    ambientPlayIcon: document.getElementById('ambientPlayIcon'),
+
+    ambientPlayLabel: document.getElementById('ambientPlayLabel'),
+
+    ambientStopBtn: document.getElementById('ambientStopBtn'),
+    ambientCatBtns: document.querySelectorAll('.ambient-cat-tab'),
+    ambientTrackTitle: document.getElementById('ambientTrackTitle'),
+    ambientStatusDot: document.getElementById('ambientStatusDot'),
+
+    ambientBreatheBtn: document.getElementById('ambientBreatheBtn'),
+
+    focusStatsBtn: document.getElementById('focusStatsBtn'),
+
+
+
+    // Motivational Quote Card
+
+    quoteCard: document.getElementById('quoteCard'),
+
+    quoteText: document.getElementById('quoteText'),
+
+    quoteAuthor: document.getElementById('quoteAuthor'),
+
+    quoteRefreshBtn: document.getElementById('quoteRefreshBtn'),
+
+    quoteDayTag: document.getElementById('quoteDayTag'),
+
+
+
+    // This Week Analytics Card
+
+    weeklyRangeBadge: document.getElementById('weeklyRangeBadge'),
+
+    weeklyBarChart: document.getElementById('weeklyBarChart'),
+
+    weeklyDayDetailPill: document.getElementById('weeklyDayDetailPill'),
+
+    weeklyDetailText: document.getElementById('weeklyDetailText'),
+
+    statTasksDone: document.getElementById('statTasksDone'),
+
+    statFocusTime: document.getElementById('statFocusTime'),
+
+    statHabitsMet: document.getElementById('statHabitsMet'),
+    weeklyDayDetailCard: document.getElementById('weeklyDayDetailCard'),
+    weeklyDetailDate: document.getElementById('weeklyDetailDate'),
+    weeklyDetailTodayPill: document.getElementById('weeklyDetailTodayPill'),
+    weeklyDetailTasksCount: document.getElementById('weeklyDetailTasksCount'),
+    weeklyDetailFocusCount: document.getElementById('weeklyDetailFocusCount'),
+    weeklyDetailHabitsCount: document.getElementById('weeklyDetailHabitsCount'),
+    weeklyDetailTaskChips: document.getElementById('weeklyDetailTaskChips'),
+    tabMetricTasks: document.getElementById('tabMetricTasks'),
+    tabMetricFocus: document.getElementById('tabMetricFocus'),
+    tabMetricHabits: document.getElementById('tabMetricHabits'),
+
+    // Habits Card
+
+    habitsCountLabel: document.getElementById('habitsCountLabel'),
+    habitsProgressBar: document.getElementById('habitsProgressBar'),
+    habitsProgressPercent: document.getElementById('habitsProgressPercent'),
+
+    habitsList: document.getElementById('habitsList'),
+
+    openAddHabitBtn: document.getElementById('openAddHabitBtn'),
+
+    aiSuggestHabitsBtn: document.getElementById('aiSuggestHabitsBtn'),
+
+    quickHabitInlineForm: document.getElementById('quickHabitInlineForm'),
+
+    quickHabitInput: document.getElementById('quickHabitInput'),
+
+    quickHabitCategory: document.getElementById('quickHabitCategory'),
+
+    quickHabitFrequency: document.getElementById('quickHabitFrequency'),
+
+
+
+    // Unstuck AI Chatbox Card
+
+    cardAiChatMessages: document.getElementById('cardAiChatMessages'),
+
+    cardAiChips: document.getElementById('cardAiChips'),
+
+    cardAiChatForm: document.getElementById('cardAiChatForm'),
+
+    cardAiChatInput: document.getElementById('cardAiChatInput'),
+
+    clearCardAiChatBtn: document.getElementById('clearCardAiChatBtn'),
+
+
+
+    // Modals
+
+    welcomeModal: document.getElementById('welcomeModal'),
+
+    welcomeNameForm: document.getElementById('welcomeNameForm'),
+
+    welcomeNameInput: document.getElementById('welcomeNameInput'),
+
+    editProfileModal: document.getElementById('editProfileModal'),
+
+    editProfileForm: document.getElementById('editProfileForm'),
+
+    editProfileNameInput: document.getElementById('editProfileNameInput'),
+
+    closeEditProfileModal: document.getElementById('closeEditProfileModal'),
+
+    cancelEditProfileBtn: document.getElementById('cancelEditProfileBtn'),
+
+
+
+    editTaskModal: document.getElementById('editTaskModal'),
+
+    editTaskForm: document.getElementById('editTaskForm'),
+
+    editTaskId: document.getElementById('editTaskId'),
+
+    editTaskInput: document.getElementById('editTaskInput'),
+
+    editTaskCategory: document.getElementById('editTaskCategory'),
+
+    editTaskPriority: document.getElementById('editTaskPriority'),
+
+    editTaskTime: document.getElementById('editTaskTime'),
+
+    closeEditTaskModal: document.getElementById('closeEditTaskModal'),
+
+    cancelEditTaskBtn: document.getElementById('cancelEditTaskBtn'),
+
+
+
+    habitModal: document.getElementById('habitModal'),
+
+    habitModalForm: document.getElementById('habitModalForm'),
+
+    modalHabitId: document.getElementById('modalHabitId'),
+
+    modalHabitName: document.getElementById('modalHabitName'),
+
+    modalHabitCategory: document.getElementById('modalHabitCategory'),
+
+    modalHabitFrequency: document.getElementById('modalHabitFrequency'),
+
+    closeHabitModal: document.getElementById('closeHabitModal'),
+
+    cancelHabitModalBtn: document.getElementById('cancelHabitModalBtn'),
+
+
+
+    aiChatModal: document.getElementById('aiChatModal'),
+
+    closeAiChatModal: document.getElementById('closeAiChatModal'),
+
+    aiChatMessages: document.getElementById('aiChatMessages'),
+
+    aiChatForm: document.getElementById('aiChatForm'),
+
+    aiChatInput: document.getElementById('aiChatInput'),
+
+
+
+    breatheModal: document.getElementById('breatheModal'),
+
+    closeBreatheModal: document.getElementById('closeBreatheModal'),
+
+    breatheVisual: document.getElementById('breatheVisual'),
+
+    breatheInstruction: document.getElementById('breatheInstruction'),
+
+
+
+    milestoneModal: document.getElementById('milestoneModal'),
+
+    closeMilestoneModal: document.getElementById('closeMilestoneModal'),
+
+    milestoneTitle: document.getElementById('milestoneTitle'),
+
+    milestoneDescription: document.getElementById('milestoneDescription'),
+
+    milestoneStatusText: document.getElementById('milestoneStatusText'),
+
+    milestoneActionBtn: document.getElementById('milestoneActionBtn'),
+
+
+
+    searchModal: document.getElementById('searchModal'),
+
+    searchTriggerBtn: document.getElementById('searchTriggerBtn'),
+
+    searchModalInput: document.getElementById('searchModalInput'),
+
+    searchResultsList: document.getElementById('searchResultsList'),
+
+
+
+    toastContainer: document.getElementById('toastContainer')
+
+  };
+
+
+
+  // ==========================================================================
+
+  // 3. UI Helpers: Lucide Icons, Toasts & Date Synchronization
+
+  // ==========================================================================
+
+
+
+  function refreshIcons() {
+
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+
+      window.lucide.createIcons();
+
+    }
+
+  }
+
+
+
+  function showToast(message, type = 'info') {
+
+    if (!dom.toastContainer) return;
+
+    const toast = document.createElement('div');
+
+    toast.className = `toast-item ${type}`;
+
+    let iconName = 'info';
+
+    if (type === 'success') iconName = 'check-circle';
+
+    if (type === 'warning') iconName = 'alert-triangle';
+
+    if (type === 'error') iconName = 'alert-circle';
+
+
+
+    toast.innerHTML = `
+
+      <i data-lucide="${iconName}" class="toast-icon"></i>
+
+      <span class="toast-text">${escapeHtml(message)}</span>
+
+    `;
+
+    dom.toastContainer.appendChild(toast);
+
+    refreshIcons();
+
+
+
+    setTimeout(() => {
+
+      toast.classList.add('fade-out');
+
+      setTimeout(() => toast.remove(), 300);
+
+    }, 3200);
+
+  }
+
+
+
+  function escapeHtml(str) {
+
+    if (!str) return '';
+
+    return String(str)
+
+      .replace(/&/g, '&amp;')
+
+      .replace(/</g, '&lt;')
+
+      .replace(/>/g, '&gt;')
+
+      .replace(/"/g, '&quot;')
+
+      .replace(/'/g, '&#039;');
+
+  }
+
+
+
+  // Real-time synchronization of Date, Greeting & Habit Resets
+
+  function syncDateTimeAndGreeting() {
+
+    const now = new Date();
+
+    const currentDateString = DateUtils.getLocalDateString(now);
+
+
+
+    // Update Header Date
+
+    if (dom.currentDateDisplay) {
+
+      dom.currentDateDisplay.textContent = DateUtils.formatHeaderDate(now);
+
+    }
+
+
+
+    // Update Dynamic Greeting
+
+    const greetingWord = DateUtils.getGreetingWord(now);
+
+    const displayName = state.userName || 'Explorer';
+
+    if (dom.greetingText) {
+
+      dom.greetingText.innerHTML = `${greetingWord}, <button class="name-display-btn" id="userNameBtn" title="Click to edit name">${escapeHtml(displayName)}</button>`;
+
+      const newBtn = document.getElementById('userNameBtn');
+
+      if (newBtn) {
+
+        newBtn.addEventListener('click', openEditProfileModal);
+
+      }
+
+    }
+
+
+
+    // Check if local day changed (midnight rollover)
+
+    if (currentDateString !== state.lastKnownDateString) {
+
+      state.lastKnownDateString = currentDateString;
+
+      // Re-evaluate daily quote
+
+      renderDailyQuote();
+
+      // Re-render weekly analytics
+
+      renderWeeklyAnalytics();
+
+      // Re-render habits (today's checkboxes reset visually while preserving history)
+
+      renderHabits();
+
+      showToast('A new day begins on the mountain! 🌅', 'info');
+
+    }
+
+  }
+
+
+
+  // ==========================================================================
+
+  // 4. Personalized Greeting & Name Modal Controller
+
+  // ==========================================================================
+
+
+
+  function checkFirstVisitWelcome() {
+
+    if (!state.userName && dom.welcomeModal) {
+
+      dom.welcomeModal.classList.add('show');
+
+      dom.welcomeModal.setAttribute('aria-hidden', 'false');
+
+      if (dom.welcomeNameInput) {
+
+        dom.welcomeNameInput.focus();
+
+      }
+
+    }
+
+  }
+
+
+
+  function openEditProfileModal() {
+
+    if (!dom.editProfileModal) return;
+
+    if (dom.editProfileNameInput) {
+
+      dom.editProfileNameInput.value = state.userName || '';
+
+    }
+
+    dom.editProfileModal.classList.add('show');
+
+    dom.editProfileModal.setAttribute('aria-hidden', 'false');
+
+    if (dom.editProfileNameInput) {
+
+      dom.editProfileNameInput.focus();
+
+    }
+
+  }
+
+
+
+  function closeEditProfileModal() {
+
+    if (dom.editProfileModal) {
+
+      dom.editProfileModal.classList.remove('show');
+
+      dom.editProfileModal.setAttribute('aria-hidden', 'true');
+
+    }
+
+  }
+
+
+
+  function getInitials(name) {
+    if (!name) return 'EX';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function updateUserAvatar() {
+    const initials = getInitials(state.userName || 'Explorer');
+    const userAvatarEl = document.getElementById('userAvatarInitials');
+    if (userAvatarEl) userAvatarEl.textContent = initials;
+    const mobileAvatarEl = document.getElementById('mobileAvatarInitials');
+    if (mobileAvatarEl) mobileAvatarEl.textContent = initials;
+  }
+
+  function saveProfileName(name) {
+    const clean = (name || '').trim();
+    if (!clean) return;
+    state.userName = clean;
+    saveData(STORAGE_KEYS.USER_NAME, clean);
+    syncDateTimeAndGreeting();
+    updateUserAvatar();
+    showToast(`Welcome, ${clean}!`, 'success');
+  }
+
+
+
+  // ==========================================================================
+
+  // 5. Daily Motivational Quotes Controller (Date-Based Deterministic Hash)
+
+  // ==========================================================================
+
+
+
+  function getDailyQuote(d = new Date()) {
+
+    const dateStr = DateUtils.getLocalDateString(d);
+
+    let hash = 0;
+
+    for (let i = 0; i < dateStr.length; i++) {
+
+      hash = ((hash << 5) - hash) + dateStr.charCodeAt(i);
+
+      hash |= 0;
+
+    }
+
+    const index = Math.abs(hash) % QUOTES.length;
+
+    return QUOTES[index];
+
+  }
+
+
+
+  function renderDailyQuote(forceNext = false) {
+
+    let quote;
+
+    if (forceNext) {
+
+      const randIdx = Math.floor(Math.random() * QUOTES.length);
+
+      quote = QUOTES[randIdx];
+
+    } else {
+
+      quote = getDailyQuote();
+
+    }
+
+
+
+    if (dom.quoteText) dom.quoteText.textContent = quote.text;
+
+    if (dom.quoteAuthor) dom.quoteAuthor.textContent = quote.author;
+
+    if (dom.quoteDayTag) {
+
+      const now = new Date();
+
+      dom.quoteDayTag.textContent = `Reflection for ${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+
+    }
+
+  }
+
+
+
+  // ==========================================================================
+
+  // 6. Floating Islands 2D Game Engine (Dynamic Platform Architecture)
+
+  // ==========================================================================
+
+
+
+
+  // ==========================================================================
+  // Journey Management Helpers
+  // ==========================================================================
+
+  function getActiveJourney() {
+    if (!state.journeys || state.journeys.length === 0) return null;
+    const found = state.journeys.find(j => j.id === state.activeJourneyId);
+    return found || state.journeys[0];
+  }
+
+  function getActiveJourneySteps() {
+    const active = getActiveJourney();
+    if (!active) return [];
+    return state.tasks.filter(t => t.journeyId === active.id);
+  }
+
+  function handleJourneyHeaderClick(journeyId) {
+    const journey = state.journeys.find(j => j.id === journeyId);
+    if (!journey) return;
+
+    const isAlreadyActive = (state.activeJourneyId === journeyId);
+
+    if (isAlreadyActive) {
+      // If the already-active journey is clicked again, allow it to collapse its steps without clearing the active game selection
+      journey.isCollapsed = !journey.isCollapsed;
+      saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
+      renderTasks(true);
+    } else {
+      // Set that journey as the active journey
+      state.activeJourneyId = journeyId;
+      saveData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, state.activeJourneyId);
+
+      // Expand its steps and collapse any previously expanded journey
+      state.journeys.forEach(j => {
+        j.isCollapsed = (j.id !== journeyId);
+      });
+      saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
+
+      if (FloatingIslandsEngine.dismissVictoryCelebration) {
+        FloatingIslandsEngine.dismissVictoryCelebration();
+      }
+
+      // Immediately switch the floating-islands game to the selected journey:
+      // loads that journey's own progress, islands, explorer position, and updates HUD
+      updateJourneyProgress(false);
+      renderTasks(true);
+
+      showToast(`Active journey: ${journey.title}`, 'info');
+    }
+  }
+
+  function selectActiveJourney(journeyId) {
+    handleJourneyHeaderClick(journeyId);
+  }
+
+  function createNewJourney(title, firstStepTitle = '') {
+    if (!title || !title.trim()) return;
+    const newJourney = {
+      id: 'journey-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+      title: title.trim(),
+      isCollapsed: true, // Collapsed by default
+      createdAt: new Date().toISOString()
+    };
+    state.journeys.push(newJourney);
+    saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
+
+    if (firstStepTitle && firstStepTitle.trim()) {
+      const stepTask = {
+        id: 'task-' + Date.now() + '-1',
+        title: firstStepTitle.trim(),
+        category: 'coding',
+        time: 'Today',
+        priority: 'medium',
+        completed: false,
+        journeyId: newJourney.id
+      };
+      state.tasks.push(stepTask);
+      saveData(STORAGE_KEYS.TASKS, state.tasks);
+    }
+
+    if (FloatingIslandsEngine.dismissVictoryCelebration) {
+      FloatingIslandsEngine.dismissVictoryCelebration();
+    }
+    updateJourneyProgress(false);
+    renderTasks();
+    showToast(`Journey "${newJourney.title}" created!`, 'success');
+  }
+
+  function openRenameJourneyModal(journeyId) {
+    const journey = state.journeys.find(j => j.id === journeyId);
+    if (!journey || !dom.renameJourneyModal) return;
+    if (dom.renameJourneyId) dom.renameJourneyId.value = journey.id;
+    if (dom.renameJourneyInput) dom.renameJourneyInput.value = journey.title || '';
+    dom.renameJourneyModal.classList.add('show');
+    dom.renameJourneyModal.setAttribute('aria-hidden', 'false');
+    setTimeout(() => {
+      if (dom.renameJourneyInput) {
+        dom.renameJourneyInput.focus();
+        dom.renameJourneyInput.select();
+      }
+    }, 50);
+  }
+
+  function closeRenameJourneyModal() {
+    if (dom.renameJourneyModal) {
+      dom.renameJourneyModal.classList.remove('show');
+      dom.renameJourneyModal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function renameJourney(journeyId, newTitle) {
+    if (!newTitle || !newTitle.trim()) return;
+    const journey = state.journeys.find(j => j.id === journeyId);
+    if (!journey) return;
+    journey.title = newTitle.trim();
+    saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
+    if (journeyId === state.activeJourneyId) {
+      FloatingIslandsEngine.updateProgressHud();
+      FloatingIslandsEngine.updateJourneyOverview();
+      updateJourneyProgress(false);
+    }
+    renderTasks();
+    showToast('Journey renamed', 'success');
+  }
+
+  function deleteJourney(journeyId) {
+    const journey = state.journeys.find(j => j.id === journeyId);
+    if (!journey) return;
+    if (!confirm(`Are you sure you want to delete "${journey.title}" and its steps?`)) return;
+
+    state.journeys = state.journeys.filter(j => j.id !== journeyId);
+    state.tasks = state.tasks.filter(t => t.journeyId !== journeyId);
+
+    if (state.activeJourneyId === journeyId) {
+      state.activeJourneyId = state.journeys[0] ? state.journeys[0].id : null;
+    }
+
+    saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
+    saveData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, state.activeJourneyId);
+    saveData(STORAGE_KEYS.TASKS, state.tasks);
+
+    if (FloatingIslandsEngine.dismissVictoryCelebration) {
+      FloatingIslandsEngine.dismissVictoryCelebration();
+    }
+    updateJourneyProgress(false);
+    renderTasks();
+    showToast('Journey deleted', 'info');
+  }
+
+  function toggleJourneyCollapse(journeyId) {
+    const journey = state.journeys.find(j => j.id === journeyId);
+    if (!journey) return;
+    journey.isCollapsed = !journey.isCollapsed;
+    saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
+    renderTasks();
+  }
+
+  function toggleQuickTasksCollapse() {
+    state.quickTasksCollapsed = !state.quickTasksCollapsed;
+    saveData(STORAGE_KEYS.QUICK_TASKS_COLLAPSED, state.quickTasksCollapsed);
+    if (dom.quickTasksBody) {
+      dom.quickTasksBody.classList.toggle('collapsed', state.quickTasksCollapsed);
+    }
+    const chevron = document.getElementById('quickTasksChevron');
+    if (chevron) {
+      chevron.setAttribute('data-lucide', state.quickTasksCollapsed ? 'chevron-right' : 'chevron-down');
+      refreshIcons();
+    }
+  }
+
+  function openCreateJourneyModal() {
+    if (!dom.createJourneyModal) return;
+    if (dom.newJourneyTitleInput) dom.newJourneyTitleInput.value = '';
+    if (dom.newJourneyFirstStepInput) dom.newJourneyFirstStepInput.value = '';
+    dom.createJourneyModal.classList.add('show');
+    dom.createJourneyModal.setAttribute('aria-hidden', 'false');
+    setTimeout(() => {
+      if (dom.newJourneyTitleInput) dom.newJourneyTitleInput.focus();
+    }, 50);
+  }
+
+  function closeCreateJourneyModal() {
+    if (dom.createJourneyModal) {
+      dom.createJourneyModal.classList.remove('show');
+      dom.createJourneyModal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+    const FloatingIslandsEngine = {
+    currentStepCount: 0,
+    currentPlatforms: [],
+    currentStep: 0,
+    jumpAnimationId: null,
+    isJumping: false,
+    cameraX: 0,
+    worldWidth: 950,
+    viewportWidth: 950,
+    viewportHeight: 380,
+    victoryTimeoutId: null,
+    hasTriggeredVictory: false,
+
+    // Measures hero viewport dimensions
+    updateDimensions() {
+      const container = dom.floatingIslandsContainer || document.getElementById('floatingIslandsContainer') || dom.mountainHeroCard;
+      if (container) {
+        this.viewportWidth = container.clientWidth || 950;
+        this.viewportHeight = container.clientHeight || 380;
+      }
+    },
+
+    // Generates platform route with natural edge-to-edge gaps
+    // Dynamically extends world when tasks increase and preserves balanced ascending route
+    generatePlatforms(stepCount = 6) {
+      this.updateDimensions();
+      const W_v = Math.max(360, this.viewportWidth);
+      const H_v = Math.max(260, this.viewportHeight);
+
+      // A journey with N tasks has N jumps (step 0 to step N, total N+1 platforms: 0 to N)
+      // When N = 0, provide a welcoming 2-step scenic route (0: Basecamp, 1: Summit)
+      const count = stepCount === 0 ? 1 : Math.max(1, stepCount);
+      const platforms = [];
+
+      const isMobile = W_v < 600;
+
+      // Restored island scale constraints & actual box widths:
+      // Basecamp: 175px desktop, 110px mobile
+      // Stepping stone: 115px desktop, 75px mobile
+      // Forest Checkpoint: 145px desktop, 95px mobile
+      // Summit Portal Castle: 220px desktop, 140px mobile
+      const startW = isMobile ? 110 : 175;
+      const stepW = isMobile ? 75 : 115;
+      const checkpointW = isMobile ? 95 : 145;
+      const finishW = isMobile ? 140 : 220;
+
+      // Minimum edge-to-edge separation gap between adjacent island boxes
+      const edgeGap = isMobile ? 18 : 28;
+
+      const startMargin = isMobile ? 70 : 100;
+      const endMargin = isMobile ? 80 : 120;
+
+      function getPlatformWidth(i) {
+        if (i === 0) return startW;
+        if (i === count) return finishW;
+        const isCheckpoint = (count <= 6 && i === Math.round(count / 2)) ||
+                             (count > 6 && i % 5 === 0 && i !== count);
+        if (isCheckpoint) return checkpointW;
+        return stepW;
+      }
+
+      // Precalculate natural non-overlapping centers based on actual island widths + edgeGap
+      const naturalX = [startMargin];
+      for (let i = 1; i <= count; i++) {
+        const prevW = getPlatformWidth(i - 1);
+        const currW = getPlatformWidth(i);
+        const dist = Math.round(prevW * 0.5 + edgeGap + currW * 0.5);
+        naturalX.push(naturalX[i - 1] + dist);
+      }
+
+      const naturalSpan = naturalX[count] + endMargin;
+      let worldWidth = naturalSpan;
+      let getStepX;
+
+      // If route comfortably fits within viewport (e.g. 1-3 steps), distribute proportionally across viewport
+      if (naturalSpan <= W_v) {
+        worldWidth = W_v;
+        const available = W_v - startMargin - endMargin;
+        const naturalDist = naturalX[count] - startMargin;
+        const scale = naturalDist > 0 ? available / naturalDist : 1;
+        getStepX = (i) => Math.round(startMargin + (naturalX[i] - startMargin) * scale);
+      } else {
+        // Horizontally extended world for larger journeys (5, 8, 12+ steps)
+        worldWidth = naturalSpan;
+        getStepX = (i) => naturalX[i];
+      }
+
+      this.worldWidth = Math.round(worldWidth);
+
+      // Vertical placement along balanced ascending route:
+      // Basecamp starts around 66% height.
+      // Finish Portal Castle is at 48% height (spire & portal glow prominent and fully in view).
+      // Stepping stones ascend gently from 64% to 48% with a gentle wave (amplitude ~4%).
+      const yStartRatio = 0.66;
+      const yEndRatio = 0.48;
+
+      for (let i = 0; i <= count; i++) {
+        const prog = count === 0 ? 0 : i / count;
+        const worldX = getStepX(i);
+
+        let type = 'step';
+        let asset = 'assets/images/island-step.png';
+        let surfaceRatio = 0.19; // Stepping stone: grassy top surface
+        let anchorX = 0.50;
+        let name = `Step ${i}`;
+        let yRatio;
+
+        if (i === 0) {
+          type = 'start';
+          asset = 'assets/images/island-start.png';
+          surfaceRatio = 0.31; // Grassy surface ratio from Basecamp PNG asset
+          anchorX = 0.50;
+          name = 'Basecamp Island';
+          yRatio = yStartRatio;
+        } else if (i === count) {
+          type = 'finish';
+          asset = 'assets/images/island-finish.png';
+          surfaceRatio = 0.535; // Natural grassy surface in front of portal gateway (53.5% from top)
+          anchorX = 0.38; // Final-island-specific horizontal landing offset: grassy clearing to the left of portal steps
+          name = 'Summit Sky Castle';
+          yRatio = yEndRatio;
+        } else {
+          // Checkpoint placement: midpoint if <= 6 steps, every 5 steps if > 6
+          const isCheckpoint = (count <= 6 && i === Math.round(count / 2)) ||
+                               (count > 6 && i % 5 === 0 && i !== count);
+          if (isCheckpoint) {
+            type = 'checkpoint';
+            asset = 'assets/images/island-checkpoint.png';
+            surfaceRatio = 0.505; // Grassy clearing situated naturally between the two trees
+            anchorX = 0.50;
+            name = `Checkpoint • Step ${i}`;
+          }
+
+          // Gentle undulating wave along the ascent (amplitude ~4%, < 16px difference)
+          const baseTrend = yStartRatio - prog * (yStartRatio - yEndRatio);
+          const wave = Math.sin(i * 1.8) * 0.04;
+          yRatio = Math.max(0.44, Math.min(0.68, baseTrend + wave));
+        }
+
+        const worldY = Math.round(H_v * yRatio);
+
+        platforms.push({
+          stepIndex: i,
+          type,
+          asset,
+          worldX,
+          worldY,
+          surfaceRatio,
+          anchorX,
+          name
+        });
+      }
+
+      return platforms;
+    },
+
+    // Calculates clamped cameraX so explorer stays around 35-45% of viewport
+    // and never reveals empty space beyond world boundaries
+    getClampedCameraX(explorerWorldX) {
+      this.updateDimensions();
+      const viewportWidth = Math.max(360, this.viewportWidth);
+      const idealCameraX = explorerWorldX - 0.40 * viewportWidth;
+      const maxCameraX = Math.max(0, this.worldWidth - viewportWidth);
+      return Math.max(0, Math.min(maxCameraX, Math.round(idealCameraX)));
+    },
+
+    // Updates camera translation on islandsGameWorld
+    setCameraX(camX) {
+      const gameWorld = dom.islandsGameWorld || document.getElementById('islandsGameWorld');
+      if (!gameWorld) return;
+      this.cameraX = camX;
+      gameWorld.style.transform = `translate3d(${-camX.toFixed(1)}px, 0, 0)`;
+    },
+
+    // Renders platforms into container with badges and tooltips
+    renderScene(stepCount = 6) {
+      const container = dom.islandsPlatformsContainer || document.getElementById('islandsPlatformsContainer');
+      const gameWorld = dom.islandsGameWorld || document.getElementById('islandsGameWorld');
+      if (!container || !gameWorld) return;
+
+      this.currentStepCount = stepCount;
+      const platforms = this.generatePlatforms(stepCount);
+      this.currentPlatforms = platforms;
+
+      // Extend game world layer horizontally
+      gameWorld.style.width = `${this.worldWidth}px`;
+      container.innerHTML = '';
+
+      platforms.forEach((plat) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = `island-platform island-platform-${plat.type}`;
+        wrapper.dataset.step = plat.stepIndex;
+        wrapper.dataset.type = plat.type;
+        wrapper.title = plat.name;
+
+        // Position in extended world coordinates
+        wrapper.style.left = `${plat.worldX}px`;
+        wrapper.style.top = `${plat.worldY}px`;
+        wrapper.style.animationDelay = `${(plat.stepIndex % 8) * 0.4}s`;
+
+        if (plat.type === 'finish') {
+          const aurora = document.createElement('div');
+          aurora.className = 'portal-aurora-glow';
+          aurora.setAttribute('aria-hidden', 'true');
+          wrapper.appendChild(aurora);
+        }
+
+        const img = document.createElement('img');
+        img.src = plat.asset;
+        img.alt = plat.name;
+        img.className = 'island-img';
+        img.draggable = false;
+        wrapper.appendChild(img);
+
+        // Numbered badge for task steps (>= 1)
+        if (plat.stepIndex >= 1) {
+          const badge = document.createElement('div');
+          badge.className = 'island-badge neutral';
+          badge.dataset.step = plat.stepIndex;
+          badge.textContent = plat.stepIndex;
+          wrapper.appendChild(badge);
+        }
+
+        // Compact tooltip
+        const tooltip = document.createElement('div');
+        tooltip.className = 'island-platform-tooltip';
+        tooltip.setAttribute('role', 'tooltip');
+        wrapper.appendChild(tooltip);
+
+        // Keyboard focus and touch support
+        wrapper.setAttribute('tabindex', '0');
+        wrapper.addEventListener('click', (e) => {
+          const wasActive = wrapper.classList.contains('active-tooltip');
+          document.querySelectorAll('.island-platform.active-tooltip').forEach(el => el.classList.remove('active-tooltip'));
+          if (!wasActive) wrapper.classList.add('active-tooltip');
+        });
+
+        container.appendChild(wrapper);
+      });
+
+      this.updatePlatformStates();
+      this.updateProgressHud();
+      this.updateJourneyOverview();
+    },
+
+    // Positions explorer so feet touch the landing surface of platform at stepIndex
+    placeExplorerOnPlatform(stepIndex = 0) {
+      if (this.jumpAnimationId) {
+        cancelAnimationFrame(this.jumpAnimationId);
+        this.jumpAnimationId = null;
+      }
+      this.isJumping = false;
+
+      const explorerEl = dom.explorerCharacter || document.getElementById('explorerCharacter');
+      if (!explorerEl || !this.currentPlatforms || this.currentPlatforms.length === 0) return;
+
+      const clampedStep = Math.max(0, Math.min(stepIndex, this.currentPlatforms.length - 1));
+      const plat = this.currentPlatforms.find(p => p.stepIndex === clampedStep) || this.currentPlatforms[0];
+      if (!plat) return;
+
+      const gameWorld = dom.islandsGameWorld || document.getElementById('islandsGameWorld') || dom.mountainHeroCard;
+      if (!gameWorld) return;
+
+      const platEl = gameWorld.querySelector(`.island-platform[data-step="${plat.stepIndex}"]`);
+      if (platEl) {
+        if (explorerEl.parentElement !== platEl) {
+          platEl.appendChild(explorerEl);
+        }
+        const anchorX = plat.anchorX !== undefined ? plat.anchorX : 0.50;
+        explorerEl.style.left = `${anchorX * 100}%`;
+        explorerEl.style.top = `${plat.surfaceRatio * 100}%`;
+        explorerEl.style.transform = 'translate(-50%, -100%)';
+        explorerEl.classList.remove('jumping');
+        explorerEl.classList.add('idle');
+      }
+
+      this.currentStep = clampedStep;
+
+      // Update camera immediately to match explorer
+      const targetCamX = this.getClampedCameraX(plat.worldX);
+      this.setCameraX(targetCamX);
+    },
+
+    // Animate explorer jumping between platforms (Phase 2 Recovered Physics with Camera Sync)
+    animateExplorerJump(fromStep, toStep, isJumpForward = true) {
+      const explorerEl = dom.explorerCharacter || document.getElementById('explorerCharacter');
+      const gameWorld = dom.islandsGameWorld || document.getElementById('islandsGameWorld');
+      if (!explorerEl || !gameWorld || !this.currentPlatforms || this.currentPlatforms.length === 0) {
+        this.placeExplorerOnPlatform(toStep);
+        return;
+      }
+
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.placeExplorerOnPlatform(toStep);
+        return;
+      }
+
+      const clampedToStep = Math.max(0, Math.min(toStep, this.currentPlatforms.length - 1));
+      const destPlat = this.currentPlatforms.find(p => p.stepIndex === clampedToStep) || this.currentPlatforms[clampedToStep];
+      const destPlatEl = gameWorld.querySelector(`.island-platform[data-step="${clampedToStep}"]`);
+
+      if (!destPlat || !destPlatEl) {
+        this.placeExplorerOnPlatform(clampedToStep);
+        return;
+      }
+
+      if (this.currentStep === clampedToStep && !this.isJumping) {
+        return;
+      }
+
+      if (this.jumpAnimationId) {
+        cancelAnimationFrame(this.jumpAnimationId);
+        this.jumpAnimationId = null;
+      }
+
+      // Calculate starting feet coordinates in world coordinates
+      let startX, startY;
+      if (this.isJumping && explorerEl.parentElement === gameWorld) {
+        startX = parseFloat(explorerEl.style.left) || destPlat.worldX;
+        startY = parseFloat(explorerEl.style.top) || destPlat.worldY;
+      } else {
+        const fromPlat = this.currentPlatforms.find(p => p.stepIndex === fromStep) || this.currentPlatforms[0];
+        const fromPlatEl = gameWorld.querySelector(`.island-platform[data-step="${fromPlat.stepIndex}"]`);
+        const fromW = fromPlatEl ? fromPlatEl.offsetWidth : 105;
+        const fromH = fromPlatEl ? fromPlatEl.offsetHeight : 70;
+        const fromAnchorX = fromPlat.anchorX !== undefined ? fromPlat.anchorX : 0.50;
+        startX = fromPlat.worldX + fromW * (fromAnchorX - 0.50);
+        startY = fromPlat.worldY - fromH * (0.50 - fromPlat.surfaceRatio);
+      }
+
+      // Destination coordinates in world coordinates
+      const destW = destPlatEl.offsetWidth || 105;
+      const destH = destPlatEl.offsetHeight || 70;
+      const destAnchorX = destPlat.anchorX !== undefined ? destPlat.anchorX : 0.50;
+      const targetX = destPlat.worldX + destW * (destAnchorX - 0.50);
+      const targetY = destPlat.worldY - destH * (0.50 - destPlat.surfaceRatio);
+
+      // Camera start and target
+      const startCameraX = this.cameraX;
+      const targetCameraX = this.getClampedCameraX(targetX);
+
+      // Attach explorer directly to gameWorld during flight
+      if (explorerEl.parentElement !== gameWorld) {
+        gameWorld.appendChild(explorerEl);
+      }
+
+      this.isJumping = true;
+      this.currentStep = clampedToStep;
+      explorerEl.classList.remove('idle');
+      explorerEl.classList.add('jumping');
+
+      const duration = 1000;
+      const dx = targetX - startX;
+
+      // Parabolic arc height
+      const yMinFeet = Math.min(startY, targetY);
+      const naturalArc = Math.max(35, Math.min(80, Math.abs(dx) * 0.38));
+      const maxAllowedArc = Math.max(20, yMinFeet - 50);
+      const peakHeight = Math.min(naturalArc, maxAllowedArc);
+
+      const startTime = performance.now();
+
+      const animateFrame = (currentTime) => {
+        const elapsed = currentTime - startTime;
+        const progress = Math.min(1, elapsed / duration);
+
+        let currentX = startX;
+        let currentY = startY;
+        let scaleX = 1;
+        let scaleY = 1;
+        let flightProgress = 0;
+
+        if (progress < 0.12) {
+          // 1. Anticipation: slight crouch before takeoff
+          const pAnticipate = progress / 0.12;
+          const crouch = Math.sin(pAnticipate * Math.PI) * 0.16;
+          scaleX = 1 + crouch;
+          scaleY = 1 - crouch;
+          currentX = startX;
+          currentY = startY;
+          flightProgress = 0;
+        } else if (progress < 0.88) {
+          // 2, 3, 4: Takeoff, Mid-air parabolic arc, and Descent
+          const flightP = (progress - 0.12) / 0.76;
+          const smoothP = 3 * flightP * flightP - 2 * flightP * flightP * flightP;
+          currentX = startX + dx * smoothP;
+
+          const baseHeight = startY + (targetY - startY) * flightP;
+          const arcOffset = 4 * peakHeight * flightP * (1 - flightP);
+          currentY = baseHeight - arcOffset;
+          flightProgress = smoothP;
+
+          if (flightP < 0.15) {
+            const tStretch = Math.sin((flightP / 0.15) * Math.PI) * 0.14;
+            scaleX = 1 - tStretch;
+            scaleY = 1 + tStretch;
+          } else if (flightP > 0.85) {
+            const dStretch = Math.sin(((flightP - 0.85) / 0.15) * Math.PI) * 0.08;
+            scaleX = 1 - dStretch;
+            scaleY = 1 + dStretch;
+          } else {
+            scaleX = 1;
+            scaleY = 1;
+          }
+        } else {
+          // 5. Landing: squash-and-stretch bounce on impact
+          const landP = (progress - 0.88) / 0.12;
+          currentX = targetX;
+          currentY = targetY;
+          flightProgress = 1;
+
+          if (landP < 0.5) {
+            const squash = Math.sin(landP * 2 * Math.PI) * 0.22;
+            scaleX = 1 + squash;
+            scaleY = 1 - squash;
+          } else {
+            const rebound = Math.sin((landP - 0.5) * 2 * Math.PI) * 0.08;
+            scaleX = 1 - rebound;
+            scaleY = 1 + rebound;
+          }
+        }
+
+        explorerEl.style.left = `${currentX.toFixed(1)}px`;
+        explorerEl.style.top = `${currentY.toFixed(1)}px`;
+        explorerEl.style.transform = `translate(-50%, -100%) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
+
+        // Smoothly synchronize camera translation with explorer movement
+        const curCamX = startCameraX + (targetCameraX - startCameraX) * flightProgress;
+        this.setCameraX(curCamX);
+
+        if (progress < 1) {
+          this.jumpAnimationId = requestAnimationFrame(animateFrame);
+        } else {
+          this.jumpAnimationId = null;
+          this.isJumping = false;
+          this.setCameraX(targetCameraX);
+
+          if (destPlatEl) {
+            destPlatEl.appendChild(explorerEl);
+            explorerEl.style.left = `${destAnchorX * 100}%`;
+            explorerEl.style.top = `${destPlat.surfaceRatio * 100}%`;
+            explorerEl.style.transform = 'translate(-50%, -100%)';
+          }
+
+          explorerEl.classList.remove('jumping');
+          explorerEl.classList.add('idle');
+
+          if (isJumpForward) {
+            const activeSteps = (typeof getActiveJourneySteps === 'function') ? getActiveJourneySteps() : [];
+            const allCompleted = activeSteps.length > 0 && activeSteps.every(t => t.completed);
+            if (destPlat.type === 'finish' && allCompleted) {
+              if (typeof triggerSparkleCelebration === 'function') triggerSparkleCelebration();
+              FloatingIslandsEngine.triggerVictoryCelebration(activeSteps.length);
+            } else {
+              if (typeof triggerSparkleCelebration === 'function') triggerSparkleCelebration();
+              showExplorerSpeechBubble();
+            }
+          } else {
+            if (FloatingIslandsEngine.dismissVictoryCelebration) {
+              FloatingIslandsEngine.dismissVictoryCelebration();
+            }
+          }
+        }
+      };
+
+      this.jumpAnimationId = requestAnimationFrame(animateFrame);
+    },
+
+    // Small translucent HUD inside the game viewport (Recovered Step 1789)
+    updateProgressHud() {
+      const hudEl = document.getElementById('islandsProgressHud');
+      if (!hudEl) return;
+
+      const activeJourney = (typeof getActiveJourney === 'function') ? getActiveJourney() : null;
+      const activeSteps = (typeof getActiveJourneySteps === 'function') ? getActiveJourneySteps() : [];
+
+      const total = activeSteps.length;
+      const completed = activeSteps.filter(t => t.completed).length;
+      const progress = total > 0 ? completed / total : 0;
+      const pct = Math.round(progress * 100);
+      const remaining = Math.max(0, total - completed);
+      const goalName = activeJourney ? activeJourney.title : "Today's Journey";
+
+      const goalNameEl = document.getElementById('hudGoalName');
+      const pctEl = document.getElementById('hudPercentage');
+      const stepsEl = document.getElementById('hudStepsCount');
+      const remainingEl = document.getElementById('hudRemainingSteps');
+      const barEl = document.getElementById('hudProgressBar');
+      const trackEl = document.getElementById('hudProgressTrack');
+
+      if (goalNameEl) goalNameEl.textContent = goalName;
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (stepsEl) stepsEl.textContent = `${completed} / ${total} steps`;
+      if (remainingEl) remainingEl.textContent = `${remaining} remaining`;
+      if (barEl) barEl.style.width = `${pct}%`;
+      if (trackEl) trackEl.setAttribute('aria-valuenow', pct);
+    },
+
+    // Updates badge status, warm peach glow, and tooltip text (Recovered Step 1789)
+    updatePlatformStates() {
+      const container = dom.islandsPlatformsContainer || document.getElementById('islandsPlatformsContainer');
+      if (!container || !this.currentPlatforms) return;
+
+      const activeSteps = (typeof getActiveJourneySteps === 'function') ? getActiveJourneySteps() : [];
+      const nextIncompleteIdx = activeSteps.findIndex(t => !t.completed);
+
+      this.currentPlatforms.forEach((plat) => {
+        const platEl = container.querySelector(`.island-platform[data-step="${plat.stepIndex}"]`);
+        if (!platEl) return;
+
+        const badge = platEl.querySelector('.island-badge');
+        const tooltip = platEl.querySelector('.island-platform-tooltip');
+
+        if (plat.stepIndex === 0) {
+          platEl.classList.remove('platform-next-target', 'platform-completed');
+          platEl.setAttribute('aria-label', 'Basecamp: Starting Point');
+          if (tooltip) {
+            tooltip.innerHTML = `
+              <div class="tooltip-header">
+                <span class="tooltip-step">Start</span>
+                <span class="tooltip-status-pill status-pending">Basecamp</span>
+              </div>
+              <div class="tooltip-title">Adventure Basecamp</div>
+            `;
+          }
+          return;
+        }
+
+        const taskIdx = plat.stepIndex - 1;
+        const task = activeSteps[taskIdx];
+
+        if (!task) {
+          if (badge) {
+            badge.className = 'island-badge neutral';
+            badge.textContent = plat.stepIndex;
+          }
+          if (tooltip) {
+            tooltip.innerHTML = `
+              <div class="tooltip-header">
+                <span class="tooltip-step">Step ${plat.stepIndex}</span>
+                <span class="tooltip-status-pill status-pending">Scenic</span>
+              </div>
+              <div class="tooltip-title">${escapeHtml(plat.name)}</div>
+            `;
+          }
+          return;
+        }
+
+        const isCompleted = !!task.completed;
+        const isNextTarget = (taskIdx === nextIncompleteIdx);
+
+        if (isCompleted) {
+          platEl.classList.remove('platform-next-target', 'platform-neutral');
+          platEl.classList.add('platform-completed');
+          platEl.setAttribute('aria-label', `Step ${plat.stepIndex}: ${task.title} (Completed)`);
+          if (badge) {
+            badge.className = 'island-badge completed';
+            badge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"></polyline></svg><span>${plat.stepIndex}</span>`;
+            badge.title = `Step ${plat.stepIndex}: Completed`;
+          }
+          if (tooltip) {
+            tooltip.innerHTML = `
+              <div class="tooltip-header">
+                <span class="tooltip-step">Step ${plat.stepIndex}</span>
+                <span class="tooltip-status-pill status-completed">Completed</span>
+              </div>
+              <div class="tooltip-title">${escapeHtml(task.title)}</div>
+            `;
+          }
+        } else if (isNextTarget) {
+          platEl.classList.remove('platform-completed', 'platform-neutral');
+          platEl.classList.add('platform-next-target');
+          platEl.setAttribute('aria-label', `Step ${plat.stepIndex}: ${task.title} (Next Up)`);
+          if (badge) {
+            badge.className = 'island-badge next-target';
+            badge.textContent = plat.stepIndex;
+            badge.title = `Step ${plat.stepIndex}: Next Target`;
+          }
+          if (tooltip) {
+            tooltip.innerHTML = `
+              <div class="tooltip-header">
+                <span class="tooltip-step">Step ${plat.stepIndex}</span>
+                <span class="tooltip-status-pill status-next">Next Up</span>
+              </div>
+              <div class="tooltip-title">${escapeHtml(task.title)}</div>
+            `;
+          }
+        } else {
+          platEl.classList.remove('platform-completed', 'platform-next-target');
+          platEl.classList.add('platform-neutral');
+          platEl.setAttribute('aria-label', `Step ${plat.stepIndex}: ${task.title} (Pending)`);
+          if (badge) {
+            badge.className = 'island-badge neutral';
+            badge.textContent = plat.stepIndex;
+            badge.title = `Step ${plat.stepIndex}: Pending`;
+          }
+          if (tooltip) {
+            tooltip.innerHTML = `
+              <div class="tooltip-header">
+                <span class="tooltip-step">Step ${plat.stepIndex}</span>
+                <span class="tooltip-status-pill status-pending">Pending</span>
+              </div>
+              <div class="tooltip-title">${escapeHtml(task.title)}</div>
+            `;
+          }
+        }
+      });
+    },
+
+    // Compact journey overview nodes (Recovered Step 1789)
+    updateJourneyOverview() {
+      const overviewEl = document.getElementById('islandsJourneyOverview');
+      if (!overviewEl || !this.currentPlatforms || this.currentPlatforms.length === 0) return;
+
+      const activeSteps = (typeof getActiveJourneySteps === 'function') ? getActiveJourneySteps() : [];
+      const nextIncompleteIdx = activeSteps.findIndex(t => !t.completed);
+      const currentStep = this.currentStep !== undefined ? this.currentStep : 0;
+
+      overviewEl.innerHTML = '';
+
+      this.currentPlatforms.forEach((plat) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.step = plat.stepIndex;
+
+        if (plat.stepIndex === 0) {
+          btn.className = 'journey-node node-start';
+          if (currentStep === 0) btn.classList.add('node-current');
+          btn.title = 'Basecamp (Start)';
+          btn.setAttribute('aria-label', 'Basecamp (Start)');
+          btn.textContent = '0';
+        } else {
+          const taskIdx = plat.stepIndex - 1;
+          const task = activeSteps[taskIdx];
+          const isCompleted = task ? !!task.completed : false;
+          const isNextTarget = (taskIdx === nextIncompleteIdx);
+          const taskTitle = task ? task.title : plat.name;
+
+          btn.className = 'journey-node';
+          if (isCompleted) {
+            btn.classList.add('node-completed');
+            btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+            btn.title = `Step ${plat.stepIndex}: ${taskTitle} (Completed)`;
+            btn.setAttribute('aria-label', `Step ${plat.stepIndex}: ${taskTitle} (Completed)`);
+          } else if (isNextTarget || (nextIncompleteIdx === -1 && plat.stepIndex === this.currentPlatforms.length - 1)) {
+            btn.classList.add('node-current');
+            btn.textContent = plat.stepIndex;
+            btn.title = `Step ${plat.stepIndex}: ${taskTitle} (Next Up)`;
+            btn.setAttribute('aria-label', `Step ${plat.stepIndex}: ${taskTitle} (Next Up)`);
+          } else {
+            btn.classList.add('node-pending');
+            btn.textContent = plat.stepIndex;
+            btn.title = `Step ${plat.stepIndex}: ${taskTitle} (Pending)`;
+            btn.setAttribute('aria-label', `Step ${plat.stepIndex}: ${taskTitle} (Pending)`);
+          }
+        }
+
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.placeExplorerOnPlatform(plat.stepIndex);
+        });
+
+        overviewEl.appendChild(btn);
+      });
+    },
+
+    // Triggers the celebratory victory sequence on the summit island (Recovered Step 2265)
+    triggerVictoryCelebration(totalSteps) {
+      if (this.victoryTimeoutId) {
+        clearTimeout(this.victoryTimeoutId);
+        this.victoryTimeoutId = null;
+      }
+      this.hasTriggeredVictory = true;
+
+      this.victoryTimeoutId = setTimeout(() => {
+        const gameWorld = dom.islandsGameWorld || document.getElementById('islandsGameWorld');
+        if (!gameWorld) return;
+
+        const finishPlatEl = gameWorld.querySelector('.island-platform.island-platform-finish') ||
+                             gameWorld.querySelector(`.island-platform[data-step="${this.currentStepCount}"]`);
+        if (finishPlatEl) {
+          finishPlatEl.classList.add('portal-victory-active');
+          this.spawnVictoryParticles(finishPlatEl);
+        }
+
+        const explorerEl = dom.explorerCharacter || document.getElementById('explorerCharacter');
+        if (explorerEl) {
+          const imgEl = explorerEl.querySelector('.explorer-island-img');
+          if (imgEl) {
+            imgEl.classList.remove('victory-bounce');
+            void imgEl.offsetWidth;
+            imgEl.classList.add('victory-bounce');
+            setTimeout(() => {
+              if (imgEl) imgEl.classList.remove('victory-bounce');
+            }, 1050);
+          }
+        }
+
+        const banner = document.getElementById('islandsVictoryBanner');
+        if (banner) {
+          const bannerText = document.getElementById('victoryBannerText');
+          if (bannerText) {
+            bannerText.textContent = `All ${totalSteps} steps completed`;
+          }
+          banner.classList.remove('is-leaving');
+          banner.classList.add('is-visible');
+          banner.setAttribute('aria-hidden', 'false');
+
+          // Auto-dismiss after approximately 5 seconds
+          this.victoryTimeoutId = setTimeout(() => {
+            this.dismissVictoryCelebration();
+          }, 5000);
+        }
+      }, 420);
+    },
+
+    // Dismisses celebration banner and restores idle summit state (Recovered Step 2265)
+    dismissVictoryCelebration(bannerOnly = false) {
+      if (this.victoryTimeoutId) {
+        clearTimeout(this.victoryTimeoutId);
+        this.victoryTimeoutId = null;
+      }
+      const banner = document.getElementById('islandsVictoryBanner');
+      if (banner) {
+        banner.classList.remove('is-visible');
+        banner.setAttribute('aria-hidden', 'true');
+      }
+      if (!bannerOnly) {
+        this.hasTriggeredVictory = false;
+        const gameWorld = dom.islandsGameWorld || document.getElementById('islandsGameWorld');
+        if (gameWorld) {
+          const finishPlatEl = gameWorld.querySelector('.island-platform.island-platform-finish');
+          if (finishPlatEl) {
+            finishPlatEl.classList.remove('portal-victory-active');
+            const particlesWrap = finishPlatEl.querySelector('.victory-particles-wrap');
+            if (particlesWrap) particlesWrap.remove();
+          }
+        }
+      }
+    },
+
+    // Spawns 16 floating golden particles gently ascending around the portal (Recovered Step 2265)
+    spawnVictoryParticles(finishPlatEl) {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return;
+      }
+      let wrap = finishPlatEl.querySelector('.victory-particles-wrap');
+      if (wrap) wrap.remove();
+
+      wrap = document.createElement('div');
+      wrap.className = 'victory-particles-wrap';
+      wrap.setAttribute('aria-hidden', 'true');
+
+      const particles = [
+        { left: '42%', top: '52%', dx: '-12px', dy: '-42px', delay: '0s', dur: '2.6s', size: '5px' },
+        { left: '48%', top: '48%', dx: '10px', dy: '-52px', delay: '0.3s', dur: '2.8s', size: '6px' },
+        { left: '55%', top: '45%', dx: '-8px', dy: '-48px', delay: '0.6s', dur: '2.4s', size: '4px' },
+        { left: '62%', top: '42%', dx: '14px', dy: '-56px', delay: '0.2s', dur: '3.0s', size: '6px' },
+        { left: '68%', top: '44%', dx: '-10px', dy: '-50px', delay: '0.8s', dur: '2.5s', size: '5px' },
+        { left: '74%', top: '46%', dx: '12px', dy: '-46px', delay: '0.4s', dur: '2.7s', size: '4px' },
+        { left: '38%', top: '56%', dx: '-14px', dy: '-38px', delay: '1.0s', dur: '2.9s', size: '5px' },
+        { left: '45%', top: '54%', dx: '8px', dy: '-44px', delay: '0.5s', dur: '2.3s', size: '6px' },
+        { left: '52%', top: '40%', dx: '-6px', dy: '-58px', delay: '1.2s', dur: '3.1s', size: '5px' },
+        { left: '58%', top: '38%', dx: '16px', dy: '-62px', delay: '0.7s', dur: '2.6s', size: '7px' },
+        { left: '65%', top: '36%', dx: '-12px', dy: '-54px', delay: '1.1s', dur: '2.8s', size: '4px' },
+        { left: '70%', top: '40%', dx: '10px', dy: '-48px', delay: '0.9s', dur: '2.4s', size: '5px' },
+        { left: '35%', top: '58%', dx: '-16px', dy: '-36px', delay: '1.4s', dur: '2.7s', size: '4px' },
+        { left: '50%', top: '50%', dx: '-4px', dy: '-50px', delay: '1.3s', dur: '3.0s', size: '6px' },
+        { left: '60%', top: '46%', dx: '14px', dy: '-44px', delay: '1.5s', dur: '2.5s', size: '5px' },
+        { left: '78%', top: '50%', dx: '8px', dy: '-40px', delay: '1.6s', dur: '2.8s', size: '4px' }
+      ];
+
+      particles.forEach(p => {
+        const pt = document.createElement('span');
+        pt.className = 'victory-golden-particle';
+        pt.style.left = p.left;
+        pt.style.top = p.top;
+        pt.style.setProperty('--dx', p.dx);
+        pt.style.setProperty('--dy', p.dy);
+        pt.style.setProperty('--dur', p.dur);
+        pt.style.width = p.size;
+        pt.style.height = p.size;
+        pt.style.animationDelay = p.delay;
+        wrap.appendChild(pt);
+      });
+
+      finishPlatEl.appendChild(wrap);
+    }
+  };
+
+
+
+  // Compatibility helpers for existing handlers & resize
+
+  function alignMilestonesToTrail() {
+
+    FloatingIslandsEngine.placeExplorerOnPlatform(0);
+
+  }
+
+
+
+  function setExplorerPositionImmediate(ratio) {
+
+    FloatingIslandsEngine.placeExplorerOnPlatform(0);
+
+  }
+
+
+
+  function getTrailPoint(ratio) {
+
+    const pt = FloatingIslandsEngine.generatePlatforms(6)[0];
+
+    return { x: pt.x, y: pt.y, percentX: pt.x, percentY: pt.y };
+
+  }
+
+
+
+  function updateTrailProgress(ratio) {
+
+    // Preserved for future progress bar or trajectory lines
+
+  }
+
+
+
+  function animateExplorerMove(fromRatio, toRatio, isJumpForward = true) {
+
+    FloatingIslandsEngine.placeExplorerOnPlatform(0);
+
+  }
+
+
+
+  function triggerSparkleCelebration() {
+
+    if (!dom.explorerParticles) return;
+
+    dom.explorerParticles.innerHTML = '';
+
+    const colors = ['#ea580c', '#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#ffffff'];
+
+    for (let i = 0; i < 16; i++) {
+
+      const p = document.createElement('div');
+
+      p.className = 'sparkle-particle';
+
+      const angle = (i / 16) * 2 * Math.PI;
+
+      const dist = 24 + Math.random() * 32;
+
+      const tx = Math.cos(angle) * dist;
+
+      const ty = Math.sin(angle) * dist - 10;
+
+      const size = 4 + Math.random() * 5;
+
+      const color = colors[Math.floor(Math.random() * colors.length)];
+
+      p.style.setProperty('--tx', `${tx}px`);
+
+      p.style.setProperty('--ty', `${ty}px`);
+
+      p.style.width = `${size}px`;
+
+      p.style.height = `${size}px`;
+
+      p.style.backgroundColor = color;
+
+      p.style.left = '0px';
+
+      p.style.top = '0px';
+
+      dom.explorerParticles.appendChild(p);
+
+    }
+
+    setTimeout(() => {
+
+      if (dom.explorerParticles) dom.explorerParticles.innerHTML = '';
+
+    }, 800);
+
+  }
+
+
+
+  function showExplorerSpeechBubble(customText) {
+
+    if (!dom.explorerSpeechBubble) return;
+
+    const motivationalMessages = [
+
+      'Ready for the sky adventure! 🏝️',
+
+      'The floating islands await! ✨',
+
+      'One step closer to the sky castle! 🏰',
+
+      'Small steps, giant leaps! 🌟',
+
+      'Pure focus in the clouds! ☁️'
+
+    ];
+
+    const text = customText || motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
+
+    dom.explorerSpeechBubble.textContent = text;
+
+    dom.explorerSpeechBubble.classList.add('visible');
+
+    setTimeout(() => {
+
+      if (dom.explorerSpeechBubble) {
+
+        dom.explorerSpeechBubble.classList.remove('visible');
+
+      }
+
+    }, 2400);
+
+  }
+
+
+
+    function updateJourneyProgress(isInteractiveToggle = false, isJumpForward = true) {
+    const activeJourney = getActiveJourney();
+    const activeSteps = getActiveJourneySteps();
+    const total = activeSteps.length;
+    const completed = activeSteps.filter(t => t.completed).length;
+
+    // Header journey subtext
+    if (dom.journeyStatusSubtext) {
+      if (!activeJourney) {
+        dom.journeyStatusSubtext.textContent = 'Create your first journey to explore the floating islands.';
+      } else if (total === 0) {
+        dom.journeyStatusSubtext.textContent = `Add your first step to "${activeJourney.title}" to explore the floating islands.`;
+      } else if (completed === total) {
+        dom.journeyStatusSubtext.textContent = `Summit sky castle reached for "${activeJourney.title}"! Exceptional work.`;
+      } else {
+        const remaining = total - completed;
+        dom.journeyStatusSubtext.textContent = `You're on step ${completed} of ${total} in "${activeJourney.title}" (${remaining} remaining to summit).`;
+      }
+    }
+
+    const requiredStepCount = total > 0 ? total : 0;
+    if (!FloatingIslandsEngine.currentPlatforms || FloatingIslandsEngine.currentPlatforms.length === 0 || FloatingIslandsEngine.currentStepCount !== requiredStepCount) {
+      FloatingIslandsEngine.renderScene(requiredStepCount);
+    }
+    FloatingIslandsEngine.updatePlatformStates();
+    FloatingIslandsEngine.updateProgressHud();
+    FloatingIslandsEngine.updateJourneyOverview();
+
+    const targetStep = total === 0 ? 0 : Math.min(completed, FloatingIslandsEngine.currentPlatforms.length - 1);
+    const currentStep = FloatingIslandsEngine.currentStep !== undefined ? FloatingIslandsEngine.currentStep : 0;
+
+    if (isInteractiveToggle && currentStep !== targetStep) {
+      FloatingIslandsEngine.animateExplorerJump(currentStep, targetStep, isJumpForward);
+    } else {
+      FloatingIslandsEngine.placeExplorerOnPlatform(targetStep);
+    }
+  }
+
+  function renderTaskRowHtml(task) {
+    const catMeta = CATEGORIES[task.category] || CATEGORIES.other;
+    const priorityClass = task.priority && task.priority !== 'none' ? `priority-${task.priority.toLowerCase()}` : '';
+
+    return `
+      <li class="task-item ${task.completed ? 'completed' : ''}" data-id="${task.id}">
+        <div class="task-item-left">
+          <button type="button" class="task-check-circle-btn" data-id="${task.id}" aria-label="${task.completed ? 'Mark step incomplete' : 'Mark step complete'}">
+            <i data-lucide="check" class="check-tick-icon"></i>
+          </button>
+          <div class="category-icon-box ${catMeta.className}" title="Category: ${catMeta.name}">
+            <i data-lucide="${catMeta.icon}"></i>
+          </div>
+          <div class="task-info" data-id="${task.id}" title="${escapeHtml(task.title)}">
+            <span class="task-text" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</span>
+            <div class="task-meta-group">
+              ${task.priority && task.priority !== 'none' ? `<span class="priority-pill ${priorityClass}">${escapeHtml(task.priority)}</span>` : ''}
+              <span class="task-time-pill"><i data-lucide="clock"></i> ${escapeHtml(task.time || 'Today')}</span>
+            </div>
+          </div>
+        </div>
+        <div class="task-actions">
+          <button type="button" class="task-action-btn edit-task-btn" data-id="${task.id}" title="Edit task" aria-label="Edit task">
+            <i data-lucide="pencil"></i>
+          </button>
+          <button type="button" class="task-action-btn delete-task-btn" data-id="${task.id}" title="Delete task" aria-label="Delete task">
+            <i data-lucide="trash-2"></i>
+          </button>
+        </div>
+      </li>
+    `;
+  }
+
+  function renderTasks(skipProgress = false) {
+    // 1. Render My Journeys
+    if (dom.journeysList) {
+      dom.journeysList.innerHTML = '';
+      if (!state.journeys || state.journeys.length === 0) {
+        dom.journeysList.innerHTML = `
+          <div class="journey-empty-state">
+            <p>No journeys yet. Create a journey to climb the floating islands!</p>
+            <button type="button" class="btn-sub-action" id="emptyJourneysCreateBtn">
+              <i data-lucide="plus"></i>
+              <span>Create Journey</span>
+            </button>
+          </div>
+        `;
+      } else {
+        state.journeys.forEach(journey => {
+          const isActive = (journey.id === state.activeJourneyId);
+          const steps = state.tasks.filter(t => t.journeyId === journey.id);
+          const completedCount = steps.filter(t => t.completed).length;
+          const pct = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;
+
+          const card = document.createElement('div');
+          card.className = `journey-card ${isActive ? 'is-active' : ''}`;
+          card.dataset.journeyId = journey.id;
+
+          const stepsHtml = steps.length === 0
+            ? `<div class="journey-empty-steps">No steps yet. Add your first step below.</div>`
+            : steps.map(s => renderTaskRowHtml(s)).join('');
+
+          card.innerHTML = `
+            <div class="journey-header" data-journey-id="${journey.id}" role="button" tabindex="0" aria-expanded="${!journey.isCollapsed}">
+              <div class="journey-header-top">
+                <span class="journey-title" data-journey-id="${journey.id}" title="${escapeHtml(journey.title)}">${escapeHtml(journey.title)}</span>
+                <div class="journey-header-actions">
+                  <button type="button" class="journey-action-btn rename-journey-btn" data-journey-id="${journey.id}" title="Rename journey" aria-label="Rename journey">
+                    <i data-lucide="pencil"></i>
+                  </button>
+                  <button type="button" class="journey-action-btn add-step-btn" data-journey-id="${journey.id}" title="Add step" aria-label="Add step">
+                    <i data-lucide="plus"></i>
+                  </button>
+                  <button type="button" class="journey-action-btn delete delete-journey-btn" data-journey-id="${journey.id}" title="Delete journey" aria-label="Delete journey">
+                    <i data-lucide="trash-2"></i>
+                  </button>
+                  <button type="button" class="journey-action-btn toggle-journey-btn" data-journey-id="${journey.id}" aria-label="${journey.isCollapsed ? 'Expand steps' : 'Collapse steps'}">
+                    <i data-lucide="${journey.isCollapsed ? 'chevron-right' : 'chevron-down'}"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="journey-progress-row" data-journey-id="${journey.id}">
+                <div class="journey-progress-bar-track">
+                  <div class="journey-progress-bar-fill" style="width: ${pct}%;"></div>
+                </div>
+                <span class="journey-progress-label">${completedCount} of ${steps.length} completed</span>
+              </div>
+            </div>
+            <div class="journey-steps-container ${journey.isCollapsed ? 'collapsed' : ''}" data-journey-id="${journey.id}">
+              <ul class="journey-step-list" data-journey-id="${journey.id}">
+                ${stepsHtml}
+              </ul>
+              <form class="step-inline-form" data-journey-id="${journey.id}">
+                <input type="text" class="step-inline-input" placeholder="+ Add step to ${escapeHtml(journey.title)}..." required autocomplete="off">
+                <button type="submit" class="step-inline-submit-btn">Add</button>
+              </form>
+            </div>
+          `;
+
+          dom.journeysList.appendChild(card);
+        });
+      }
+    }
+
+    // 2. Render Standalone Quick Tasks
+    if (dom.taskList) {
+      dom.taskList.innerHTML = '';
+      const quickTasks = state.tasks.filter(t => !t.journeyId);
+      const quickCompleted = quickTasks.filter(t => t.completed).length;
+
+      if (dom.quickTasksCount) {
+        dom.quickTasksCount.textContent = `${quickCompleted}/${quickTasks.length}`;
+      }
+
+      if (dom.quickTasksBody) {
+        dom.quickTasksBody.classList.toggle('collapsed', !!state.quickTasksCollapsed);
+      }
+
+      const chevron = document.getElementById('quickTasksChevron');
+      if (chevron) {
+        chevron.setAttribute('data-lucide', state.quickTasksCollapsed ? 'chevron-right' : 'chevron-down');
+      }
+
+      if (quickTasks.length === 0) {
+        dom.taskList.innerHTML = `
+          <li class="quick-empty-state">
+            No standalone quick tasks. Add one using the form above.
+          </li>
+        `;
+      } else {
+        quickTasks.forEach(task => {
+          dom.taskList.insertAdjacentHTML('beforeend', renderTaskRowHtml(task));
+        });
+      }
+    }
+
+    // 3. Header badge
+    const totalAll = state.tasks.length;
+    const completedAll = state.tasks.filter(t => t.completed).length;
+    if (dom.taskHeaderCount) {
+      dom.taskHeaderCount.textContent = `${completedAll} of ${totalAll} completed`;
+    }
+
+    refreshIcons();
+
+    if (!skipProgress) {
+      updateJourneyProgress(false);
+    }
+  }
+
+  function handleTaskToggle(taskId) {
+    const task = state.tasks.find(t => t.id === taskId);
+    if (!task) return;
+
+    task.completed = !task.completed;
+    const isJumpForward = task.completed;
+    const todayStr = DateUtils.getLocalDateString();
+
+    if (task.completed) {
+      task.completedAt = new Date().toISOString();
+      state.analytics.taskCompletions.push({
+        id: task.id,
+        title: task.title,
+        date: todayStr,
+        timestamp: Date.now()
+      });
+    } else {
+      task.completedAt = null;
+      const idx = state.analytics.taskCompletions.findIndex(tc => tc.id === task.id);
+      if (idx !== -1) {
+        state.analytics.taskCompletions.splice(idx, 1);
+      }
+    }
+
+    saveData(STORAGE_KEYS.TASKS, state.tasks);
+    saveData(STORAGE_KEYS.ANALYTICS, state.analytics);
+
+    const activeJourney = getActiveJourney();
+    const isActiveJourneyTask = activeJourney && task.journeyId === activeJourney.id;
+
+    if (isActiveJourneyTask) {
+      if (task.completed) {
+        const activeSteps = getActiveJourneySteps();
+        const taskStep = activeSteps.findIndex(t => t.id === taskId) + 1;
+        if (taskStep > 0 && FloatingIslandsEngine.triggerPlatformSparkles) {
+          FloatingIslandsEngine.triggerPlatformSparkles(taskStep);
+        }
+      } else {
+        if (FloatingIslandsEngine.dismissVictoryCelebration) {
+          FloatingIslandsEngine.dismissVictoryCelebration();
+        }
+      }
+      // Trigger animated explorer jump only for active journey steps
+      updateJourneyProgress(true, isJumpForward);
+    } else {
+      // Quick Tasks and inactive journey tasks MUST NOT move the explorer!
+    }
+
+    renderTasks(true);
+    renderWeeklyAnalytics();
+  }
+
+  window.handleTaskToggle = handleTaskToggle;
+  window.renderTasks = renderTasks;
+  window.appState = state;
+  window.triggerLandingBurst = (typeof triggerLandingBurst !== 'undefined') ? triggerLandingBurst : (typeof triggerSparkleCelebration !== 'undefined' ? triggerSparkleCelebration : () => {});
+  window.showExplorerSpeechBubble = showExplorerSpeechBubble;
+  window.updateJourneyProgress = updateJourneyProgress;
+  window.selectActiveJourney = selectActiveJourney;
+  window.handleJourneyHeaderClick = handleJourneyHeaderClick;
+  window.createNewJourney = createNewJourney;
+  window.renameJourney = renameJourney;
+  window.deleteJourney = deleteJourney;
+  window.toggleJourneyCollapse = toggleJourneyCollapse;
+  window.getActiveJourney = getActiveJourney;
+  window.getActiveJourneySteps = getActiveJourneySteps;
+  window.FloatingIslandsEngine = FloatingIslandsEngine;
+
+  function addNewTask(title, category = 'coding', time = '12:00 PM', priority = 'medium', journeyId = null) {
+    if (!title || !title.trim()) return;
+
+    const newTask = {
+      id: 'task-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+      title: title.trim(),
+      category: normalizeCategory(category),
+      time: time.trim() || 'Anytime',
+      priority: priority || 'medium',
+      completed: false,
+      journeyId: journeyId || null
+    };
+
+    state.tasks.push(newTask);
+    saveData(STORAGE_KEYS.TASKS, state.tasks);
+
+    if (journeyId && journeyId === state.activeJourneyId) {
+      updateJourneyProgress(false);
+    }
+
+    renderTasks();
+    showToast(journeyId ? 'Step added to journey' : 'Quick task added', 'success');
+  }
+
+  function handleTaskDelete(taskId) {
+    const task = state.tasks.find(t => t.id === taskId);
+    if (!task) return;
+    const wasActiveJourneyStep = task.journeyId && task.journeyId === state.activeJourneyId;
+
+    state.tasks = state.tasks.filter(t => t.id !== taskId);
+    saveData(STORAGE_KEYS.TASKS, state.tasks);
+
+    if (wasActiveJourneyStep) {
+      updateJourneyProgress(false);
+    }
+
+    renderTasks();
+    showToast('Task deleted', 'info');
+  }
+
+
+
+  function openEditTaskModal(taskId) {
+
+    const task = state.tasks.find(t => t.id === taskId);
+
+    if (!task || !dom.editTaskModal) return;
+
+
+
+    dom.editTaskId.value = task.id;
+
+    dom.editTaskInput.value = task.title || '';
+
+    dom.editTaskCategory.value = task.category || 'coding';
+
+    if (dom.editTaskPriority) dom.editTaskPriority.value = task.priority || 'medium';
+
+    dom.editTaskTime.value = task.time || '';
+
+
+
+    dom.editTaskModal.classList.add('show');
+
+    dom.editTaskModal.setAttribute('aria-hidden', 'false');
+
+    setTimeout(() => {
+
+      if (dom.editTaskInput) {
+
+        dom.editTaskInput.focus();
+
+        dom.editTaskInput.select();
+
+      }
+
+    }, 50);
+
+  }
+
+
+
+  function closeEditTaskModal() {
+
+    if (dom.editTaskModal) {
+
+      dom.editTaskModal.classList.remove('show');
+
+      dom.editTaskModal.setAttribute('aria-hidden', 'true');
+
+    }
+
+  }
+
+
+
+  function saveEditedTask() {
+
+    const id = dom.editTaskId.value;
+
+    const task = state.tasks.find(t => t.id === id);
+
+    if (!task) return;
+
+
+
+    const newTitle = dom.editTaskInput.value.trim();
+
+    if (!newTitle) {
+
+      showToast('Task title cannot be empty', 'warning');
+
+      if (dom.editTaskInput) dom.editTaskInput.focus();
+
+      return;
+
+    }
+
+
+
+    // Update only the edited fields; strictly preserve completion, creation metadata, etc.
+
+    task.title = newTitle;
+
+    task.category = normalizeCategory(dom.editTaskCategory.value);
+
+    if (dom.editTaskPriority) task.priority = dom.editTaskPriority.value;
+
+    task.time = dom.editTaskTime.value.trim() || 'Today';
+
+
+
+    saveData(STORAGE_KEYS.TASKS, state.tasks);
+
+    renderTasks();
+
+    closeEditTaskModal();
+
+    showToast('Task updated successfully', 'success');
+
+  }
+
+
+
+  // ==========================================================================
+
+  // 8. Customizable Focus Timer (Pomodoro, Deep Work, Custom with Synth Chime)
+
+  // ==========================================================================
+
+
+
+  function getDurationForMode(mode) {
+
+    if (mode === 'pomodoro') return 1500; // 25 mins
+
+    if (mode === 'deepwork') return 3000; // 50 mins
+
+    if (mode === 'custom') return (state.timer.customMinutes || 45) * 60;
+
+    return 1500;
+
+  }
+
+
+
+  function updateDocumentTitle() {
+    if (state.timer.isCompleted) {
+      document.title = '✓ Focus Complete • Waylo';
+    } else if (state.timer.isRunning) {
+      document.title = `${formatTimeDigits(state.timer.remaining)} • Waylo Focus`;
+    } else if (!state.timer.isRunning && state.timer.remaining < state.timer.duration && state.timer.remaining > 0) {
+      document.title = `Paused ${formatTimeDigits(state.timer.remaining)} • Waylo`;
+    } else {
+      document.title = 'Waylo';
+    }
+  }
+
+  function setTimerMode(mode) {
+
+    state.timer.mode = mode;
+
+    const newDur = getDurationForMode(mode);
+
+    state.timer.duration = newDur;
+
+    state.timer.remaining = newDur;
+
+
+
+    if (state.timer.isRunning) {
+
+      clearInterval(state.timer.intervalId);
+
+      state.timer.isRunning = false;
+
+      if (dom.timerStartBtn) dom.timerStartBtn.textContent = 'Start';
+
+    }
+
+
+
+    // Toggle custom timer input bar
+
+    if (dom.customTimerBar) {
+
+      dom.customTimerBar.style.display = mode === 'custom' ? 'flex' : 'none';
+
+      if (mode === 'custom' && dom.customMinutesInput) {
+
+        dom.customMinutesInput.value = state.timer.customMinutes;
+
+      }
+
+    }
+
+
+
+    dom.modePills.forEach(pill => {
+
+      pill.classList.toggle('active', pill.dataset.mode === mode);
+
+      pill.setAttribute('aria-selected', pill.dataset.mode === mode ? 'true' : 'false');
+
+    });
+
+
+
+    updateTimerDisplay();
+
+  }
+
+
+
+  function setCustomTimerDuration(minutes) {
+
+    const parsed = parseInt(minutes, 10);
+
+    if (isNaN(parsed) || parsed < 1 || parsed > 180) {
+
+      showToast('Please enter focus duration between 1 and 180 minutes', 'warning');
+
+      return;
+
+    }
+
+    state.timer.customMinutes = parsed;
+
+    if (state.timer.mode === 'custom' && !state.timer.isRunning) {
+
+      state.timer.duration = parsed * 60;
+
+      state.timer.remaining = parsed * 60;
+
+      updateTimerDisplay();
+
+      showToast(`Custom timer set to ${parsed} minutes`, 'success');
+
+    }
+
+  }
+
+
+
+  function formatTimeDigits(seconds) {
+
+    const mins = Math.floor(seconds / 60);
+
+    const secs = seconds % 60;
+
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+  }
+
+
+
+  function updateTimerDisplay() {
+    updateDocumentTitle();
+
+    if (dom.timerDisplay) {
+
+      dom.timerDisplay.textContent = formatTimeDigits(state.timer.remaining);
+
+    }
+
+    if (dom.timerSublabel) {
+
+      if (!state.timer.isRunning && state.timer.remaining === state.timer.duration) {
+
+        dom.timerSublabel.textContent = 'Focus';
+
+      } else if (state.timer.isRunning) {
+
+        dom.timerSublabel.textContent = 'Focusing...';
+
+      } else {
+
+        dom.timerSublabel.textContent = 'Paused';
+
+      }
+
+    }
+
+    if (dom.timerRingProgress) {
+
+      const totalCircumference = 578;
+
+      const progressRatio = state.timer.duration > 0 ? (state.timer.duration - state.timer.remaining) / state.timer.duration : 0;
+
+      dom.timerRingProgress.style.strokeDashoffset = totalCircumference * (1 - progressRatio);
+
+    }
+
+  }
+
+
+
+  function startTimer() {
+
+    if (state.timer.isRunning) return;
+
+    state.timer.isRunning = true;
+
+    state.timer.targetEndTime = Date.now() + state.timer.remaining * 1000;
+
+
+
+    if (dom.timerStartBtn) {
+
+      dom.timerStartBtn.textContent = 'Pause';
+
+      dom.timerStartBtn.classList.add('running');
+
+    }
+
+
+
+    state.timer.intervalId = setInterval(() => {
+
+      const now = Date.now();
+
+      const leftMs = state.timer.targetEndTime - now;
+
+      state.timer.remaining = Math.max(0, Math.ceil(leftMs / 1000));
+
+      updateTimerDisplay();
+
+
+
+      if (state.timer.remaining <= 0) {
+
+        timerFinished();
+
+      }
+
+    }, 250);
+
+
+
+    updateTimerDisplay();
+
+  }
+
+
+
+  function pauseTimer() {
+
+    if (!state.timer.isRunning) return;
+
+    clearInterval(state.timer.intervalId);
+
+    state.timer.isRunning = false;
+
+    if (dom.timerStartBtn) {
+
+      dom.timerStartBtn.textContent = 'Resume';
+
+      dom.timerStartBtn.classList.remove('running');
+
+    }
+
+    updateTimerDisplay();
+
+  }
+
+
+
+  function resetTimer() {
+    state.timer.isCompleted = false;
+    updateDocumentTitle();
+
+    if (state.timer.isRunning) {
+
+      clearInterval(state.timer.intervalId);
+
+      state.timer.isRunning = false;
+
+    }
+
+    state.timer.remaining = state.timer.duration;
+
+    if (dom.timerStartBtn) {
+
+      dom.timerStartBtn.textContent = 'Start';
+
+      dom.timerStartBtn.classList.remove('running');
+
+    }
+
+    updateTimerDisplay();
+
+  }
+
+
+
+  // Melodic Web Audio synthesizer chime on session completion
+
+  function playTimerChime() {
+
+    try {
+
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+
+      if (!AudioContext) return;
+
+      const ctx = new AudioContext();
+
+      const now = ctx.currentTime;
+
+
+
+      // Bell Tone 1: D5 (587.33 Hz)
+
+      const osc1 = ctx.createOscillator();
+
+      const gain1 = ctx.createGain();
+
+      osc1.type = 'sine';
+
+      osc1.frequency.setValueAtTime(587.33, now);
+
+      gain1.gain.setValueAtTime(0, now);
+
+      gain1.gain.linearRampToValueAtTime(0.3, now + 0.05);
+
+      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+
+      osc1.connect(gain1);
+
+      gain1.connect(ctx.destination);
+
+      osc1.start(now);
+
+      osc1.stop(now + 0.9);
+
+
+
+      // Bell Tone 2: A5 (880.00 Hz)
+
+      const osc2 = ctx.createOscillator();
+
+      const gain2 = ctx.createGain();
+
+      osc2.type = 'sine';
+
+      osc2.frequency.setValueAtTime(880, now + 0.28);
+
+      gain2.gain.setValueAtTime(0, now + 0.28);
+
+      gain2.gain.linearRampToValueAtTime(0.35, now + 0.33);
+
+      gain2.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+
+      osc2.connect(gain2);
+
+      gain2.connect(ctx.destination);
+
+      osc2.start(now + 0.28);
+
+      osc2.stop(now + 1.3);
+
+    } catch (e) {
+
+      console.warn('Web Audio chime unavailable:', e);
+
+    }
+
+  }
+
+
+
+  function timerFinished() {
+
+    clearInterval(state.timer.intervalId);
+
+    state.timer.isRunning = false;
+
+    state.timer.remaining = 0;
+
+    updateTimerDisplay();
+
+
+
+    if (dom.timerStartBtn) {
+
+      dom.timerStartBtn.textContent = 'Start';
+
+      dom.timerStartBtn.classList.remove('running');
+
+    }
+
+
+
+    // Play pleasant chime
+
+    playTimerChime();
+
+
+
+    // Browser Notification if permitted
+
+    if ('Notification' in window && Notification.permission === 'granted') {
+
+      try {
+
+        new Notification('Focus Session Complete! 🎯', {
+
+          body: 'Great job staying in deep focus! Take a mindful breath or stretch.',
+
+          icon: 'assets/images/explorer.png'
+
+        });
+
+      } catch (e) {}
+
+    }
+
+
+
+    // Record focused minutes in analytics
+
+    const focusedMinutes = Math.round(state.timer.duration / 60);
+
+    const todayStr = DateUtils.getLocalDateString();
+
+    state.analytics.focusSessions.push({
+
+      date: todayStr,
+
+      minutes: focusedMinutes
+
+    });
+
+    saveData(STORAGE_KEYS.ANALYTICS, state.analytics);
+
+
+
+    // Refresh weekly analytics card
+
+    renderWeeklyAnalytics();
+
+    showToast(`Session complete! Logged ${focusedMinutes} focus minutes.`, 'success');
+
+  }
+
+
+
+  // ==========================================================================
+
+  // 9. Real Weekly Analytics Controller (Monday–Sunday Activity Bars)
+
+  // ==========================================================================
+
+
+
+  // ==========================================================================
+  // ==========================================================================
+  // 9. Functional 7-Day Weekly Activity Controller (Sky & Stone Palette)
+  // ==========================================================================
+
+  // Default metric: 'tasks' | 'focus' | 'habits'
+  if (!state.selectedWeeklyMetric) {
+    state.selectedWeeklyMetric = 'tasks';
+  }
+
+  function renderWeeklyAnalytics() {
+    const weekDays = DateUtils.getCurrentWeekDays();
+    const weekDateStrings = weekDays.map(d => d.dateString);
+    const todayStr = DateUtils.getLocalDateString();
+    const selectedMetric = state.selectedWeeklyMetric || 'tasks';
+
+    if (!state.selectedWeeklyDay) {
+      state.selectedWeeklyDay = todayStr;
+    }
+
+    // 1. Weekly Totals (Across Monday - Sunday)
+    const tasksDoneThisWeek = state.analytics.taskCompletions.filter(tc =>
+      weekDateStrings.includes(tc.date)
+    ).length;
+
+    let totalFocusMinutes = 0;
+    state.analytics.focusSessions.forEach(fs => {
+      if (weekDateStrings.includes(fs.date)) {
+        totalFocusMinutes += (fs.minutes || 0);
+      }
+    });
+
+    let totalHabitsMet = 0;
+    state.habits.forEach(h => {
+      if (Array.isArray(h.completionHistory)) {
+        h.completionHistory.forEach(ds => {
+          if (weekDateStrings.includes(ds)) {
+            totalHabitsMet++;
+          }
+        });
+      }
+    });
+
+    if (dom.statTasksDone) dom.statTasksDone.textContent = tasksDoneThisWeek;
+    if (dom.statFocusTime) {
+      const hours = Math.floor(totalFocusMinutes / 60);
+      const mins = totalFocusMinutes % 60;
+      dom.statFocusTime.textContent = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+    }
+    if (dom.statHabitsMet) dom.statHabitsMet.textContent = totalHabitsMet;
+
+    // 2. Weekly Range Badge (e.g. "Oct 26 – Nov 1")
+    if (dom.weeklyRangeBadge) {
+      dom.weeklyRangeBadge.textContent = `${weekDays[0].monthName} ${weekDays[0].dayOfMonth} – ${weekDays[6].monthName} ${weekDays[6].dayOfMonth}`;
+    }
+
+    // 3. Update Metric Selector Tabs
+    const metricTabs = document.querySelectorAll('.weekly-metric-selector .metric-tab, .weekly-metric-tabs .metric-tab');
+    metricTabs.forEach(tab => {
+      const isActive = tab.dataset.metric === selectedMetric;
+      tab.classList.toggle('active', isActive);
+      tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+
+    // 4. Gather Daily Data for each of the 7 Days
+    const dailyData = weekDays.map(d => {
+      const ds = d.dateString;
+      const dayTasksList = state.analytics.taskCompletions.filter(tc => tc.date === ds);
+      const dayTasksCount = dayTasksList.length;
+      const dayTaskTitles = dayTasksList.map(tc => tc.title).filter(Boolean);
+
+      const dayFocusMinutes = state.analytics.focusSessions
+        .filter(fs => fs.date === ds)
+        .reduce((sum, fs) => sum + (fs.minutes || 0), 0);
+
+      const dayHabitsCount = state.habits.filter(h =>
+        Array.isArray(h.completionHistory) && h.completionHistory.includes(ds)
+      ).length;
+
+      const isFuture = ds > todayStr;
+
+      return {
+        ...d,
+        tasks: dayTasksCount,
+        taskTitles: dayTaskTitles,
+        focusMinutes: dayFocusMinutes,
+        habits: dayHabitsCount,
+        isFuture: isFuture
+      };
+    });
+
+    // 5. Consistent Scale Normalization for selected metric
+    let maxMetricVal = 1;
+    if (selectedMetric === 'tasks') {
+      maxMetricVal = Math.max(...dailyData.map(d => d.tasks), 1);
+    } else if (selectedMetric === 'focus') {
+      maxMetricVal = Math.max(...dailyData.map(d => d.focusMinutes), 1);
+    } else if (selectedMetric === 'habits') {
+      maxMetricVal = Math.max(...dailyData.map(d => d.habits), 1);
+    }
+
+    // 6. Render 7-day Bar Columns
+    if (dom.weeklyBarChart) {
+      dom.weeklyBarChart.innerHTML = '';
+      dom.weeklyBarChart.className = `weekly-barchart metric-${selectedMetric}`;
+
+      dailyData.forEach(day => {
+        const col = document.createElement('div');
+        const isSelected = state.selectedWeeklyDay === day.dateString;
+        col.className = `barchart-col ${day.isToday ? 'active-today' : ''} ${isSelected ? 'selected' : ''} ${day.isFuture ? 'is-future' : ''}`;
+        col.dataset.date = day.dateString;
+        col.setAttribute('role', 'button');
+        col.setAttribute('tabindex', day.isFuture ? '-1' : '0');
+
+        const focusStr = day.focusMinutes > 0 ? `${day.focusMinutes}m focus` : '0m focus';
+        const dayTitle = `${day.fullName || day.name}, ${day.monthName} ${day.dayOfMonth}${day.isToday ? ' (Today)' : ''}: ${day.tasks} tasks, ${focusStr}, ${day.habits} habits`;
+        col.title = dayTitle;
+        col.setAttribute('aria-label', dayTitle);
+
+        // Value text above bar
+        let valDisplay = '';
+        let metricVal = 0;
+        if (!day.isFuture) {
+          if (selectedMetric === 'tasks') {
+            metricVal = day.tasks;
+            valDisplay = String(day.tasks);
+          } else if (selectedMetric === 'focus') {
+            metricVal = day.focusMinutes;
+            valDisplay = `${day.focusMinutes}m`;
+          } else if (selectedMetric === 'habits') {
+            metricVal = day.habits;
+            valDisplay = String(day.habits);
+          }
+        }
+
+        // Fill height calculation
+        let heightPercent = 0;
+        if (!day.isFuture && metricVal > 0) {
+          heightPercent = Math.max(14, Math.round((metricVal / maxMetricVal) * 100));
+        }
+
+        col.innerHTML = `
+          <span class="bar-val-label">${valDisplay}</span>
+          <div class="bar-track">
+            <div class="bar-fill" style="height: ${heightPercent}%;"></div>
+          </div>
+          <span class="day-label">${day.name}</span>
+        `;
+
+        if (!day.isFuture) {
+          const selectDay = () => {
+            state.selectedWeeklyDay = day.dateString;
+            dom.weeklyBarChart.querySelectorAll('.barchart-col').forEach(c => {
+              c.classList.toggle('selected', c.dataset.date === day.dateString);
+            });
+            updateWeeklyDayDetail(day);
+          };
+
+          col.addEventListener('click', selectDay);
+          col.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              selectDay();
+            }
+          });
+        }
+
+        dom.weeklyBarChart.appendChild(col);
+      });
+    }
+
+    // 7. Update Daily Activity Details Card
+    const currentSelected = dailyData.find(d => d.dateString === state.selectedWeeklyDay) ||
+                            dailyData.find(d => d.isToday) ||
+                            dailyData[0];
+    updateWeeklyDayDetail(currentSelected);
+  }
+
+  function updateWeeklyDayDetail(day) {
+    if (!day) return;
+
+    // Full Date Heading (e.g. "Wednesday, October 28, 2026")
+    if (dom.weeklyDetailDate) {
+      const fullDate = day.date.toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      });
+      dom.weeklyDetailDate.textContent = fullDate;
+    }
+
+    // Today Indicator Pill
+    if (dom.weeklyDetailTodayPill) {
+      dom.weeklyDetailTodayPill.classList.toggle('visible', !!day.isToday);
+    }
+
+    // Activity Counts
+    if (dom.weeklyDetailTasksCount) {
+      dom.weeklyDetailTasksCount.textContent = `${day.tasks} task${day.tasks === 1 ? '' : 's'}`;
+    }
+    if (dom.weeklyDetailFocusCount) {
+      const hours = Math.floor(day.focusMinutes / 60);
+      const mins = day.focusMinutes % 60;
+      const fStr = hours > 0 ? `${hours}h ${mins}m focus` : `${mins}m focus`;
+      dom.weeklyDetailFocusCount.textContent = fStr;
+    }
+    if (dom.weeklyDetailHabitsCount) {
+      dom.weeklyDetailHabitsCount.textContent = `${day.habits} habit${day.habits === 1 ? '' : 's'}`;
+    }
+
+    // Completed Task Names List
+    if (dom.weeklyDetailTaskChips) {
+      dom.weeklyDetailTaskChips.innerHTML = '';
+      if (day.taskTitles && day.taskTitles.length > 0) {
+        day.taskTitles.forEach(title => {
+          const chip = document.createElement('span');
+          chip.className = 'detail-task-chip';
+          chip.innerHTML = `<i data-lucide="check"></i><span>${escapeHtml(title)}</span>`;
+          dom.weeklyDetailTaskChips.appendChild(chip);
+        });
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      } else {
+        const empty = document.createElement('span');
+        empty.className = 'detail-empty-text';
+        empty.textContent = day.isFuture ? 'Future day — no recorded activity' : 'No recorded tasks for this day';
+        dom.weeklyDetailTaskChips.appendChild(empty);
+      }
+    }
+  }
+
+  // Setup metric switcher tab clicks
+  function initWeeklyMetricSelector() {
+    const selector = document.querySelector('.weekly-metric-selector, .weekly-metric-tabs');
+    if (!selector) return;
+    selector.addEventListener('click', (e) => {
+      const tab = e.target.closest('.metric-tab');
+      if (!tab || !tab.dataset.metric) return;
+      const metric = tab.dataset.metric;
+      if (state.selectedWeeklyMetric === metric) return;
+      state.selectedWeeklyMetric = metric;
+      renderWeeklyAnalytics();
+    });
+  }
+
+  window.renderWeeklyAnalytics = renderWeeklyAnalytics;
+  window.updateWeeklyDayDetail = updateWeeklyDayDetail;
+  window.initWeeklyMetricSelector = initWeeklyMetricSelector;
+
+  // 10. Habits Controller (Add, Edit, Delete, Daily Reset & Accurate Streaks)
+  // ==========================================================================
+
+  function isHabitScheduledOnDate(habit, dateObj) {
+    const day = dateObj.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+    const freq = (habit.frequency || 'daily').toLowerCase();
+
+    if (freq === 'daily') return true;
+    if (freq === 'weekdays') return day >= 1 && day <= 5;
+    if (freq === 'weekends') return day === 0 || day === 6;
+
+    if (Array.isArray(habit.days)) {
+      return habit.days.includes(day);
+    }
+    return true;
+  }
+
+  function getPreviousScheduledDate(habit, fromDate) {
+    const d = new Date(fromDate);
+    d.setHours(0, 0, 0, 0);
+    // Look back up to 30 days for previous scheduled day
+    for (let i = 0; i < 30; i++) {
+      d.setDate(d.getDate() - 1);
+      if (isHabitScheduledOnDate(habit, d)) {
+        return d;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Calculates current streak accurately from completionHistory.
+   * - Completing on a scheduled day increases streak.
+   * - Missing a scheduled day breaks the streak once that day has ended in local timezone.
+   * - If today is incomplete but previous scheduled day was completed, preserves existing streak until today ends.
+   * - For habits scheduled on selected weekdays, only scheduled days count.
+   * - Returns 0 after a missed scheduled day until next completion.
+   */
+  function calculateHabitStreak(habit, referenceDate = new Date()) {
+    if (!Array.isArray(habit.completionHistory) || habit.completionHistory.length === 0) {
+      return 0;
+    }
+
+    const historySet = new Set(habit.completionHistory);
+    const today = new Date(referenceDate);
+    today.setHours(0, 0, 0, 0);
+    const todayStr = DateUtils.getLocalDateString(today);
+
+    const isScheduledToday = isHabitScheduledOnDate(habit, today);
+    const isCompletedToday = historySet.has(todayStr);
+
+    let streak = 0;
+
+    if (isScheduledToday && isCompletedToday) {
+      // Completed today: count today and walk backwards through previous scheduled days
+      streak = 1;
+      let prev = getPreviousScheduledDate(habit, today);
+      while (prev) {
+        const prevStr = DateUtils.getLocalDateString(prev);
+        if (historySet.has(prevStr)) {
+          streak++;
+          prev = getPreviousScheduledDate(habit, prev);
+        } else {
+          break;
+        }
+      }
+    } else {
+      // Today is incomplete, or today is a non-scheduled rest day.
+      // Do not reset a streak until the missed day has ended: check the previous scheduled day
+      let prev = getPreviousScheduledDate(habit, today);
+      if (!prev) return 0;
+
+      const prevStr = DateUtils.getLocalDateString(prev);
+      if (!historySet.has(prevStr)) {
+        // The previous scheduled day was missed! Streak is broken.
+        return 0;
+      }
+
+      // Previous scheduled day was completed: preserve streak from it
+      while (prev) {
+        const prevStr = DateUtils.getLocalDateString(prev);
+        if (historySet.has(prevStr)) {
+          streak++;
+          prev = getPreviousScheduledDate(habit, prev);
+        } else {
+          break;
+        }
+      }
+    }
+
+    return streak;
+  }
+
+  /**
+   * Calculates all-time longest streak from historical completion dates.
+   */
+  function calculateLongestStreak(habit) {
+    if (!Array.isArray(habit.completionHistory) || habit.completionHistory.length === 0) {
+      return habit.longestStreak || 0;
+    }
+    const historySet = new Set(habit.completionHistory);
+    const dates = Array.from(historySet).filter(Boolean).sort();
+    if (dates.length === 0) return habit.longestStreak || 0;
+
+    let maxStreak = 0;
+    let currentRun = 0;
+
+    const firstDate = DateUtils.parseLocalDateString(dates[0]);
+    const lastDate = DateUtils.parseLocalDateString(dates[dates.length - 1]);
+    const curr = new Date(firstDate);
+
+    while (curr <= lastDate) {
+      if (isHabitScheduledOnDate(habit, curr)) {
+        const str = DateUtils.getLocalDateString(curr);
+        if (historySet.has(str)) {
+          currentRun++;
+          if (currentRun > maxStreak) maxStreak = currentRun;
+        } else {
+          currentRun = 0;
+        }
+      }
+      curr.setDate(curr.getDate() + 1);
+    }
+
+    return Math.max(maxStreak, habit.longestStreak || 0);
+  }
+
+  function renderHabits() {
+    if (!dom.habitsList) return;
+    dom.habitsList.innerHTML = '';
+
+    const todayDate = new Date();
+    todayDate.setHours(0, 0, 0, 0);
+    const todayStr = DateUtils.getLocalDateString(todayDate);
+
+    // Filter habits scheduled for today
+    const scheduledHabits = state.habits.filter(h => isHabitScheduledOnDate(h, todayDate));
+    const totalScheduled = scheduledHabits.length;
+    const completedScheduled = scheduledHabits.filter(h =>
+      Array.isArray(h.completionHistory) && h.completionHistory.includes(todayStr)
+    ).length;
+
+    // Update count pill
+    if (dom.habitsCountLabel) {
+      dom.habitsCountLabel.textContent = `${completedScheduled}/${totalScheduled} today`;
+    }
+
+    // Small lavender progress bar for today's completion
+    const progressPercent = totalScheduled > 0 ? Math.round((completedScheduled / totalScheduled) * 100) : (state.habits.length > 0 ? 0 : 100);
+    if (dom.habitsProgressBar) {
+      dom.habitsProgressBar.style.width = `${progressPercent}%`;
+    }
+    if (dom.habitsProgressPercent) {
+      dom.habitsProgressPercent.textContent = `${progressPercent}%`;
+    }
+
+    if (state.habits.length === 0) {
+      dom.habitsList.innerHTML = `
+        <li class="habit-empty-state">
+          <p>No habits tracked yet. Tap <strong>+</strong> or <strong>✨ AI Suggest</strong> to build your routine.</p>
+        </li>
+      `;
+      return;
+    }
+
+    state.habits.forEach(habit => {
+      const li = document.createElement('li');
+      li.className = 'habit-row';
+      li.dataset.id = habit.id;
+
+      const isChecked = Array.isArray(habit.completionHistory) && habit.completionHistory.includes(todayStr);
+      const isScheduled = isHabitScheduledOnDate(habit, todayDate);
+      const streak = calculateHabitStreak(habit, todayDate);
+      const longest = Math.max(habit.longestStreak || 0, streak, calculateLongestStreak(habit));
+      habit.longestStreak = longest;
+
+      const catMeta = CATEGORIES[habit.category] || CATEGORIES.other;
+
+      let freqLabel = habit.frequency || 'Daily';
+      if (freqLabel === 'weekdays') freqLabel = 'Mon–Fri';
+      else if (freqLabel === 'weekends') freqLabel = 'Sat–Sun';
+      else if (freqLabel === 'daily') freqLabel = 'Daily';
+
+      li.innerHTML = `
+        <div class="habit-left">
+          <input type="checkbox" class="habit-toggle" data-id="${habit.id}" ${isChecked ? 'checked' : ''} aria-label="Toggle ${escapeHtml(habit.name)}">
+          <div class="category-icon-box ${catMeta.className}" title="Category: ${catMeta.name}">
+            <i data-lucide="${catMeta.icon}"></i>
+          </div>
+          <div class="habit-info">
+            <div class="habit-title-row">
+              <span class="habit-name ${isChecked ? 'completed' : ''}" title="${escapeHtml(habit.name)}">${escapeHtml(habit.name)}</span>
+              ${streak > 0 
+                ? `<span class="habit-streak-badge" title="Current streak: ${streak} day${streak > 1 ? 's' : ''}">🔥 ${streak}d</span>` 
+                : `<span class="habit-streak-badge zero" title="No active streak">0d</span>`}
+              ${habit.justRestarted ? `<span class="habit-fresh-start-tag" title="Streak started anew">A fresh start 🌱</span>` : ''}
+            </div>
+            <div class="habit-meta-group">
+              <span class="habit-freq-pill">${escapeHtml(freqLabel)}</span>
+              ${!isScheduled ? `<span class="habit-off-day-pill" title="Not scheduled for today">Rest day</span>` : ''}
+              ${longest > 0 ? `<span class="habit-longest-streak" title="Longest streak achieved">Best: ${longest}d</span>` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="habit-right">
+          <div class="task-actions habit-actions">
+            <button type="button" class="task-action-btn edit-habit-btn" data-id="${habit.id}" title="Edit habit" aria-label="Edit habit">
+              <i data-lucide="pencil"></i>
+            </button>
+            <button type="button" class="task-action-btn delete-habit-btn" data-id="${habit.id}" title="Delete habit" aria-label="Delete habit">
+              <i data-lucide="trash-2"></i>
+            </button>
+          </div>
+        </div>
+      `;
+
+      dom.habitsList.appendChild(li);
+    });
+
+    refreshIcons();
+  }
+
+  function handleHabitToggle(habitId) {
+    const habit = state.habits.find(h => h.id === habitId);
+    if (!habit) return;
+
+    if (!Array.isArray(habit.completionHistory)) {
+      habit.completionHistory = [];
+    }
+
+    const todayDate = new Date();
+    todayDate.setHours(0, 0, 0, 0);
+    const todayStr = DateUtils.getLocalDateString(todayDate);
+    const isCompleted = habit.completionHistory.includes(todayStr);
+
+    // Calculate current streak before toggle
+    const streakBefore = calculateHabitStreak(habit, todayDate);
+
+    if (!isCompleted) {
+      // Mark completed today
+      habit.completionHistory = [...new Set([...habit.completionHistory, todayStr])];
+      const streakAfter = calculateHabitStreak(habit, todayDate);
+      habit.longestStreak = Math.max(habit.longestStreak || 0, streakAfter, calculateLongestStreak(habit));
+
+      // Encouraging feedback:
+      // "When a streak restarts, show a subtle message such as 'A fresh start.'"
+      if (streakBefore === 0 && streakAfter === 1) {
+        habit.justRestarted = true;
+        showToast('A fresh start. 🌱', 'success');
+      } else {
+        delete habit.justRestarted;
+        showToast(`${habit.name} completed! 🔥`, 'success');
+      }
+    } else {
+      // Uncheck habit: recalculate dynamically without negative warning
+      habit.completionHistory = habit.completionHistory.filter(d => d !== todayStr);
+      delete habit.justRestarted;
+      const streakAfter = calculateHabitStreak(habit, todayDate);
+      habit.longestStreak = Math.max(habit.longestStreak || 0, streakAfter, calculateLongestStreak(habit));
+    }
+
+    saveData(STORAGE_KEYS.HABITS, state.habits);
+    renderHabits();
+    renderWeeklyAnalytics();
+  }
+
+  function addNewHabit(name, category = 'fitness', frequency = 'daily') {
+    if (!name || !name.trim()) return;
+
+    const newHabit = {
+      id: 'habit-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+      name: name.trim(),
+      category: normalizeCategory(category),
+      frequency: frequency || 'daily',
+      completionHistory: [],
+      longestStreak: 0
+    };
+
+    state.habits.push(newHabit);
+    saveData(STORAGE_KEYS.HABITS, state.habits);
+    renderHabits();
+    renderWeeklyAnalytics();
+    showToast(`Habit "${newHabit.name}" created`, 'success');
+  }
+
+  function openEditHabitModal(habitId) {
+
+    const habit = state.habits.find(h => h.id === habitId);
+
+    if (!habit || !dom.habitModal) return;
+
+
+
+    dom.modalHabitId.value = habit.id;
+
+    dom.modalHabitName.value = habit.name;
+
+    dom.modalHabitCategory.value = habit.category;
+
+    dom.modalHabitFrequency.value = habit.frequency || 'daily';
+
+
+
+    dom.habitModal.classList.add('show');
+
+    dom.habitModal.setAttribute('aria-hidden', 'false');
+
+    dom.modalHabitName.focus();
+
+  }
+
+
+
+  function closeHabitModal() {
+
+    if (dom.habitModal) {
+
+      dom.habitModal.classList.remove('show');
+
+      dom.habitModal.setAttribute('aria-hidden', 'true');
+
+    }
+
+  }
+
+
+
+  function saveEditedHabit() {
+
+    const id = dom.modalHabitId.value;
+
+    const habit = state.habits.find(h => h.id === id);
+
+    if (!habit) return;
+
+
+
+    habit.name = dom.modalHabitName.value.trim() || habit.name;
+
+    habit.category = normalizeCategory(dom.modalHabitCategory.value);
+
+    habit.frequency = dom.modalHabitFrequency.value;
+
+
+
+    saveData(STORAGE_KEYS.HABITS, state.habits);
+
+    renderHabits();
+
+    renderWeeklyAnalytics();
+
+    closeHabitModal();
+
+    showToast('Habit updated', 'success');
+
+  }
+
+
+
+  function handleHabitDelete(habitId) {
+
+    state.habits = state.habits.filter(h => h.id !== habitId);
+
+    saveData(STORAGE_KEYS.HABITS, state.habits);
+
+    renderHabits();
+
+    renderWeeklyAnalytics();
+
+    showToast('Habit deleted', 'info');
+
+  }
+
+  window.calculateHabitStreak = calculateHabitStreak;
+  window.calculateLongestStreak = calculateLongestStreak;
+  window.isHabitScheduledOnDate = isHabitScheduledOnDate;
+  window.renderHabits = renderHabits;
+  window.openEditHabitModal = openEditHabitModal;
+  window.closeHabitModal = closeHabitModal;
+  window.saveEditedHabit = saveEditedHabit;
+  window.handleHabitDelete = handleHabitDelete;
+  window.handleHabitToggle = handleHabitToggle;
+  window.saveHabitData = () => saveData(STORAGE_KEYS.HABITS, state.habits);
+
+
+
+
+  // ==========================================================================
+
+  // 11. UNSTUCK AI Chatbox (Task Breakdown & Habit Suggestions)
+
+  // ==========================================================================
+
+
+
+  // Preset plans for intelligent parsing in Demo Mode
+
+  const AI_KNOWLEDGE_BASE = {
+
+    exam: [
+
+      { title: 'Isolate top 3 high-weight exam topics', category: 'study', duration: '25 min' },
+
+      { title: 'Create chapter summary & formula sheet', category: 'study', duration: '40 min' },
+
+      { title: 'Solve 5 past paper practice problems', category: 'coding', duration: '45 min' },
+
+      { title: 'Hydration & 10-minute mindful walk', category: 'self-care', duration: '15 min' },
+
+      { title: 'Final flashcard active recall & sleep cutoff', category: 'planning', duration: '20 min' }
+
+    ],
+
+    coding: [
+
+      { title: 'Define API schema & core data structures', category: 'coding', duration: '30 min' },
+
+      { title: 'Implement primary CRUD endpoints & logic', category: 'coding', duration: '50 min' },
+
+      { title: 'Write unit tests for edge cases', category: 'coding', duration: '35 min' },
+
+      { title: 'Stretch, hydrate & take screen break', category: 'fitness', duration: '15 min' },
+
+      { title: 'Git commit & create pull request', category: 'work', duration: '20 min' }
+
+    ],
+
+    habits: [
+
+      { name: '10-Minute Morning Reading', category: 'reading', frequency: 'daily', desc: 'Read non-fiction before looking at digital screens.' },
+
+      { name: 'Daily Water Hydration (2L)', category: 'health', frequency: 'daily', desc: 'Keep a water flask at your desk throughout work.' },
+
+      { name: 'Single-Task Focus Block', category: 'work', frequency: 'weekdays', desc: 'No multitasking for the first 45 minutes of the day.' },
+
+      { name: 'Evening Digital Screen Curfew', category: 'self-care', frequency: 'daily', desc: 'Turn off screens 45 minutes before sleep.' }
+
+    ]
+
+  };
+
+
+
+  function appendChatMessage(sender, htmlContent) {
+
+    state.chatMessages.push({ sender, html: htmlContent });
+
+    renderAiChatbox();
+
+  }
+
+
+
+  function renderAiChatbox() {
+
+    if (!dom.cardAiChatMessages) return;
+
+    dom.cardAiChatMessages.innerHTML = '';
+
+
+
+    state.chatMessages.forEach((msg, idx) => {
+
+      const msgDiv = document.createElement('div');
+
+      msgDiv.className = `ai-msg ${msg.sender}`;
+
+      msgDiv.innerHTML = `<div class="ai-msg-bubble">${msg.html}</div>`;
+
+      dom.cardAiChatMessages.appendChild(msgDiv);
+
+    });
+
+
+
+    refreshIcons();
+
+    dom.cardAiChatMessages.scrollTop = dom.cardAiChatMessages.scrollHeight;
+
+
+
+    // Sync with modal if open
+
+    if (dom.aiChatMessages) {
+
+      dom.aiChatMessages.innerHTML = dom.cardAiChatMessages.innerHTML;
+
+      refreshIcons();
+
+      dom.aiChatMessages.scrollTop = dom.aiChatMessages.scrollHeight;
+
+    }
+
+  }
+
+
+
+  function handleAiPrompt(promptText) {
+
+    if (!promptText || !promptText.trim()) return;
+
+    const clean = promptText.trim();
+
+
+
+    // 1. Append user message
+
+    appendChatMessage('user', escapeHtml(clean));
+
+
+
+    // 2. Show thinking indicator
+
+    const thinkingHtml = '<div class="ai-typing-indicator"><span></span><span></span><span></span></div>';
+
+    appendChatMessage('bot', thinkingHtml);
+
+
+
+    setTimeout(() => {
+
+      // Remove thinking indicator
+
+      state.chatMessages.pop();
+
+
+
+      const lower = clean.toLowerCase();
+
+
+
+      // Check if prompt is asking for habits
+
+      if (lower.includes('habit') || lower.includes('routine') || lower.includes('concentration')) {
+
+        generateAiHabitSuggestions(clean);
+
+      } else {
+
+        generateAiTaskBreakdown(clean);
+
+      }
+
+    }, 450);
+
+  }
+
+
+
+  function generateAiTaskBreakdown(prompt) {
+
+    const lower = prompt.toLowerCase();
+
+    let steps;
+
+
+
+    if (lower.includes('exam') || lower.includes('study') || lower.includes('test')) {
+
+      steps = JSON.parse(JSON.stringify(AI_KNOWLEDGE_BASE.exam));
+
+    } else if (lower.includes('code') || lower.includes('project') || lower.includes('build') || lower.includes('app')) {
+
+      steps = JSON.parse(JSON.stringify(AI_KNOWLEDGE_BASE.coding));
+
+    } else {
+
+      // Dynamic intelligent task breakdown
+
+      steps = [
+
+        { title: `Clarify top objectives for "${prompt.slice(0, 32)}"`, category: 'planning', duration: '20 min' },
+
+        { title: 'Draft outline & assemble key resources', category: 'work', duration: '35 min' },
+
+        { title: 'Execute deep work session on core deliverable', category: 'creative', duration: '45 min' },
+
+        { title: 'Review progress & plan next actionable milestone', category: 'planning', duration: '15 min' }
+
+      ];
+
+    }
+
+
+
+    const containerId = 'plan-' + Date.now();
+
+    let html = `
+
+      <p>Here is your step-by-step breakdown:</p>
+
+      <div class="ai-steps-container" id="${containerId}">
+
+    `;
+
+
+
+    steps.forEach((step, idx) => {
+
+      const catMeta = CATEGORIES[step.category] || CATEGORIES.other;
+
+      html += `
+
+        <div class="ai-step-card" data-idx="${idx}">
+
+          <div class="ai-step-top">
+
+            <input type="text" class="ai-step-title-input" value="${escapeHtml(step.title)}" title="Click to edit task title">
+
+            <button type="button" class="ai-step-dismiss-btn" title="Remove step">×</button>
+
+          </div>
+
+          <div class="ai-step-meta-row">
+
+            <span class="category-badge ${catMeta.className}">${catMeta.name} • ${step.duration}</span>
+
+            <div class="ai-step-actions">
+
+              <button type="button" class="ai-step-import-btn" data-cat="${step.category}" data-dur="${step.duration}">+ Add</button>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      `;
+
+    });
+
+
+
+    html += `
+
+        <button type="button" class="ai-bulk-add-btn" id="bulkAddBtn-${containerId}">
+
+          Add All Steps to Today (+${steps.length})
+
+        </button>
+
+      </div>
+
+      <p class="ai-demo-note">⚡ <em>Demo Mode: Each step directly advances your mountain progress.</em></p>
+
+    `;
+
+
+
+    appendChatMessage('bot', html);
+
+  }
+
+
+
+  function generateAiHabitSuggestions(prompt) {
+
+    const habitsToSuggest = JSON.parse(JSON.stringify(AI_KNOWLEDGE_BASE.habits));
+
+    const containerId = 'habits-sugg-' + Date.now();
+
+
+
+    let html = `
+
+      <p>Recommended daily focus habits:</p>
+
+      <div class="ai-steps-container" id="${containerId}">
+
+    `;
+
+
+
+    habitsToSuggest.forEach((habit, idx) => {
+
+      const catMeta = CATEGORIES[habit.category] || CATEGORIES.other;
+
+      html += `
+
+        <div class="ai-habit-card" data-idx="${idx}">
+
+          <div class="ai-habit-top">
+
+            <input type="text" class="ai-step-title-input" value="${escapeHtml(habit.name)}" title="Click to edit habit name">
+
+            <button type="button" class="ai-step-dismiss-btn" title="Remove habit">×</button>
+
+          </div>
+
+          <p class="ai-habit-desc">${escapeHtml(habit.desc)}</p>
+
+          <div class="ai-step-meta-row">
+
+            <span class="category-badge ${catMeta.className}">${catMeta.name} • ${habit.frequency}</span>
+
+            <div class="ai-step-actions">
+
+              <button type="button" class="ai-step-import-btn ai-habit-import-btn" data-cat="${habit.category}" data-freq="${habit.frequency}">+ Add Habit</button>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      `;
+
+    });
+
+
+
+    html += `
+
+        <button type="button" class="ai-bulk-add-btn" id="bulkHabitsBtn-${containerId}">
+
+          Add All Habits (+${habitsToSuggest.length})
+
+        </button>
+
+      </div>
+
+    `;
+
+
+
+    appendChatMessage('bot', html);
+
+  }
+
+
+
+  // Delegate clicks inside AI chat container
+
+  function setupAiChatDelegation(container) {
+
+    if (!container) return;
+
+    container.addEventListener('click', (e) => {
+
+      // 1. Single Task Import
+
+      const importBtn = e.target.closest('.ai-step-import-btn:not(.ai-habit-import-btn)');
+
+      if (importBtn && !importBtn.disabled) {
+
+        const card = importBtn.closest('.ai-step-card');
+
+        const input = card.querySelector('.ai-step-title-input');
+
+        const title = input ? input.value.trim() : 'Task';
+
+        const cat = importBtn.dataset.cat || 'work';
+
+        const dur = importBtn.dataset.dur || '30 min';
+
+
+
+        addNewTask(title, cat, dur);
+
+        importBtn.textContent = 'Added ✓';
+
+        importBtn.disabled = true;
+
+        return;
+
+      }
+
+
+
+      // 2. Single Habit Import
+
+      const habitImportBtn = e.target.closest('.ai-habit-import-btn');
+
+      if (habitImportBtn && !habitImportBtn.disabled) {
+
+        const card = habitImportBtn.closest('.ai-habit-card');
+
+        const input = card.querySelector('.ai-step-title-input');
+
+        const name = input ? input.value.trim() : 'Habit';
+
+        const cat = habitImportBtn.dataset.cat || 'fitness';
+
+        const freq = habitImportBtn.dataset.freq || 'daily';
+
+
+
+        addNewHabit(name, cat, freq);
+
+        habitImportBtn.textContent = 'Added ✓';
+
+        habitImportBtn.disabled = true;
+
+        return;
+
+      }
+
+
+
+      // 3. Dismiss suggestion
+
+      const dismissBtn = e.target.closest('.ai-step-dismiss-btn');
+
+      if (dismissBtn) {
+
+        const card = dismissBtn.closest('.ai-step-card') || dismissBtn.closest('.ai-habit-card');
+
+        if (card) {
+
+          card.style.opacity = '0';
+
+          card.style.transform = 'translateX(10px)';
+
+          setTimeout(() => card.remove(), 200);
+
+        }
+
+        return;
+
+      }
+
+
+
+      // 4. Bulk Add Tasks
+
+      const bulkAddTasks = e.target.closest('.ai-bulk-add-btn[id^="bulkAddBtn-"]');
+
+      if (bulkAddTasks && !bulkAddTasks.disabled) {
+
+        const parent = bulkAddTasks.closest('.ai-steps-container');
+
+        const cards = parent.querySelectorAll('.ai-step-card');
+
+        let count = 0;
+
+        cards.forEach(card => {
+
+          const btn = card.querySelector('.ai-step-import-btn');
+
+          if (btn && !btn.disabled) {
+
+            const input = card.querySelector('.ai-step-title-input');
+
+            const title = input ? input.value.trim() : 'Task';
+
+            const cat = btn.dataset.cat || 'work';
+
+            const dur = btn.dataset.dur || '30 min';
+
+            addNewTask(title, cat, dur);
+
+            btn.textContent = 'Added ✓';
+
+            btn.disabled = true;
+
+            count++;
+
+          }
+
+        });
+
+        bulkAddTasks.textContent = `All ${count} Tasks Added ✓`;
+
+        bulkAddTasks.disabled = true;
+
+        return;
+
+      }
+
+
+
+      // 5. Bulk Add Habits
+
+      const bulkAddHabits = e.target.closest('.ai-bulk-add-btn[id^="bulkHabitsBtn-"]');
+
+      if (bulkAddHabits && !bulkAddHabits.disabled) {
+
+        const parent = bulkAddHabits.closest('.ai-steps-container');
+
+        const cards = parent.querySelectorAll('.ai-habit-card');
+
+        let count = 0;
+
+        cards.forEach(card => {
+
+          const btn = card.querySelector('.ai-habit-import-btn');
+
+          if (btn && !btn.disabled) {
+
+            const input = card.querySelector('.ai-step-title-input');
+
+            const name = input ? input.value.trim() : 'Habit';
+
+            const cat = btn.dataset.cat || 'fitness';
+
+            const freq = btn.dataset.freq || 'daily';
+
+            addNewHabit(name, cat, freq);
+
+            btn.textContent = 'Added ✓';
+
+            btn.disabled = true;
+
+            count++;
+
+          }
+
+        });
+
+        bulkAddHabits.textContent = `All ${count} Habits Added ✓`;
+
+        bulkAddHabits.disabled = true;
+
+        return;
+
+      }
+
+    });
+
+  }
+
+
+
+  // ==========================================================================
+
+  // 12. Ambient Sound Synthesizer (Pink Noise)
+
+  // ==========================================================================
+
+
+
+  const AMBIENT_SOUND_TRACKS = {
+    // Nature
+    rain: {
+      name: 'Gentle Rain',
+      category: 'nature',
+      src: 'assets/audio/rain.ogg',
+      icon: '🌧️',
+      available: true
+    },
+    thunder: {
+      name: 'Rain & Thunder',
+      category: 'nature',
+      src: 'assets/audio/thunder.ogg',
+      icon: '⛈️',
+      available: true
+    },
+    forest: {
+      name: 'Forest Ambience',
+      category: 'nature',
+      src: 'assets/audio/forest.ogg',
+      icon: '🌲',
+      available: true
+    },
+    waves: {
+      name: 'Ocean Waves',
+      category: 'nature',
+      src: 'assets/audio/waves.ogg',
+      icon: '🌊',
+      available: true
+    },
+    stream: {
+      name: 'Flowing Stream',
+      category: 'nature',
+      src: 'assets/audio/stream.ogg',
+      icon: '💧',
+      available: true
+    },
+
+    // Cozy Ambience
+    fireplace: {
+      name: 'Fireplace',
+      category: 'cozy',
+      src: 'assets/audio/fireplace.ogg',
+      icon: '🔥',
+      available: true
+    },
+    coffeeshop: {
+      name: 'Coffee Shop',
+      category: 'cozy',
+      src: 'assets/audio/coffeeshop.ogg',
+      icon: '☕',
+      available: true
+    },
+
+    // Instrumental Music
+    lofi: {
+      name: 'Lo-fi Beats',
+      category: 'music',
+      src: 'assets/audio/lofi.ogg',
+      icon: '🎧',
+      available: true
+    },
+    piano: {
+      name: 'Soft Piano',
+      category: 'music',
+      src: 'assets/audio/piano.ogg',
+      icon: '🎹',
+      available: true
+    },
+    ambient: {
+      name: 'Dreamy Ambient',
+      category: 'music',
+      src: 'assets/audio/ambient.ogg',
+      icon: '✨',
+      available: true
+    }
+  };
+
+  function getSafeVolume(v) {
+    const num = parseFloat(v);
+    return Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : 0.5;
+  }
+
+  function updateAmbientSoundUI() {
+    const currentTrackKey = state.ambientSound.currentTrack || 'rain';
+    const trackInfo = AMBIENT_SOUND_TRACKS[currentTrackKey] || AMBIENT_SOUND_TRACKS.rain;
+
+    if (dom.ambientSoundBtns) {
+      dom.ambientSoundBtns.forEach(btn => {
+        const isCurrent = btn.dataset.sound === currentTrackKey;
+        btn.classList.toggle('active', isCurrent);
+        const track = AMBIENT_SOUND_TRACKS[btn.dataset.sound];
+        if (track && track.available === false) {
+          btn.classList.add('unavailable');
+          btn.setAttribute('aria-disabled', 'true');
+        }
+      });
+    }
+
+    if (dom.ambientTrackTitle) {
+      dom.ambientTrackTitle.textContent = trackInfo.name;
+    }
+
+    if (dom.ambientStatusDot) {
+      dom.ambientStatusDot.classList.toggle('active', state.ambientSound.isPlaying);
+    }
+
+    if (dom.ambientPlayLabel) {
+      dom.ambientPlayLabel.textContent = state.ambientSound.isPlaying ? 'Pause' : 'Play';
+    }
+
+    if (dom.ambientPlayIcon) {
+      dom.ambientPlayIcon.setAttribute('data-lucide', state.ambientSound.isPlaying ? 'pause' : 'play');
+    }
+
+    if (dom.musicActiveDot) {
+      dom.musicActiveDot.classList.toggle('active', state.ambientSound.isPlaying);
+    }
+
+    if (dom.ambientVolumePercent) {
+      dom.ambientVolumePercent.textContent = Math.round(state.ambientSound.volume * 100) + '%';
+    }
+
+    if (dom.ambientVolumeSlider) {
+      dom.ambientVolumeSlider.value = state.ambientSound.volume;
+    }
+
+    refreshIcons();
+  }
+
+  function filterAmbientCategory(category) {
+    state.ambientSound.activeCategory = category;
+
+    if (dom.ambientCatBtns) {
+      dom.ambientCatBtns.forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.category === category);
+      });
+    }
+
+    const sections = dom.ambientSoundPopover ? dom.ambientSoundPopover.querySelectorAll('.ambient-category-section') : [];
+    sections.forEach(sec => {
+      if (category === 'all' || sec.dataset.catSection === category) {
+        sec.classList.remove('hidden');
+      } else {
+        sec.classList.add('hidden');
+      }
+    });
+  }
+
+  function getOrCreateAudioElement() {
+    if (!state.ambientSound.audioElement) {
+      const audio = new Audio();
+      audio.loop = true;
+      audio.volume = getSafeVolume(state.ambientSound.volume);
+
+      audio.addEventListener('error', (e) => {
+        console.warn('Ambient sound playback error:', e);
+        const curr = state.ambientSound.currentTrack;
+        if (curr && AMBIENT_SOUND_TRACKS[curr]) {
+          AMBIENT_SOUND_TRACKS[curr].available = false;
+        }
+        stopAmbientSound();
+      });
+
+      state.ambientSound.audioElement = audio;
+    }
+    return state.ambientSound.audioElement;
+  }
+
+  function selectAmbientSound(soundKey) {
+    if (!AMBIENT_SOUND_TRACKS[soundKey]) return;
+    const track = AMBIENT_SOUND_TRACKS[soundKey];
+    if (track.available === false) return;
+
+    state.ambientSound.currentTrack = soundKey;
+
+    if (state.ambientSound.isPlaying && state.ambientSound.audioElement) {
+      const audio = state.ambientSound.audioElement;
+      audio.src = track.src;
+      audio.play().catch(err => console.warn('Audio play error:', err));
+    }
+
+    updateAmbientSoundUI();
+  }
+
+  async function toggleAmbientPlayback() {
+    const audio = getOrCreateAudioElement();
+
+    if (state.ambientSound.isPlaying) {
+      audio.pause();
+      state.ambientSound.isPlaying = false;
+      updateAmbientSoundUI();
+      return false;
+    } else {
+      const currentTrackKey = state.ambientSound.currentTrack;
+      if (!currentTrackKey || !AMBIENT_SOUND_TRACKS[currentTrackKey]) {
+        state.ambientSound.currentTrack = null;
+        updateAmbientSoundUI();
+        return false;
+      }
+      const track = AMBIENT_SOUND_TRACKS[currentTrackKey];
+      const trackSrc = track.src;
+
+      if (audio.src !== trackSrc && !audio.src.endsWith(trackSrc)) {
+        audio.src = trackSrc;
+      }
+      audio.volume = getSafeVolume(state.ambientSound.volume);
+      try {
+        await audio.play();
+        state.ambientSound.isPlaying = true;
+        updateAmbientSoundUI();
+        return true;
+      } catch (err) {
+        console.warn('Playback prevented or file loading issue:', err);
+        state.ambientSound.isPlaying = false;
+        updateAmbientSoundUI();
+        return false;
+      }
+    }
+  }
+
+  function stopAmbientSound() {
+    if (state.ambientSound.audioElement) {
+      state.ambientSound.audioElement.pause();
+      state.ambientSound.audioElement.currentTime = 0;
+    }
+    state.ambientSound.isPlaying = false;
+    updateAmbientSoundUI();
+  }
+
+  function setAmbientVolume(vol) {
+    const clamped = getSafeVolume(vol);
+    state.ambientSound.volume = clamped;
+    if (state.ambientSound.audioElement) {
+      state.ambientSound.audioElement.volume = clamped;
+    }
+    updateAmbientSoundUI();
+  }
+
+  function toggleAmbientPopover() {
+    if (!dom.ambientSoundPopover) return;
+    const isHidden = dom.ambientSoundPopover.style.display === 'none' || !dom.ambientSoundPopover.style.display;
+    if (isHidden) {
+      dom.ambientSoundPopover.style.display = 'flex';
+      dom.ambientSoundPopover.setAttribute('aria-hidden', 'false');
+      updateAmbientSoundUI();
+    } else {
+      closeAmbientPopover();
+    }
+  }
+
+  function closeAmbientPopover() {
+    if (dom.ambientSoundPopover) {
+      dom.ambientSoundPopover.style.display = 'none';
+      dom.ambientSoundPopover.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  // ==========================================================================
+  //   // 13. Box Breathing Modal Controller
+
+  // ==========================================================================
+
+
+
+  let breatheIntervalId = null;
+
+  function startBreathingCycle() {
+
+    if (!dom.breatheVisual || !dom.breatheInstruction) return;
+
+    const stages = [
+
+      { text: 'Inhale...', scale: 'scale(1.45)', time: 4000 },
+
+      { text: 'Hold...', scale: 'scale(1.45)', time: 4000 },
+
+      { text: 'Exhale...', scale: 'scale(0.85)', time: 4000 },
+
+      { text: 'Rest...', scale: 'scale(0.85)', time: 4000 }
+
+    ];
+
+    let step = 0;
+
+
+
+    function nextStep() {
+
+      const current = stages[step];
+
+      dom.breatheInstruction.textContent = current.text;
+
+      dom.breatheVisual.style.transform = current.scale;
+
+      step = (step + 1) % stages.length;
+
+    }
+
+
+
+    nextStep();
+
+    breatheIntervalId = setInterval(nextStep, 4000);
+
+  }
+
+
+
+  function stopBreathingCycle() {
+
+    if (breatheIntervalId) {
+
+      clearInterval(breatheIntervalId);
+
+      breatheIntervalId = null;
+
+    }
+
+  }
+
+
+
+  // ==========================================================================
+
+  // 14. Global Search Controller (Tasks & Habits Command Palette)
+
+  // ==========================================================================
+
+
+
+  let lastSearchTrigger = null;
+
+  let activeSearchResultIndex = -1;
+
+
+
+  function openSearchModal(triggerEl = null) {
+
+    if (!dom.searchModal) return;
+
+    lastSearchTrigger = triggerEl || document.activeElement;
+
+    dom.searchModal.classList.add('show');
+
+    dom.searchModal.setAttribute('aria-hidden', 'false');
+
+
+
+    if (dom.searchModalInput) {
+
+      dom.searchModalInput.value = '';
+
+    }
+
+
+
+    renderSearchResults('');
+
+
+
+    setTimeout(() => {
+
+      if (dom.searchModalInput) {
+
+        dom.searchModalInput.focus();
+
+      }
+
+    }, 50);
+
+  }
+
+
+
+  function closeSearchModal() {
+
+    if (!dom.searchModal) return;
+
+    dom.searchModal.classList.remove('show');
+
+    dom.searchModal.setAttribute('aria-hidden', 'true');
+
+    activeSearchResultIndex = -1;
+
+
+
+    if (lastSearchTrigger && typeof lastSearchTrigger.focus === 'function') {
+
+      try {
+
+        lastSearchTrigger.focus();
+
+      } catch (err) {}
+
+    }
+
+  }
+
+
+
+  function renderSearchResults(query = '') {
+
+    if (!dom.searchResultsList) return;
+
+    activeSearchResultIndex = -1;
+
+    dom.searchResultsList.innerHTML = '';
+
+
+
+    const cleanQuery = (query || '').trim().toLowerCase();
+
+
+
+    if (!cleanQuery) {
+
+      const emptyPrompt = document.createElement('div');
+
+      emptyPrompt.className = 'search-empty-state';
+
+      emptyPrompt.textContent = 'Start typing to search your tasks and habits.';
+
+      dom.searchResultsList.appendChild(emptyPrompt);
+
+      return;
+
+    }
+
+
+
+    // Filter actual in-memory tasks and habits (case-insensitive, partial match)
+
+    const matchedTasks = (state.tasks || []).filter(task => {
+
+      const title = (task && task.title) ? String(task.title).toLowerCase() : '';
+
+      return title.includes(cleanQuery);
+
+    });
+
+
+
+    const matchedHabits = (state.habits || []).filter(habit => {
+
+      const name = (habit && habit.name) ? String(habit.name).toLowerCase() : '';
+
+      return name.includes(cleanQuery);
+
+    });
+
+
+
+    if (matchedTasks.length === 0 && matchedHabits.length === 0) {
+
+      const noResults = document.createElement('div');
+
+      noResults.className = 'search-empty-state';
+
+      noResults.textContent = 'No results found.';
+
+      dom.searchResultsList.appendChild(noResults);
+
+      return;
+
+    }
+
+
+
+    const fragment = document.createDocumentFragment();
+
+
+
+    // Group 1: Tasks
+
+    if (matchedTasks.length > 0) {
+
+      const groupHeader = document.createElement('div');
+
+      groupHeader.className = 'search-group-header';
+
+      groupHeader.textContent = `Tasks (${matchedTasks.length})`;
+
+      fragment.appendChild(groupHeader);
+
+
+
+      matchedTasks.forEach(task => {
+
+        const item = document.createElement('div');
+
+        item.className = 'search-result-item';
+
+        item.setAttribute('role', 'button');
+
+        item.setAttribute('tabindex', '0');
+
+        item.dataset.type = 'task';
+
+        item.dataset.id = task.id;
+
+
+
+        const leftCol = document.createElement('div');
+
+        leftCol.className = 'search-result-left';
+
+
+
+        const iconWrapper = document.createElement('span');
+
+        iconWrapper.className = `search-item-icon ${task.completed ? 'completed' : ''}`;
+
+        const iconEl = document.createElement('i');
+
+        iconEl.dataset.lucide = task.completed ? 'check-circle-2' : 'circle';
+
+        iconWrapper.appendChild(iconEl);
+
+
+
+        const titleEl = document.createElement('span');
+
+        titleEl.className = 'search-result-title';
+
+        titleEl.textContent = task.title || 'Untitled task';
+
+
+
+        leftCol.appendChild(iconWrapper);
+
+        leftCol.appendChild(titleEl);
+
+
+
+        const metaWrapper = document.createElement('div');
+
+        metaWrapper.className = 'search-result-meta';
+
+
+
+        if (task.completed) {
+
+          const statusBadge = document.createElement('span');
+
+          statusBadge.className = 'search-status-pill done';
+
+          statusBadge.textContent = 'Done';
+
+          metaWrapper.appendChild(statusBadge);
+
+        }
+
+
+
+        const typeBadge = document.createElement('span');
+
+        typeBadge.className = 'search-result-badge task-badge';
+
+        typeBadge.textContent = 'Task';
+
+        metaWrapper.appendChild(typeBadge);
+
+
+
+        item.appendChild(leftCol);
+
+        item.appendChild(metaWrapper);
+
+
+
+        item.addEventListener('click', () => {
+
+          navigateToSearchResult('task', task.id);
+
+        });
+
+
+
+        fragment.appendChild(item);
+
+      });
+
+    }
+
+
+
+    // Group 2: Habits
+
+    if (matchedHabits.length > 0) {
+
+      const groupHeader = document.createElement('div');
+
+      groupHeader.className = 'search-group-header';
+
+      groupHeader.textContent = `Habits (${matchedHabits.length})`;
+
+      fragment.appendChild(groupHeader);
+
+
+
+      const todayStr = DateUtils.getLocalDateString();
+
+
+
+      matchedHabits.forEach(habit => {
+
+        const item = document.createElement('div');
+
+        item.className = 'search-result-item';
+
+        item.setAttribute('role', 'button');
+
+        item.setAttribute('tabindex', '0');
+
+        item.dataset.type = 'habit';
+
+        item.dataset.id = habit.id;
+
+
+
+        const leftCol = document.createElement('div');
+
+        leftCol.className = 'search-result-left';
+
+
+
+        const iconWrapper = document.createElement('span');
+
+        iconWrapper.className = 'search-item-icon habit-icon';
+
+        const iconEl = document.createElement('i');
+
+        iconEl.dataset.lucide = 'activity';
+
+        iconWrapper.appendChild(iconEl);
+
+
+
+        const nameEl = document.createElement('span');
+
+        nameEl.className = 'search-result-title';
+
+        nameEl.textContent = habit.name || 'Untitled habit';
+
+
+
+        leftCol.appendChild(iconWrapper);
+
+        leftCol.appendChild(nameEl);
+
+
+
+        const metaWrapper = document.createElement('div');
+
+        metaWrapper.className = 'search-result-meta';
+
+
+
+        const isDoneToday = Array.isArray(habit.completionHistory) && habit.completionHistory.includes(todayStr);
+
+        if (isDoneToday) {
+
+          const statusBadge = document.createElement('span');
+
+          statusBadge.className = 'search-status-pill done';
+
+          statusBadge.textContent = 'Done Today';
+
+          metaWrapper.appendChild(statusBadge);
+
+        }
+
+
+
+        const typeBadge = document.createElement('span');
+
+        typeBadge.className = 'search-result-badge habit-badge';
+
+        typeBadge.textContent = 'Habit';
+
+        metaWrapper.appendChild(typeBadge);
+
+
+
+        item.appendChild(leftCol);
+
+        item.appendChild(metaWrapper);
+
+
+
+        item.addEventListener('click', () => {
+
+          navigateToSearchResult('habit', habit.id);
+
+        });
+
+
+
+        fragment.appendChild(item);
+
+      });
+
+    }
+
+
+
+    dom.searchResultsList.appendChild(fragment);
+
+    refreshIcons();
+
+  }
+
+
+
+  function updateSelectedSearchResult(items) {
+
+    items.forEach((item, idx) => {
+
+      if (idx === activeSearchResultIndex) {
+
+        item.classList.add('selected');
+
+        item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+      } else {
+
+        item.classList.remove('selected');
+
+      }
+
+    });
+
+  }
+
+
+
+  function navigateToSearchResult(type, id) {
+
+    closeSearchModal();
+
+
+
+    if (type === 'task') {
+
+      const card = document.getElementById('tasksCard');
+
+      if (card) {
+
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      }
+
+
+
+      setTimeout(() => {
+
+        if (!dom.taskList) return;
+
+        const targetEl = dom.taskList.querySelector(`[data-id="${id}"]`);
+
+        if (targetEl) {
+
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+          targetEl.classList.remove('item-highlight-pulse');
+
+          void targetEl.offsetWidth; // trigger reflow
+
+          targetEl.classList.add('item-highlight-pulse');
+
+          setTimeout(() => {
+
+            targetEl.classList.remove('item-highlight-pulse');
+
+          }, 2500);
+
+        }
+
+      }, 350);
+
+    } else if (type === 'habit') {
+
+      const card = document.getElementById('habitsCard');
+
+      if (card) {
+
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      }
+
+
+
+      setTimeout(() => {
+
+        if (!dom.habitsList) return;
+
+        const targetEl = dom.habitsList.querySelector(`[data-id="${id}"]`);
+
+        if (targetEl) {
+
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+          targetEl.classList.remove('item-highlight-pulse');
+
+          void targetEl.offsetWidth; // trigger reflow
+
+          targetEl.classList.add('item-highlight-pulse');
+
+          setTimeout(() => {
+
+            targetEl.classList.remove('item-highlight-pulse');
+
+          }, 2500);
+
+        }
+
+      }, 350);
+
+    }
+
+  }
+
+
+
+  // ==========================================================================
+
+  // 15. Event Listeners Setup
+
+  // ==========================================================================
+
+
+
+  function setupEventListeners() {
+    initWeeklyMetricSelector();
+
+
+        // 1. Task Panel Delegation (Handles Journey Cards, Step Items, and Quick Tasks)
+    if (dom.taskPanelContent) {
+      dom.taskPanelContent.addEventListener('click', (e) => {
+        // Toggle task completion
+        const toggleBtn = e.target.closest('.task-check-circle-btn');
+        if (toggleBtn) {
+          e.stopPropagation();
+          handleTaskToggle(toggleBtn.dataset.id);
+          return;
+        }
+
+        // Edit task
+        const editBtn = e.target.closest('.edit-task-btn');
+        if (editBtn) {
+          e.stopPropagation();
+          e.preventDefault();
+          openEditTaskModal(editBtn.dataset.id);
+          return;
+        }
+
+        // Delete task
+        const delBtn = e.target.closest('.delete-task-btn');
+        if (delBtn) {
+          e.stopPropagation();
+          e.preventDefault();
+          handleTaskDelete(delBtn.dataset.id);
+          return;
+        }
+
+        // Click task title row to toggle
+        const taskInfo = e.target.closest('.task-info');
+        if (taskInfo) {
+          e.stopPropagation();
+          handleTaskToggle(taskInfo.dataset.id);
+          return;
+        }
+
+        // Journey Rename Button (does NOT trigger selection)
+        const renameBtn = e.target.closest('.rename-journey-btn');
+        if (renameBtn) {
+          e.stopPropagation();
+          openRenameJourneyModal(renameBtn.dataset.journeyId);
+          return;
+        }
+
+        // Journey Add Step Button (does NOT trigger selection)
+        const addStepBtn = e.target.closest('.add-step-btn');
+        if (addStepBtn) {
+          e.stopPropagation();
+          const jId = addStepBtn.dataset.journeyId;
+          const journey = state.journeys.find(j => j.id === jId);
+          if (journey && journey.isCollapsed) {
+            journey.isCollapsed = false;
+            saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
+            renderTasks(true);
+          }
+          const stepInput = dom.taskPanelContent.querySelector(`.step-inline-form[data-journey-id="${jId}"] .step-inline-input`);
+          if (stepInput) stepInput.focus();
+          return;
+        }
+
+        // Journey Delete Button (does NOT trigger selection)
+        const delJourneyBtn = e.target.closest('.delete-journey-btn');
+        if (delJourneyBtn) {
+          e.stopPropagation();
+          deleteJourney(delJourneyBtn.dataset.journeyId);
+          return;
+        }
+
+        // Clicking anywhere on Journey Main Card/Header (or toggle chevron, title, progress row)
+        const journeyHeader = e.target.closest('.journey-header');
+        if (journeyHeader) {
+          e.stopPropagation();
+          handleJourneyHeaderClick(journeyHeader.dataset.journeyId);
+          return;
+        }
+
+        // Empty journeys create button
+        const emptyCreateBtn = e.target.closest('#emptyJourneysCreateBtn');
+        if (emptyCreateBtn) {
+          e.stopPropagation();
+          openCreateJourneyModal();
+          return;
+        }
+      });
+
+      // Submit listener for inline step add forms
+      dom.taskPanelContent.addEventListener('submit', (e) => {
+        const stepForm = e.target.closest('.step-inline-form');
+        if (stepForm) {
+          e.preventDefault();
+          const journeyId = stepForm.dataset.journeyId;
+          const input = stepForm.querySelector('.step-inline-input');
+          if (input && input.value.trim()) {
+            addNewTask(input.value.trim(), 'coding', 'Today', 'medium', journeyId);
+            input.value = '';
+          }
+        }
+      });
+    }
+
+    // Quick Tasks Header Collapse
+    if (dom.quickTasksHeader) {
+      dom.quickTasksHeader.addEventListener('click', (e) => {
+        if (e.target.closest('.btn-sub-action')) return;
+        toggleQuickTasksCollapse();
+      });
+    }
+
+    if (dom.toggleQuickTasksCollapseBtn) {
+      dom.toggleQuickTasksCollapseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleQuickTasksCollapse();
+      });
+    }
+
+    // Create Journey Modal Events
+    if (dom.openCreateJourneyBtn) {
+      dom.openCreateJourneyBtn.addEventListener('click', () => {
+        openCreateJourneyModal();
+      });
+    }
+
+    if (dom.subCreateJourneyBtn) {
+      dom.subCreateJourneyBtn.addEventListener('click', () => {
+        openCreateJourneyModal();
+      });
+    }
+
+    if (dom.closeCreateJourneyModal) {
+      dom.closeCreateJourneyModal.addEventListener('click', () => {
+        closeCreateJourneyModal();
+      });
+    }
+
+    if (dom.createJourneyForm) {
+      dom.createJourneyForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = dom.newJourneyTitleInput ? dom.newJourneyTitleInput.value.trim() : '';
+        const firstStep = dom.newJourneyFirstStepInput ? dom.newJourneyFirstStepInput.value.trim() : '';
+        if (title) {
+          createNewJourney(title, firstStep);
+          closeCreateJourneyModal();
+        }
+      });
+    }
+
+    // Rename Journey Modal Events
+    if (dom.closeRenameJourneyModal) {
+      dom.closeRenameJourneyModal.addEventListener('click', () => {
+        closeRenameJourneyModal();
+      });
+    }
+
+    if (dom.cancelRenameJourneyBtn) {
+      dom.cancelRenameJourneyBtn.addEventListener('click', () => {
+        closeRenameJourneyModal();
+      });
+    }
+
+    if (dom.renameJourneyForm) {
+      dom.renameJourneyForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const jId = dom.renameJourneyId ? dom.renameJourneyId.value : null;
+        const newTitle = dom.renameJourneyInput ? dom.renameJourneyInput.value.trim() : '';
+        if (jId && newTitle) {
+          renameJourney(jId, newTitle);
+          closeRenameJourneyModal();
+        }
+      });
+    }
+
+    // 2. Habits List Delegation (Toggle Checkbox, Edit, Delete)
+    if (dom.habitsList) {
+      // Checkbox toggle event
+      dom.habitsList.addEventListener('change', (e) => {
+        const toggleCheckbox = e.target.closest('.habit-toggle');
+        if (toggleCheckbox && toggleCheckbox.dataset.id) {
+          handleHabitToggle(toggleCheckbox.dataset.id);
+        }
+      });
+
+      // Actions buttons (Edit, Delete)
+      dom.habitsList.addEventListener('click', (e) => {
+        const editBtn = e.target.closest('.edit-habit-btn');
+        const delBtn = e.target.closest('.delete-habit-btn');
+
+        if (editBtn) {
+          e.stopPropagation();
+          e.preventDefault();
+          openEditHabitModal(editBtn.dataset.id);
+        } else if (delBtn) {
+          e.stopPropagation();
+          e.preventDefault();
+          handleHabitDelete(delBtn.dataset.id);
+        }
+      });
+    }
+
+
+
+    // Inline Task Form Toggle & Submit
+
+
+    // Final Journey Victory Banner Actions
+    const victoryNewJourneyBtn = document.getElementById('victoryNewJourneyBtn');
+    if (victoryNewJourneyBtn) {
+      victoryNewJourneyBtn.addEventListener('click', () => {
+        FloatingIslandsEngine.dismissVictoryCelebration();
+        const todayCard = document.getElementById('todayTasksCard') || dom.taskList;
+        if (todayCard) {
+          todayCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        if (dom.quickTaskInlineForm) {
+          dom.quickTaskInlineForm.classList.add('active');
+          if (dom.quickTaskInput) {
+            dom.quickTaskInput.focus();
+          }
+        }
+        if (typeof openCreateJourneyModal === 'function') openCreateJourneyModal();
+        showToast('Ready for your next adventure! Create a new journey to begin.', 'success');
+      });
+    }
+
+    const victoryDismissBtn = document.getElementById('victoryDismissBtn');
+    if (victoryDismissBtn) {
+      victoryDismissBtn.addEventListener('click', () => {
+        FloatingIslandsEngine.dismissVictoryCelebration(true, true);
+      });
+    }
+
+    
+
+
+    if (dom.openAddTaskModalBtn) {
+
+      dom.openAddTaskModalBtn.addEventListener('click', () => {
+
+        const isActive = dom.quickTaskInlineForm.classList.contains('active');
+
+        dom.quickTaskInlineForm.classList.toggle('active', !isActive);
+
+        if (!isActive && dom.quickTaskInput) {
+
+          dom.quickTaskInput.focus();
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.quickTaskInlineForm) {
+
+      dom.quickTaskInlineForm.addEventListener('submit', (e) => {
+
+        e.preventDefault();
+
+        const title = dom.quickTaskInput.value.trim();
+
+        const category = dom.quickTaskCategory.value;
+
+        const priority = dom.quickTaskPriority.value;
+
+        const time = dom.quickTaskTime.value || '12:00 PM';
+
+
+
+        if (title) {
+
+          addNewTask(title, category, time, priority);
+
+          dom.quickTaskInput.value = '';
+
+          dom.quickTaskInlineForm.classList.remove('active');
+
+        }
+
+      });
+
+    }
+
+
+
+    // Edit Task Modal Events
+
+    if (dom.closeEditTaskModal) {
+
+      dom.closeEditTaskModal.addEventListener('click', (e) => {
+
+        e.preventDefault();
+
+        e.stopPropagation();
+
+        closeEditTaskModal();
+
+      });
+
+    }
+
+    if (dom.cancelEditTaskBtn) {
+
+      dom.cancelEditTaskBtn.addEventListener('click', (e) => {
+
+        e.preventDefault();
+
+        e.stopPropagation();
+
+        closeEditTaskModal();
+
+      });
+
+    }
+
+    if (dom.editTaskForm) {
+
+      dom.editTaskForm.addEventListener('submit', (e) => {
+
+        e.preventDefault();
+
+        e.stopPropagation();
+
+        saveEditedTask();
+
+      });
+
+    }
+
+
+
+    // Keyboard navigation inside task editor: Enter on title advances to category instead of abruptly saving
+
+    if (dom.editTaskInput) {
+
+      dom.editTaskInput.addEventListener('keydown', (e) => {
+
+        if (e.key === 'Enter') {
+
+          e.preventDefault();
+
+          if (dom.editTaskCategory) dom.editTaskCategory.focus();
+
+        }
+
+      });
+
+    }
+
+    if (dom.editTaskTime) {
+
+      dom.editTaskTime.addEventListener('keydown', (e) => {
+
+        if (e.key === 'Enter') {
+
+          e.preventDefault();
+
+          saveEditedTask();
+
+        }
+
+      });
+
+    }
+
+
+
+    // 2. Focus Timer Controls
+
+    dom.modePills.forEach(pill => {
+
+      pill.addEventListener('click', () => {
+
+        setTimerMode(pill.dataset.mode);
+
+      });
+
+    });
+
+
+
+    if (dom.timerStartBtn) {
+
+      dom.timerStartBtn.addEventListener('click', () => {
+
+        if (state.timer.isRunning) {
+
+          pauseTimer();
+
+        } else {
+
+          startTimer();
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.timerResetBtn) {
+
+      dom.timerResetBtn.addEventListener('click', resetTimer);
+
+    }
+
+
+
+    if (dom.applyCustomTimerBtn && dom.customMinutesInput) {
+
+      dom.applyCustomTimerBtn.addEventListener('click', () => {
+
+        setCustomTimerDuration(dom.customMinutesInput.value);
+
+      });
+
+      dom.customMinutesInput.addEventListener('keydown', (e) => {
+
+        if (e.key === 'Enter') {
+
+          e.preventDefault();
+
+          setCustomTimerDuration(dom.customMinutesInput.value);
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.ambientMusicBtn) {
+      dom.ambientMusicBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleAmbientPopover();
+      });
+    }
+
+    if (dom.closeAmbientPopoverBtn) {
+      dom.closeAmbientPopoverBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeAmbientPopover();
+      });
+    }
+
+    if (dom.ambientCatBtns) {
+      dom.ambientCatBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const cat = btn.dataset.category;
+          if (cat) filterAmbientCategory(cat);
+        });
+      });
+    }
+
+    if (dom.ambientSoundBtns) {
+      dom.ambientSoundBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const sound = btn.dataset.sound;
+          if (sound) selectAmbientSound(sound);
+        });
+      });
+    }
+
+    if (dom.ambientVolumeSlider) {
+      dom.ambientVolumeSlider.addEventListener('input', (e) => {
+        setAmbientVolume(e.target.value);
+      });
+    }
+
+    if (dom.ambientPlayPauseBtn) {
+      dom.ambientPlayPauseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleAmbientPlayback();
+      });
+    }
+
+    if (dom.ambientStopBtn) {
+      dom.ambientStopBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        stopAmbientSound();
+      });
+    }
+
+    // Close ambient sound popover on click outside
+    document.addEventListener('click', (e) => {
+      if (dom.ambientSoundPopover && dom.ambientSoundPopover.style.display === 'flex') {
+        const isClickInside = dom.ambientSoundPopover.contains(e.target) || (dom.ambientMusicBtn && dom.ambientMusicBtn.contains(e.target));
+        if (!isClickInside) {
+          closeAmbientPopover();
+        }
+      }
+    });
+
+
+
+    if (dom.ambientBreatheBtn) {
+
+      dom.ambientBreatheBtn.addEventListener('click', () => {
+
+        if (dom.breatheModal) {
+
+          dom.breatheModal.classList.add('show');
+
+          dom.breatheModal.setAttribute('aria-hidden', 'false');
+
+          startBreathingCycle();
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.closeBreatheModal && dom.breatheModal) {
+
+      dom.closeBreatheModal.addEventListener('click', () => {
+
+        dom.breatheModal.classList.remove('show');
+
+        dom.breatheModal.setAttribute('aria-hidden', 'true');
+
+        stopBreathingCycle();
+
+      });
+
+    }
+
+
+
+    // 3. Motivational Quote Events
+
+    if (dom.quoteRefreshBtn) {
+
+      dom.quoteRefreshBtn.addEventListener('click', (e) => {
+
+        e.stopPropagation();
+
+        renderDailyQuote(true);
+
+        showToast('New inspiration loaded', 'info');
+
+      });
+
+    }
+
+
+
+    if (dom.quoteCard) {
+
+      dom.quoteCard.addEventListener('click', () => {
+
+        renderDailyQuote(true);
+
+      });
+
+    }
+
+
+
+    // 4. Habits Events
+
+    if (dom.habitsList) {
+
+      dom.habitsList.addEventListener('click', (e) => {
+
+        const toggle = e.target.closest('.habit-toggle');
+
+        const editBtn = e.target.closest('.edit-habit-btn');
+
+        const delBtn = e.target.closest('.delete-habit-btn');
+
+
+
+        if (toggle) {
+
+          handleHabitToggle(toggle.dataset.id);
+
+        } else if (editBtn) {
+
+          openEditHabitModal(editBtn.dataset.id);
+
+        } else if (delBtn) {
+
+          handleHabitDelete(delBtn.dataset.id);
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.openAddHabitBtn) {
+
+      dom.openAddHabitBtn.addEventListener('click', () => {
+
+        const isActive = dom.quickHabitInlineForm.classList.contains('active');
+
+        dom.quickHabitInlineForm.classList.toggle('active', !isActive);
+
+        if (!isActive && dom.quickHabitInput) {
+
+          dom.quickHabitInput.focus();
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.quickHabitInlineForm) {
+
+      dom.quickHabitInlineForm.addEventListener('submit', (e) => {
+
+        e.preventDefault();
+
+        const name = dom.quickHabitInput.value.trim();
+
+        const cat = dom.quickHabitCategory.value;
+
+        const freq = dom.quickHabitFrequency.value;
+
+
+
+        if (name) {
+
+          addNewHabit(name, cat, freq);
+
+          dom.quickHabitInput.value = '';
+
+          dom.quickHabitInlineForm.classList.remove('active');
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.aiSuggestHabitsBtn) {
+
+      dom.aiSuggestHabitsBtn.addEventListener('click', () => {
+
+        handleAiPrompt('Suggest 3 powerful habits to improve my daily focus and energy');
+
+        // Scroll smoothly to AI chatbox
+
+        const chatCard = document.getElementById('aiChatboxCard');
+
+        if (chatCard) {
+
+          chatCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.closeHabitModal) dom.closeHabitModal.addEventListener('click', closeHabitModal);
+
+    if (dom.cancelHabitModalBtn) dom.cancelHabitModalBtn.addEventListener('click', closeHabitModal);
+
+    if (dom.habitModalForm) {
+
+      dom.habitModalForm.addEventListener('submit', (e) => {
+
+        e.preventDefault();
+
+        saveEditedHabit();
+
+      });
+
+    }
+
+
+
+    // 5. In-Card AI Chatbox Events
+
+    setupAiChatDelegation(dom.cardAiChatMessages);
+
+    setupAiChatDelegation(dom.aiChatMessages);
+
+
+
+    if (dom.cardAiChips) {
+
+      dom.cardAiChips.addEventListener('click', (e) => {
+
+        const chip = e.target.closest('.ai-card-chip');
+
+        if (chip) {
+
+          handleAiPrompt(chip.dataset.prompt);
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.cardAiChatForm) {
+
+      dom.cardAiChatForm.addEventListener('submit', (e) => {
+
+        e.preventDefault();
+
+        const text = dom.cardAiChatInput.value.trim();
+
+        if (text) {
+
+          dom.cardAiChatInput.value = '';
+
+          handleAiPrompt(text);
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.clearCardAiChatBtn) {
+
+      dom.clearCardAiChatBtn.addEventListener('click', () => {
+
+        state.chatMessages = [
+
+          {
+
+            sender: 'bot',
+
+            html: '<p>Chat cleared. Ask me to break down an overwhelming goal or suggest new habits.</p>'
+
+          }
+
+        ];
+
+        renderAiChatbox();
+
+        showToast('Chat history cleared', 'info');
+
+      });
+
+    }
+
+
+
+    // Ask AI Button in Tasks Header (Scrolls to or opens AI chat)
+
+    if (dom.openAiChatBtn) {
+
+      dom.openAiChatBtn.addEventListener('click', () => {
+
+        const chatCard = document.getElementById('aiChatboxCard');
+
+        if (chatCard) {
+
+          chatCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+          if (dom.cardAiChatInput) dom.cardAiChatInput.focus();
+
+        }
+
+      });
+
+    }
+
+
+
+    // Welcome & Profile Modals
+
+    if (dom.welcomeNameForm) {
+
+      dom.welcomeNameForm.addEventListener('submit', (e) => {
+
+        e.preventDefault();
+
+        const name = dom.welcomeNameInput.value.trim();
+
+        if (name) {
+
+          saveProfileName(name);
+
+          dom.welcomeModal.classList.remove('show');
+
+          dom.welcomeModal.setAttribute('aria-hidden', 'true');
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.userProfileBtn) dom.userProfileBtn.addEventListener('click', openEditProfileModal);
+
+    if (dom.mobileProfileBtn) dom.mobileProfileBtn.addEventListener('click', openEditProfileModal);
+
+    if (dom.closeEditProfileModal) dom.closeEditProfileModal.addEventListener('click', closeEditProfileModal);
+
+    if (dom.cancelEditProfileBtn) dom.cancelEditProfileBtn.addEventListener('click', closeEditProfileModal);
+
+    if (dom.editProfileForm) {
+
+      dom.editProfileForm.addEventListener('submit', (e) => {
+
+        e.preventDefault();
+
+        const name = dom.editProfileNameInput.value.trim();
+
+        if (name) {
+
+          saveProfileName(name);
+
+          closeEditProfileModal();
+
+        }
+
+      });
+
+    }
+
+
+
+    // Milestone Popover Tooltips
+
+    const milestoneNodes = document.querySelectorAll('.milestone-node');
+
+    milestoneNodes.forEach(node => {
+
+      node.addEventListener('click', (e) => {
+
+        e.stopPropagation();
+
+        const step = parseInt(node.dataset.node, 10);
+
+        const data = MILESTONES_DATA.find(m => m.id === step);
+
+        if (!data || !dom.milestonePopover) return;
+
+
+
+        dom.popoverStepNum.textContent = `Step ${data.id}`;
+
+        dom.popoverTitle.textContent = data.name;
+
+        dom.popoverDesc.textContent = data.desc;
+
+        dom.popoverTip.textContent = `Target: ${Math.round(data.threshold * 100)}% progress`;
+
+
+
+        const total = state.tasks.length;
+
+        const completed = state.tasks.filter(t => t.completed).length;
+
+        const ratio = total === 0 ? 0 : completed / total;
+
+        const isCompleted = ratio >= data.threshold;
+
+
+
+        dom.popoverStatusBadge.textContent = isCompleted ? 'Completed' : 'Upcoming';
+
+        dom.popoverStatusBadge.className = `popover-status-badge ${isCompleted ? 'completed' : 'upcoming'}`;
+
+
+
+        const rect = node.getBoundingClientRect();
+
+        const containerRect = dom.mountainHeroCard.getBoundingClientRect();
+
+
+
+        const popoverLeft = rect.left - containerRect.left + rect.width / 2;
+
+        const popoverTop = rect.top - containerRect.top - 12;
+
+
+
+        dom.milestonePopover.style.left = popoverLeft + 'px';
+
+        dom.milestonePopover.style.top = popoverTop + 'px';
+
+        dom.milestonePopover.classList.add('visible');
+
+      });
+
+    });
+
+
+
+    if (dom.popoverCloseBtn) {
+
+      dom.popoverCloseBtn.addEventListener('click', () => {
+
+        if (dom.milestonePopover) dom.milestonePopover.classList.remove('visible');
+
+      });
+
+    }
+
+
+
+    document.addEventListener('click', (e) => {
+
+      if (dom.milestonePopover && !dom.milestonePopover.contains(e.target) && !e.target.closest('.milestone-node')) {
+
+        dom.milestonePopover.classList.remove('visible');
+
+      }
+
+    });
+
+
+
+    // Global Search Triggers (Desktop Header & Mobile Topbar)
+
+    document.querySelectorAll('.search-trigger').forEach(btn => {
+
+      btn.addEventListener('click', (e) => {
+
+        e.preventDefault();
+
+        openSearchModal(btn);
+
+      });
+
+    });
+
+
+
+    // Global Search Modal Input & Arrow/Enter Navigation
+
+    if (dom.searchModalInput) {
+
+      dom.searchModalInput.addEventListener('input', (e) => {
+
+        renderSearchResults(e.target.value);
+
+      });
+
+
+
+      dom.searchModalInput.addEventListener('keydown', (e) => {
+
+        const items = dom.searchResultsList ? Array.from(dom.searchResultsList.querySelectorAll('.search-result-item')) : [];
+
+        if (items.length === 0) return;
+
+
+
+        if (e.key === 'ArrowDown') {
+
+          e.preventDefault();
+
+          activeSearchResultIndex = Math.min(activeSearchResultIndex + 1, items.length - 1);
+
+          updateSelectedSearchResult(items);
+
+        } else if (e.key === 'ArrowUp') {
+
+          e.preventDefault();
+
+          activeSearchResultIndex = Math.max(activeSearchResultIndex - 1, 0);
+
+          updateSelectedSearchResult(items);
+
+        } else if (e.key === 'Enter') {
+
+          e.preventDefault();
+
+          const targetIndex = activeSearchResultIndex >= 0 ? activeSearchResultIndex : 0;
+
+          if (items[targetIndex]) {
+
+            items[targetIndex].click();
+
+          }
+
+        }
+
+      });
+
+    }
+
+
+
+    const searchEscKbd = dom.searchModal?.querySelector('.kbd-shortcut');
+
+    if (searchEscKbd) {
+
+      searchEscKbd.style.cursor = 'pointer';
+
+      searchEscKbd.title = 'Close search (ESC)';
+
+      searchEscKbd.addEventListener('click', () => closeSearchModal());
+
+    }
+
+
+
+    // Robust modal backdrop close: require BOTH mousedown and mouseup on backdrop itself.
+
+    // This prevents accidental closing when dragging text selections or interacting with dropdowns.
+
+    document.querySelectorAll('.modal-backdrop').forEach(modal => {
+
+      let isBackdropTarget = false;
+
+      modal.addEventListener('mousedown', (e) => {
+
+        isBackdropTarget = (e.target === modal);
+
+      });
+
+      modal.addEventListener('mouseup', (e) => {
+
+        if (isBackdropTarget && e.target === modal) {
+
+          if (modal === dom.searchModal) {
+
+            closeSearchModal();
+
+          } else {
+
+            modal.classList.remove('show');
+
+            modal.setAttribute('aria-hidden', 'true');
+
+            stopBreathingCycle();
+
+          }
+
+        }
+
+        isBackdropTarget = false;
+
+      });
+
+    });
+
+
+
+    // Prevent clicks and mousedowns inside any modal card from bubbling to backdrop
+
+    document.querySelectorAll('.modal-card').forEach(card => {
+
+      card.addEventListener('click', (e) => e.stopPropagation());
+
+      card.addEventListener('mousedown', (e) => e.stopPropagation());
+
+    });
+
+
+
+    document.addEventListener('keydown', (e) => {
+
+      // Global Search Keyboard Shortcuts: Ctrl+K or Cmd+K
+
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+
+        e.preventDefault();
+
+        if (dom.searchModal && dom.searchModal.classList.contains('show')) {
+
+          closeSearchModal();
+
+        } else {
+
+          openSearchModal();
+
+        }
+
+        return;
+
+      }
+
+
+
+      if (e.key === 'Escape') {
+
+        const isSearchOpen = dom.searchModal && dom.searchModal.classList.contains('show');
+
+        if (isSearchOpen) {
+
+          closeSearchModal();
+
+          return;
+
+        }
+
+        document.querySelectorAll('.modal-backdrop.show').forEach(modal => {
+
+          modal.classList.remove('show');
+
+          modal.setAttribute('aria-hidden', 'true');
+
+          stopBreathingCycle();
+
+        });
+
+        if (dom.milestonePopover) dom.milestonePopover.classList.remove('visible');
+
+      }
+
+    });
+
+
+
+    // Sidebar Navigation Interactions
+
+    const navLinks = document.querySelectorAll('.sidebar-nav .nav-link');
+
+    navLinks.forEach(link => {
+
+      link.addEventListener('click', (e) => {
+
+        const page = link.dataset.page;
+
+        navLinks.forEach(l => {
+
+          l.classList.remove('active');
+
+          l.removeAttribute('aria-current');
+
+        });
+
+        link.classList.add('active');
+
+        link.setAttribute('aria-current', 'page');
+
+
+
+        if (page === 'home') {
+
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+
+        } else if (page === 'tasks') {
+
+          document.getElementById('tasksCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+          document.getElementById('quickTaskInput')?.focus();
+
+        } else if (page === 'journey') {
+
+          document.getElementById('mountainHeroCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+        } else if (page === 'focus') {
+
+          document.getElementById('focusCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        } else if (page === 'habits') {
+
+          document.getElementById('habitsCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        } else if (page === 'notes') {
+
+          showToast('Notes module is in quiet development. Your mountain progress is active! ⛰️', 'info');
+
+        }
+
+
+
+        // Close mobile drawer if open
+
+        if (dom.sidebar) dom.sidebar.classList.remove('open');
+
+        if (dom.sidebarBackdrop) dom.sidebarBackdrop.classList.remove('active');
+
+      });
+
+    });
+
+
+
+    // Real-Time Date & Time Synchronization Listeners
+
+    // Run sync every 10 seconds
+
+    setInterval(syncDateTimeAndGreeting, 10000);
+
+
+
+    // Sync immediately when tab becomes visible or receives focus
+
+    document.addEventListener('visibilitychange', () => {
+
+      if (!document.hidden) {
+
+        syncDateTimeAndGreeting();
+
+      }
+
+    });
+
+    window.addEventListener('focus', syncDateTimeAndGreeting);
+
+
+
+    // Window Resize handler to keep explorer aligned to island platform
+
+    window.addEventListener('resize', () => {
+
+      FloatingIslandsEngine.placeExplorerOnPlatform(0);
+
+    });
+
+  }
+
+
+
+  // ==========================================================================
+
+  // 15. Application Initialization
+
+  // ==========================================================================
+
+
+
+  function init() {
+    refreshIcons();
+
+    // 1. Sync Date, Time, Greeting, and User Avatar
+
+    syncDateTimeAndGreeting();
+
+    updateUserAvatar();
+
+
+
+    // 2. Render all dashboard components
+
+    renderDailyQuote();
+
+    renderTasks();
+
+    renderHabits();
+
+    renderWeeklyAnalytics();
+
+    renderAiChatbox();
+
+    updateTimerDisplay();
+
+
+
+    // 3. Render Floating Islands Scene and align explorer to starting island
+
+    FloatingIslandsEngine.renderScene(6);
+
+    updateJourneyProgress(false);
+
+
+
+    // 4. Setup event listeners
+
+    setupEventListeners();
+
+
+
+    // 5. Check if first visit for personalized name modal
+
+    checkFirstVisitWelcome();
+
+
+
+    // 6. Request Notification permission unobtrusively
+
+    if ('Notification' in window && Notification.permission === 'default') {
+
+      setTimeout(() => {
+
+        try { Notification.requestPermission(); } catch (e) {}
+
+      }, 5000);
+
+    }
+
+
+
+    refreshIcons();
+
+    console.log('UNSTUCK Functional Dashboard upgraded & initialized successfully.');
+
+  }
+
+
+
+  // Run on DOM ready
+
+  if (document.readyState === 'loading') {
+
+    document.addEventListener('DOMContentLoaded', init);
+
+  } else {
+
+    init();
+
+  }
+
+})();
+
