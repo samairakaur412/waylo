@@ -302,6 +302,9 @@
                 <button class="ambient-cat-tab" data-cat="music" role="tab" aria-selected="false">Music</button>
               </div>
 
+              <!-- Playback Error Notice -->
+              <div class="ambient-error-msg" id="ambientErrorMsg" style="display: none;" role="alert"></div>
+
               <!-- Sound Options List -->
               <div class="ambient-sound-list" id="ambientSoundList">
                 <!-- Nature -->
@@ -726,9 +729,13 @@
           <button class="modal-close-btn" id="closeBreatheModal" aria-label="Close modal">&times;</button>
         </div>
         <div class="breathe-circle-container">
-          <div class="breathe-circle" id="breatheVisual"></div>
+          <div class="breathe-circle breathe-visual" id="breatheVisual"></div>
         </div>
         <p class="breathe-instruction" id="breatheInstruction">Inhale gently...</p>
+        <div class="breathe-controls">
+          <button type="button" class="btn btn-primary btn-sm" id="breatheToggleBtn">Pause</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="breatheCloseBtn">Close</button>
+        </div>
       </div>
     </div>
 

@@ -770,9 +770,9 @@
     ambientCatBtns: document.querySelectorAll('.ambient-cat-tab'),
     ambientTrackTitle: document.getElementById('ambientTrackTitle'),
     ambientStatusDot: document.getElementById('ambientStatusDot'),
-
-    ambientBreatheBtn: document.getElementById('ambientBreatheBtn'),
-
+    ambientErrorMsg: document.getElementById('ambientErrorMsg'),
+    ambientBreatheBtn: document.getElementById('breatheBtn') || document.getElementById('ambientBreatheBtn'),
+    breatheBtn: document.getElementById('breatheBtn') || document.getElementById('ambientBreatheBtn'),
     focusStatsBtn: document.getElementById('focusStatsBtn'),
 
 
@@ -924,12 +924,11 @@
 
 
     breatheModal: document.getElementById('breatheModal'),
-
     closeBreatheModal: document.getElementById('closeBreatheModal'),
-
     breatheVisual: document.getElementById('breatheVisual'),
-
     breatheInstruction: document.getElementById('breatheInstruction'),
+    breatheToggleBtn: document.getElementById('breatheToggleBtn'),
+    breatheCloseBtn: document.getElementById('breatheCloseBtn'),
 
 
 
@@ -4416,81 +4415,81 @@
       name: 'Gentle Rain',
       category: 'nature',
       src: 'assets/audio/rain.ogg',
-      icon: '🌧️',
       available: true
     },
     thunder: {
       name: 'Rain & Thunder',
       category: 'nature',
       src: 'assets/audio/thunder.ogg',
-      icon: '⛈️',
       available: true
     },
     forest: {
       name: 'Forest Ambience',
       category: 'nature',
       src: 'assets/audio/forest.ogg',
-      icon: '🌲',
       available: true
     },
     waves: {
       name: 'Ocean Waves',
       category: 'nature',
       src: 'assets/audio/waves.ogg',
-      icon: '🌊',
       available: true
     },
     stream: {
       name: 'Flowing Stream',
       category: 'nature',
       src: 'assets/audio/stream.ogg',
-      icon: '💧',
       available: true
     },
 
-    // Cozy Ambience
+    // Cozy
     fireplace: {
       name: 'Fireplace',
       category: 'cozy',
       src: 'assets/audio/fireplace.ogg',
-      icon: '🔥',
       available: true
     },
     coffeeshop: {
       name: 'Coffee Shop',
       category: 'cozy',
       src: 'assets/audio/coffeeshop.ogg',
-      icon: '☕',
       available: true
     },
 
-    // Instrumental Music
-    lofi: {
-      name: 'Lo-fi Beats',
-      category: 'music',
-      src: 'assets/audio/lofi.ogg',
-      icon: '🎧',
-      available: true
-    },
+    // Music
     piano: {
       name: 'Soft Piano',
       category: 'music',
       src: 'assets/audio/piano.ogg',
-      icon: '🎹',
       available: true
     },
     ambient: {
       name: 'Dreamy Ambient',
       category: 'music',
       src: 'assets/audio/ambient.ogg',
-      icon: '✨',
       available: true
     }
   };
 
+  function showAudioError(msg) {
+    if (dom.ambientErrorMsg) {
+      dom.ambientErrorMsg.textContent = msg;
+      dom.ambientErrorMsg.style.display = 'block';
+    }
+  }
+
+  function clearAudioError() {
+    if (dom.ambientErrorMsg) {
+      dom.ambientErrorMsg.textContent = '';
+      dom.ambientErrorMsg.style.display = 'none';
+    }
+  }
+
   function getSafeVolume(v) {
     const num = parseFloat(v);
-    return Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : 0.5;
+    if (!Number.isFinite(num)) return 0.65;
+    const normalized = num > 1 ? num / 100 : num;
+    return Math.max(0, Math.min(1, normalized));
   }
 
   function updateAmbientSoundUI() {
@@ -4499,12 +4498,16 @@
 
     if (dom.ambientSoundBtns) {
       dom.ambientSoundBtns.forEach(btn => {
-        const isCurrent = btn.dataset.sound === currentTrackKey;
-        btn.classList.toggle('active', isCurrent);
-        const track = AMBIENT_SOUND_TRACKS[btn.dataset.sound];
+        const soundKey = btn.dataset.sound;
+        const isCurrent = soundKey === currentTrackKey;
+        btn.classList.toggle('active', isCurrent && state.ambientSound.isPlaying);
+        const track = AMBIENT_SOUND_TRACKS[soundKey];
         if (track && track.available === false) {
           btn.classList.add('unavailable');
           btn.setAttribute('aria-disabled', 'true');
+        } else {
+          btn.classList.remove('unavailable');
+          btn.removeAttribute('aria-disabled');
         }
       });
     }
@@ -4529,12 +4532,13 @@
       dom.musicActiveDot.classList.toggle('active', state.ambientSound.isPlaying);
     }
 
+    const volPct = Math.round(getSafeVolume(state.ambientSound.volume) * 100);
     if (dom.ambientVolumePercent) {
-      dom.ambientVolumePercent.textContent = Math.round(state.ambientSound.volume * 100) + '%';
+      dom.ambientVolumePercent.textContent = volPct + '%';
     }
 
     if (dom.ambientVolumeSlider) {
-      dom.ambientVolumeSlider.value = state.ambientSound.volume;
+      dom.ambientVolumeSlider.value = volPct;
     }
 
     refreshIcons();
@@ -4545,18 +4549,23 @@
 
     if (dom.ambientCatBtns) {
       dom.ambientCatBtns.forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.category === category);
+        const cat = btn.dataset.cat || btn.dataset.category;
+        const match = cat === category;
+        btn.classList.toggle('active', match);
+        btn.setAttribute('aria-selected', match ? 'true' : 'false');
       });
     }
 
-    const sections = dom.ambientSoundPopover ? dom.ambientSoundPopover.querySelectorAll('.ambient-category-section') : [];
-    sections.forEach(sec => {
-      if (category === 'all' || sec.dataset.catSection === category) {
-        sec.classList.remove('hidden');
-      } else {
-        sec.classList.add('hidden');
-      }
-    });
+    if (dom.ambientSoundBtns) {
+      dom.ambientSoundBtns.forEach(btn => {
+        const btnCat = btn.dataset.cat || btn.dataset.category;
+        if (category === 'all' || btnCat === category) {
+          btn.style.display = 'flex';
+        } else {
+          btn.style.display = 'none';
+        }
+      });
+    }
   }
 
   function getOrCreateAudioElement() {
@@ -4569,7 +4578,7 @@
         console.warn('Ambient sound playback error:', e);
         const curr = state.ambientSound.currentTrack;
         if (curr && AMBIENT_SOUND_TRACKS[curr]) {
-          AMBIENT_SOUND_TRACKS[curr].available = false;
+          showAudioError(`Could not play "${AMBIENT_SOUND_TRACKS[curr].name}".`);
         }
         stopAmbientSound();
       });
@@ -4579,17 +4588,29 @@
     return state.ambientSound.audioElement;
   }
 
-  function selectAmbientSound(soundKey) {
+  async function selectAmbientSound(soundKey) {
     if (!AMBIENT_SOUND_TRACKS[soundKey]) return;
     const track = AMBIENT_SOUND_TRACKS[soundKey];
-    if (track.available === false) return;
+    if (track.available === false) {
+      showAudioError(`"${track.name}" is currently unavailable.`);
+      return;
+    }
 
     state.ambientSound.currentTrack = soundKey;
+    const audio = getOrCreateAudioElement();
 
-    if (state.ambientSound.isPlaying && state.ambientSound.audioElement) {
-      const audio = state.ambientSound.audioElement;
-      audio.src = track.src;
-      audio.play().catch(err => console.warn('Audio play error:', err));
+    audio.pause();
+    audio.src = track.src;
+    audio.volume = getSafeVolume(state.ambientSound.volume);
+
+    try {
+      await audio.play();
+      state.ambientSound.isPlaying = true;
+      clearAudioError();
+    } catch (err) {
+      console.warn('Playback error for', soundKey, err);
+      state.ambientSound.isPlaying = false;
+      showAudioError(`Could not play "${track.name}".`);
     }
 
     updateAmbientSoundUI();
@@ -4604,27 +4625,29 @@
       updateAmbientSoundUI();
       return false;
     } else {
-      const currentTrackKey = state.ambientSound.currentTrack;
-      if (!currentTrackKey || !AMBIENT_SOUND_TRACKS[currentTrackKey]) {
-        state.ambientSound.currentTrack = null;
-        updateAmbientSoundUI();
+      const currentTrackKey = state.ambientSound.currentTrack || 'rain';
+      const track = AMBIENT_SOUND_TRACKS[currentTrackKey];
+      if (!track || track.available === false) {
+        showAudioError('Selected sound is unavailable.');
         return false;
       }
-      const track = AMBIENT_SOUND_TRACKS[currentTrackKey];
-      const trackSrc = track.src;
 
-      if (audio.src !== trackSrc && !audio.src.endsWith(trackSrc)) {
-        audio.src = trackSrc;
+      if (audio.src !== track.src && !audio.src.endsWith(track.src)) {
+        audio.src = track.src;
       }
       audio.volume = getSafeVolume(state.ambientSound.volume);
+
       try {
         await audio.play();
         state.ambientSound.isPlaying = true;
+        state.ambientSound.currentTrack = currentTrackKey;
+        clearAudioError();
         updateAmbientSoundUI();
         return true;
       } catch (err) {
-        console.warn('Playback prevented or file loading issue:', err);
+        console.warn('Playback error:', err);
         state.ambientSound.isPlaying = false;
+        showAudioError(`Could not play "${track.name}".`);
         updateAmbientSoundUI();
         return false;
       }
@@ -4637,6 +4660,7 @@
       state.ambientSound.audioElement.currentTime = 0;
     }
     state.ambientSound.isPlaying = false;
+    clearAudioError();
     updateAmbientSoundUI();
   }
 
@@ -4651,10 +4675,13 @@
 
   function toggleAmbientPopover() {
     if (!dom.ambientSoundPopover) return;
-    const isHidden = dom.ambientSoundPopover.style.display === 'none' || !dom.ambientSoundPopover.style.display;
+    const isHidden = dom.ambientSoundPopover.style.display === 'none' || !dom.ambientSoundPopover.classList.contains('open');
     if (isHidden) {
       dom.ambientSoundPopover.style.display = 'flex';
+      dom.ambientSoundPopover.classList.add('open');
       dom.ambientSoundPopover.setAttribute('aria-hidden', 'false');
+      if (dom.ambientMusicBtn) dom.ambientMusicBtn.setAttribute('aria-expanded', 'true');
+      filterAmbientCategory(state.ambientSound.activeCategory || 'nature');
       updateAmbientSoundUI();
     } else {
       closeAmbientPopover();
@@ -4663,72 +4690,84 @@
 
   function closeAmbientPopover() {
     if (dom.ambientSoundPopover) {
+      dom.ambientSoundPopover.classList.remove('open');
       dom.ambientSoundPopover.style.display = 'none';
       dom.ambientSoundPopover.setAttribute('aria-hidden', 'true');
+      if (dom.ambientMusicBtn) dom.ambientMusicBtn.setAttribute('aria-expanded', 'false');
     }
   }
 
   // ==========================================================================
-  //   // 13. Box Breathing Modal Controller
-
+  // 13. Mindful Breathing Modal Controller
   // ==========================================================================
-
-
 
   let breatheIntervalId = null;
+  let breatheStep = 0;
+  let isBreatheRunning = false;
 
-  function startBreathingCycle() {
+  const BREATHE_STAGES = [
+    { text: 'Inhale gently...', phase: 'inhale', scale: 'scale(1.35)' },
+    { text: 'Hold your breath...', phase: 'hold', scale: 'scale(1.35)' },
+    { text: 'Exhale slowly...', phase: 'exhale', scale: 'scale(0.85)' },
+    { text: 'Rest peacefully...', phase: 'rest', scale: 'scale(0.85)' }
+  ];
 
+  function runBreatheStep() {
     if (!dom.breatheVisual || !dom.breatheInstruction) return;
+    const stage = BREATHE_STAGES[breatheStep];
 
-    const stages = [
+    dom.breatheInstruction.textContent = stage.text;
+    dom.breatheVisual.className = 'breathe-circle breathe-visual ' + stage.phase;
+    dom.breatheVisual.style.transform = stage.scale;
 
-      { text: 'Inhale...', scale: 'scale(1.45)', time: 4000 },
-
-      { text: 'Hold...', scale: 'scale(1.45)', time: 4000 },
-
-      { text: 'Exhale...', scale: 'scale(0.85)', time: 4000 },
-
-      { text: 'Rest...', scale: 'scale(0.85)', time: 4000 }
-
-    ];
-
-    let step = 0;
-
-
-
-    function nextStep() {
-
-      const current = stages[step];
-
-      dom.breatheInstruction.textContent = current.text;
-
-      dom.breatheVisual.style.transform = current.scale;
-
-      step = (step + 1) % stages.length;
-
-    }
-
-
-
-    nextStep();
-
-    breatheIntervalId = setInterval(nextStep, 4000);
-
+    breatheStep = (breatheStep + 1) % BREATHE_STAGES.length;
   }
 
+  function startBreathingCycle() {
+    if (breatheIntervalId) {
+      clearInterval(breatheIntervalId);
+    }
+    isBreatheRunning = true;
+    if (dom.breatheToggleBtn) dom.breatheToggleBtn.textContent = 'Pause';
+    runBreatheStep();
+    breatheIntervalId = setInterval(runBreatheStep, 4000);
+  }
 
+  function pauseBreathingCycle() {
+    if (breatheIntervalId) {
+      clearInterval(breatheIntervalId);
+      breatheIntervalId = null;
+    }
+    isBreatheRunning = false;
+    if (dom.breatheToggleBtn) dom.breatheToggleBtn.textContent = 'Resume';
+    if (dom.breatheInstruction) {
+      dom.breatheInstruction.textContent = 'Paused. Take your time...';
+    }
+  }
+
+  function toggleBreathingCycle() {
+    if (isBreatheRunning) {
+      pauseBreathingCycle();
+    } else {
+      startBreathingCycle();
+    }
+  }
 
   function stopBreathingCycle() {
-
     if (breatheIntervalId) {
-
       clearInterval(breatheIntervalId);
-
       breatheIntervalId = null;
-
     }
-
+    isBreatheRunning = false;
+    breatheStep = 0;
+    if (dom.breatheToggleBtn) dom.breatheToggleBtn.textContent = 'Start';
+    if (dom.breatheVisual) {
+      dom.breatheVisual.className = 'breathe-circle breathe-visual';
+      dom.breatheVisual.style.transform = 'scale(0.85)';
+    }
+    if (dom.breatheInstruction) {
+      dom.breatheInstruction.textContent = 'Inhale gently...';
+    }
   }
 
 
@@ -5699,7 +5738,7 @@
       dom.ambientCatBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
-          const cat = btn.dataset.category;
+          const cat = btn.dataset.cat || btn.dataset.category;
           if (cat) filterAmbientCategory(cat);
         });
       });
@@ -5717,7 +5756,7 @@
 
     if (dom.ambientVolumeSlider) {
       dom.ambientVolumeSlider.addEventListener('input', (e) => {
-        setAmbientVolume(e.target.value);
+        setAmbientVolume(parseFloat(e.target.value) / 100);
       });
     }
 
@@ -5737,7 +5776,7 @@
 
     // Close ambient sound popover on click outside
     document.addEventListener('click', (e) => {
-      if (dom.ambientSoundPopover && dom.ambientSoundPopover.style.display === 'flex') {
+      if (dom.ambientSoundPopover && (dom.ambientSoundPopover.classList.contains('open') || dom.ambientSoundPopover.style.display === 'flex')) {
         const isClickInside = dom.ambientSoundPopover.contains(e.target) || (dom.ambientMusicBtn && dom.ambientMusicBtn.contains(e.target));
         if (!isClickInside) {
           closeAmbientPopover();
@@ -5745,40 +5784,41 @@
       }
     });
 
-
-
-    if (dom.ambientBreatheBtn) {
-
-      dom.ambientBreatheBtn.addEventListener('click', () => {
-
+    const breatheTrigger = dom.breatheBtn || dom.ambientBreatheBtn;
+    if (breatheTrigger) {
+      breatheTrigger.addEventListener('click', (e) => {
+        e.stopPropagation();
         if (dom.breatheModal) {
-
           dom.breatheModal.classList.add('show');
-
           dom.breatheModal.setAttribute('aria-hidden', 'false');
-
           startBreathingCycle();
-
         }
-
       });
-
     }
 
+    if (dom.breatheToggleBtn) {
+      dom.breatheToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleBreathingCycle();
+      });
+    }
 
+    if (dom.breatheCloseBtn && dom.breatheModal) {
+      dom.breatheCloseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dom.breatheModal.classList.remove('show');
+        dom.breatheModal.setAttribute('aria-hidden', 'true');
+        stopBreathingCycle();
+      });
+    }
 
     if (dom.closeBreatheModal && dom.breatheModal) {
-
-      dom.closeBreatheModal.addEventListener('click', () => {
-
+      dom.closeBreatheModal.addEventListener('click', (e) => {
+        e.stopPropagation();
         dom.breatheModal.classList.remove('show');
-
         dom.breatheModal.setAttribute('aria-hidden', 'true');
-
         stopBreathingCycle();
-
       });
-
     }
 
 
