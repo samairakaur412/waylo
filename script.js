@@ -625,7 +625,7 @@
 
         sender: 'bot',
 
-        html: '<p>Welcome! I am <strong>UNSTUCK AI</strong>. I can break down big, overwhelming projects into manageable steps, or suggest powerful daily habits.</p><p class="ai-demo-note">⚡ <em>Operating in Demo Mode: Real task breakdown active. Connect your API key in settings for live LLM.</em></p>'
+        html: '<p>Welcome! I am <strong>Waylo AI</strong>. I can break down big, overwhelming projects into manageable steps, or suggest powerful daily habits.</p><p class="ai-demo-note">⚡ <em>Operating in Demo Mode: Real task breakdown active. Connect your API key in settings for live LLM.</em></p>'
 
       }
 
