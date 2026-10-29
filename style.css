@@ -35,14 +35,13 @@
 .header-brand {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 10px !important;
+  gap: 0 !important;
   text-decoration: none !important;
 }
 
-.header-brand .brand-logomark {
-  display: flex !important;
-  align-items: center !important;
-  gap: 4px !important;
+.header-brand .brand-logomark,
+.brand-logomark {
+  display: none !important;
 }
 
 .header-brand .brand-dot {
