@@ -475,9 +475,6 @@
           <div class="card-header">
             <div class="card-title-group">
               <h3 id="aiChatboxCardTitle" class="card-title">Waylo AI</h3>
-              <span class="ai-demo-badge" title="Running in intelligent local demo mode. Ready for live backend LLM integration.">
-                <i data-lucide="zap"></i> Demo Mode
-              </span>
             </div>
             <div class="ai-header-actions">
               <button class="card-action-btn" id="clearCardAiChatBtn" title="Reset chat history" aria-label="Reset chat">
@@ -567,6 +564,80 @@
           </div>
           <div class="modal-actions">
             <button type="submit" class="btn btn-primary">Create Journey</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- AI Journey Preview / Confirmation Modal -->
+    <div class="modal-backdrop" id="aiJourneyPreviewModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="aiJourneyPreviewModalTitle">
+      <div class="modal-card ai-journey-preview-card">
+        <div class="modal-header ai-journey-preview-header">
+          <div class="modal-title-group ai-journey-title-group">
+            <h3 class="modal-title ai-journey-modal-title" id="aiJourneyPreviewModalTitle">Create Your Journey</h3>
+            <span class="ai-preview-badge">✨ AI Generated</span>
+          </div>
+          <button class="modal-close-btn" id="closeAiJourneyPreviewModal" aria-label="Close modal">&times;</button>
+        </div>
+        <form id="aiJourneyPreviewForm" class="ai-journey-preview-form">
+          <div class="ai-journey-preview-body">
+            <div class="form-group ai-journey-field-group">
+              <label for="aiJourneyPreviewTitle" class="ai-journey-field-label">Journey name</label>
+              <input type="text" id="aiJourneyPreviewTitle" class="ai-journey-name-input" required placeholder="Journey title" autocomplete="off">
+            </div>
+            <div class="form-group ai-journey-steps-group">
+              <div class="ai-journey-steps-header">
+                <label class="ai-journey-field-label" style="margin-bottom: 0;">Journey steps</label>
+                <span class="ai-journey-count-badge" id="aiJourneyPreviewStepCount">0</span>
+              </div>
+              <p class="modal-subtitle-note">Edit your steps before starting your adventure.</p>
+              <div class="ai-preview-steps-container" id="aiJourneyPreviewStepsList">
+                <!-- Rendered dynamically -->
+              </div>
+              <button type="button" class="ai-preview-add-step-btn" id="aiJourneyPreviewAddStepBtn">
+                <i data-lucide="plus"></i>
+                <span>Add another step</span>
+              </button>
+            </div>
+          </div>
+          <div class="modal-actions ai-journey-preview-actions">
+            <button type="button" class="btn btn-secondary ai-journey-cancel-btn" id="cancelAiJourneyPreviewBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary ai-journey-submit-btn" id="confirmAiJourneySaveBtn">Create Journey</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- AI Habit Preview / Confirmation Modal -->
+    <div class="modal-backdrop" id="aiHabitPreviewModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="aiHabitPreviewModalTitle">
+      <div class="modal-card ai-habit-preview-card">
+        <div class="modal-header ai-habit-preview-header">
+          <div class="modal-title-group ai-habit-title-group">
+            <h3 class="modal-title ai-habit-modal-title" id="aiHabitPreviewModalTitle">Create Your Habits</h3>
+            <span class="ai-preview-badge">✨ AI Generated</span>
+          </div>
+          <button class="modal-close-btn" id="closeAiHabitPreviewModal" aria-label="Close modal">&times;</button>
+        </div>
+        <form id="aiHabitPreviewForm" class="ai-habit-preview-form">
+          <div class="ai-habit-preview-body">
+            <div class="form-group ai-habit-steps-group">
+              <div class="ai-habit-steps-header">
+                <label class="ai-habit-field-label" style="margin-bottom: 0;">Habit suggestions</label>
+                <span class="ai-journey-count-badge" id="aiHabitPreviewCount">0</span>
+              </div>
+              <p class="modal-subtitle-note">Edit names, categories, or schedules before adding to your routine.</p>
+              <div class="ai-preview-habits-container" id="aiHabitPreviewList">
+                <!-- Rendered dynamically -->
+              </div>
+              <button type="button" class="ai-preview-add-step-btn" id="aiHabitPreviewAddBtn">
+                <i data-lucide="plus"></i>
+                <span>Add another habit</span>
+              </button>
+            </div>
+          </div>
+          <div class="modal-actions ai-habit-preview-actions">
+            <button type="button" class="btn btn-secondary ai-habit-cancel-btn" id="cancelAiHabitPreviewBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary ai-habit-submit-btn" id="confirmAiHabitSaveBtn">Add to Habits</button>
           </div>
         </form>
       </div>
@@ -683,9 +754,6 @@
         <div class="modal-header ai-modal-header">
           <div class="card-title-group">
             <h3 id="aiChatModalTitle" class="modal-title">Waylo AI Assistant</h3>
-            <span class="ai-demo-badge" title="Demo Mode">
-              <i data-lucide="zap"></i> Demo Mode
-            </span>
           </div>
           <div class="ai-modal-header-actions">
             <button class="card-action-btn" id="clearAiChatModalBtn" title="Reset chat history" aria-label="Reset chat">

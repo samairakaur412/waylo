@@ -619,17 +619,12 @@
       audioElement: null
     },
 
-    chatMessages: [
+    chatMessages: [],
 
-      {
+    aiGeneratedPlans: {},
+    aiGeneratedHabitPlans: {},
 
-        sender: 'bot',
-
-        html: '<p>Welcome! I am <strong>Waylo AI</strong>. I can break down big, overwhelming projects into manageable steps, or suggest powerful daily habits.</p><p class="ai-demo-note">⚡ <em>Operating in Demo Mode: Real task breakdown active. Connect your API key in settings for live LLM.</em></p>'
-
-      }
-
-    ],
+    isAiLoading: false,
 
     selectedWeeklyDay: todayDateString
 
@@ -849,7 +844,11 @@
 
     cardAiChatInput: document.getElementById('cardAiChatInput'),
 
+    cardAiSendBtn: document.getElementById('cardAiSendBtn'),
+
     clearCardAiChatBtn: document.getElementById('clearCardAiChatBtn'),
+
+    expandCardAiChatBtn: document.getElementById('expandCardAiChatBtn'),
 
 
 
@@ -915,11 +914,38 @@
 
     closeAiChatModal: document.getElementById('closeAiChatModal'),
 
+    minimizeAiChatModal: document.getElementById('minimizeAiChatModal'),
+
+    clearAiChatModalBtn: document.getElementById('clearAiChatModalBtn'),
+
+    modalAiChips: document.getElementById('modalAiChips'),
+
     aiChatMessages: document.getElementById('aiChatMessages'),
 
     aiChatForm: document.getElementById('aiChatForm'),
 
     aiChatInput: document.getElementById('aiChatInput'),
+
+    modalAiSendBtn: document.querySelector('#aiChatModal .ai-send-btn'),
+
+    aiJourneyPreviewModal: document.getElementById('aiJourneyPreviewModal'),
+    closeAiJourneyPreviewModal: document.getElementById('closeAiJourneyPreviewModal'),
+    cancelAiJourneyPreviewBtn: document.getElementById('cancelAiJourneyPreviewBtn'),
+    confirmAiJourneySaveBtn: document.getElementById('confirmAiJourneySaveBtn'),
+    aiJourneyPreviewForm: document.getElementById('aiJourneyPreviewForm'),
+    aiJourneyPreviewTitle: document.getElementById('aiJourneyPreviewTitle'),
+    aiJourneyPreviewStepCount: document.getElementById('aiJourneyPreviewStepCount'),
+    aiJourneyPreviewStepsList: document.getElementById('aiJourneyPreviewStepsList'),
+    aiJourneyPreviewAddStepBtn: document.getElementById('aiJourneyPreviewAddStepBtn'),
+
+    aiHabitPreviewModal: document.getElementById('aiHabitPreviewModal'),
+    closeAiHabitPreviewModal: document.getElementById('closeAiHabitPreviewModal'),
+    cancelAiHabitPreviewBtn: document.getElementById('cancelAiHabitPreviewBtn'),
+    confirmAiHabitSaveBtn: document.getElementById('confirmAiHabitSaveBtn'),
+    aiHabitPreviewForm: document.getElementById('aiHabitPreviewForm'),
+    aiHabitPreviewCount: document.getElementById('aiHabitPreviewCount'),
+    aiHabitPreviewList: document.getElementById('aiHabitPreviewList'),
+    aiHabitPreviewAddBtn: document.getElementById('aiHabitPreviewAddBtn'),
 
 
 
@@ -3967,17 +3993,74 @@
 
 
 
-    state.chatMessages.forEach((msg, idx) => {
+    if (!state.chatMessages || state.chatMessages.length === 0) {
+      const emptyDiv = document.createElement('div');
+      emptyDiv.className = 'ai-empty-state';
+      emptyDiv.innerHTML = `
+        <div class="ai-empty-icon-wrap" aria-hidden="true">
+          <i data-lucide="sparkles"></i>
+        </div>
+        <h4 class="ai-empty-title">A little help goes a long way.</h4>
+        <p class="ai-empty-desc">Turn big goals into small steps, build better habits, or figure out where to begin.</p>
+        
+        <div class="ai-empty-suggestions-grid" role="group" aria-label="Suggested AI prompts">
+          <button type="button" class="ai-suggestion-card" data-ai-action="plan-journey" aria-label="Plan a Journey: Break a goal into steps">
+            <div class="ai-suggestion-icon" aria-hidden="true">
+              <i data-lucide="compass"></i>
+            </div>
+            <div class="ai-suggestion-text">
+              <span class="ai-suggestion-title">Plan a Journey</span>
+              <span class="ai-suggestion-sub">Break a goal into steps.</span>
+            </div>
+          </button>
 
-      const msgDiv = document.createElement('div');
+          <button type="button" class="ai-suggestion-card" data-ai-action="build-habit" aria-label="Build a Habit: Create a daily routine">
+            <div class="ai-suggestion-icon" aria-hidden="true">
+              <i data-lucide="repeat"></i>
+            </div>
+            <div class="ai-suggestion-text">
+              <span class="ai-suggestion-title">Build a Habit</span>
+              <span class="ai-suggestion-sub">Create a daily routine.</span>
+            </div>
+          </button>
 
-      msgDiv.className = `ai-msg ${msg.sender}`;
+          <button type="button" class="ai-suggestion-card" data-ai-action="plan-day" aria-label="Plan My Day: Organize your priorities">
+            <div class="ai-suggestion-icon" aria-hidden="true">
+              <i data-lucide="calendar"></i>
+            </div>
+            <div class="ai-suggestion-text">
+              <span class="ai-suggestion-title">Plan My Day</span>
+              <span class="ai-suggestion-sub">Organize your priorities.</span>
+            </div>
+          </button>
 
-      msgDiv.innerHTML = `<div class="ai-msg-bubble">${msg.html}</div>`;
+          <button type="button" class="ai-suggestion-card" data-ai-action="feeling-stuck" aria-label="I'm Feeling Stuck: Find a starting point">
+            <div class="ai-suggestion-icon" aria-hidden="true">
+              <i data-lucide="lightbulb"></i>
+            </div>
+            <div class="ai-suggestion-text">
+              <span class="ai-suggestion-title">I'm Feeling Stuck</span>
+              <span class="ai-suggestion-sub">Find a starting point.</span>
+            </div>
+          </button>
+        </div>
+      `;
+      dom.cardAiChatMessages.appendChild(emptyDiv);
+    } else {
 
-      dom.cardAiChatMessages.appendChild(msgDiv);
+      state.chatMessages.forEach((msg, idx) => {
 
-    });
+        const msgDiv = document.createElement('div');
+
+        msgDiv.className = `ai-msg ${msg.sender}`;
+
+        msgDiv.innerHTML = `<div class="ai-msg-bubble">${msg.html}</div>`;
+
+        dom.cardAiChatMessages.appendChild(msgDiv);
+
+      });
+
+    }
 
 
 
@@ -4003,57 +4086,838 @@
 
 
 
-  function handleAiPrompt(promptText) {
+  function formatAiReply(rawText) {
 
-    if (!promptText || !promptText.trim()) return;
+    if (!rawText) return '';
 
-    const clean = promptText.trim();
-
-
-
-    // 1. Append user message
-
-    appendChatMessage('user', escapeHtml(clean));
+    let text = rawText.replace(/\n/g, '\n').trim();
 
 
 
-    // 2. Show thinking indicator
+    // Escape HTML characters to prevent XSS
 
-    const thinkingHtml = '<div class="ai-typing-indicator"><span></span><span></span><span></span></div>';
+    text = text
 
-    appendChatMessage('bot', thinkingHtml);
+      .replace(/&/g, '&amp;')
 
+      .replace(/</g, '&lt;')
 
-
-    setTimeout(() => {
-
-      // Remove thinking indicator
-
-      state.chatMessages.pop();
+      .replace(/>/g, '&gt;');
 
 
 
-      const lower = clean.toLowerCase();
+    // Inline markdown formatting
+
+    text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+    text = text.replace(/__(.+?)__/g, '<strong>$1</strong>');
+
+    text = text.replace(/`([^`\n]+)`/g, '<code style="background: rgba(147, 115, 200, 0.12); color: #704da8; padding: 1px 5px; border-radius: 4px; font-size: 0.85em; font-family: monospace;">$1</code>');
+
+    text = text.replace(/(^|[^\*])\*([^\*\n]+)\*([^\*]|$)/g, '$1<em>$2</em>$3');
+
+    text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" style="color: #9373c8; text-decoration: underline;">$1</a>');
 
 
 
-      // Check if prompt is asking for habits
+    const lines = text.split('\n');
 
-      if (lower.includes('habit') || lower.includes('routine') || lower.includes('concentration')) {
+    let html = '';
 
-        generateAiHabitSuggestions(clean);
+    let inUl = false;
 
-      } else {
+    let inOl = false;
 
-        generateAiTaskBreakdown(clean);
+    let currentP = [];
+
+
+
+    function flushP() {
+
+      if (currentP.length > 0) {
+
+        html += `<p style="margin: 0 0 6px 0;">${currentP.join('<br>')}</p>`;
+
+        currentP = [];
 
       }
 
-    }, 450);
+    }
+
+
+
+    function flushList() {
+
+      if (inUl) {
+
+        html += '</ul>';
+
+        inUl = false;
+
+      }
+
+      if (inOl) {
+
+        html += '</ol>';
+
+        inOl = false;
+
+      }
+
+    }
+
+
+
+    for (let i = 0; i < lines.length; i++) {
+
+      const line = lines[i].trim();
+
+
+
+      if (!line) {
+
+        flushP();
+
+        flushList();
+
+        continue;
+
+      }
+
+
+
+      if (line === '---') {
+
+        flushP();
+
+        flushList();
+
+        html += '<hr style="border: none; border-top: 1px solid var(--border-subtle, rgba(0,0,0,0.1)); margin: 10px 0;">';
+
+        continue;
+
+      }
+
+
+
+      const h3Match = line.match(/^###\s+(.+)$/);
+
+      if (h3Match) {
+
+        flushP();
+
+        flushList();
+
+        html += `<h4 style="margin: 8px 0 4px 0; font-size: 0.92rem; font-weight: 700; color: var(--text-dark, #2E4057);">${h3Match[1]}</h4>`;
+
+        continue;
+
+      }
+
+
+
+      const h2Match = line.match(/^##\s+(.+)$/);
+
+      if (h2Match) {
+
+        flushP();
+
+        flushList();
+
+        html += `<h3 style="margin: 10px 0 6px 0; font-size: 0.98rem; font-weight: 700; color: var(--text-dark, #2E4057);">${h2Match[1]}</h3>`;
+
+        continue;
+
+      }
+
+
+
+      const ulMatch = line.match(/^[\*\-\•]\s+(.+)$/);
+
+      if (ulMatch) {
+
+        flushP();
+
+        if (inOl) flushList();
+
+        if (!inUl) {
+
+          html += '<ul style="margin: 4px 0 8px 18px; padding: 0;">';
+
+          inUl = true;
+
+        }
+
+        html += `<li style="margin-bottom: 3px;">${ulMatch[1]}</li>`;
+
+        continue;
+
+      }
+
+
+
+      const olMatch = line.match(/^\d+\.\s+(.+)$/);
+
+      if (olMatch) {
+
+        flushP();
+
+        if (inUl) flushList();
+
+        if (!inOl) {
+
+          html += '<ol style="margin: 4px 0 8px 18px; padding: 0;">';
+
+          inOl = true;
+
+        }
+
+        html += `<li style="margin-bottom: 3px;">${olMatch[1]}</li>`;
+
+        continue;
+
+      }
+
+
+
+      flushList();
+
+      currentP.push(line);
+
+    }
+
+
+
+    flushP();
+
+    flushList();
+
+
+
+    return html;
 
   }
 
 
+
+  function setAiLoading(isLoading) {
+
+    state.isAiLoading = !!isLoading;
+
+
+
+    if (dom.cardAiChatInput) dom.cardAiChatInput.disabled = state.isAiLoading;
+
+    if (dom.aiChatInput) dom.aiChatInput.disabled = state.isAiLoading;
+
+    if (dom.cardAiSendBtn) dom.cardAiSendBtn.disabled = state.isAiLoading;
+
+    if (dom.modalAiSendBtn) dom.modalAiSendBtn.disabled = state.isAiLoading;
+
+
+
+    const opacity = state.isAiLoading ? '0.5' : '1';
+
+    const cursor = state.isAiLoading ? 'not-allowed' : 'pointer';
+
+    if (dom.cardAiSendBtn) {
+
+      dom.cardAiSendBtn.style.opacity = opacity;
+
+      dom.cardAiSendBtn.style.cursor = cursor;
+
+    }
+
+    if (dom.modalAiSendBtn) {
+
+      dom.modalAiSendBtn.style.opacity = opacity;
+
+      dom.modalAiSendBtn.style.cursor = cursor;
+
+    }
+
+  }
+
+
+
+  function removeAiTypingIndicator() {
+
+    if (state.chatMessages.length > 0) {
+
+      const last = state.chatMessages[state.chatMessages.length - 1];
+
+      if (last.html && last.html.includes('ai-typing-indicator')) {
+
+        state.chatMessages.pop();
+
+        renderAiChatbox();
+
+      }
+
+    }
+
+  }
+
+
+
+  let currentPreviewHabitPlan = null;
+  let isSavingHabits = false;
+
+  function isHabitIntent(prompt) {
+    if (!prompt) return false;
+    const p = prompt.trim().toLowerCase();
+
+    // Explicit chips / buttons
+    if (/^suggest\s+habits/i.test(p) || /^suggest\s+\d+\s+powerful\s+habits/i.test(p)) {
+      return true;
+    }
+
+    // Question filter: if it starts with "what is", "why is", "explain", "tell me about"
+    if (/^(what|why|how\s+does|how\s+can\s+one|explain|tell\s+me\s+about)\b/i.test(p) && !/\b(for|to|give|suggest|create)\b/i.test(p)) {
+      return false;
+    }
+
+    // "Create/suggest/recommend/give me/build/design/plan/generate [N] [daily] habits/routine"
+    if (/\b(create|suggest|recommend|give\s+me|build|design|plan|generate|add|set\s*up|start)\b.*\b(habit|habits|daily\s+routine|morning\s+routine|evening\s+routine|study\s+routine|sleep\s+routine)\b/i.test(p)) {
+      return true;
+    }
+
+    // "habits to/for..." or "habits for exam preparation"
+    if (/\b(habit|habits|daily\s+habits)\s+(for|to|on)\b/i.test(p)) {
+      return true;
+    }
+
+    // "help me build a (consistent) study routine / habit"
+    if (/help\s+me\s+build\b.*\b(routine|habit|habits)\b/i.test(p)) {
+      return true;
+    }
+
+    return false;
+  }
+
+  function renderStructuredHabitPlanHtml(planId, habits, goal) {
+    let rowsHtml = '';
+    habits.forEach((habit, idx) => {
+      const catKey = normalizeCategory(habit.category || 'wellness');
+      const catMeta = CATEGORIES[catKey] || CATEGORIES.other;
+      let freqLabel = habit.frequency || 'daily';
+      if (freqLabel === 'weekdays') freqLabel = 'Mon–Fri';
+      else if (freqLabel === 'weekends') freqLabel = 'Sat–Sun';
+      else freqLabel = 'Daily';
+
+      rowsHtml += `
+        <div class="ai-habit-suggestion-row" data-plan-id="${planId}" data-habit-idx="${idx}">
+          <div class="ai-habit-suggestion-left">
+            <span class="ai-habit-suggestion-name">${escapeHtml(habit.name)}</span>
+            <div class="ai-habit-suggestion-meta">
+              <span class="category-badge ${catMeta.className}">${catMeta.name}</span>
+              <span class="habit-freq-pill">${escapeHtml(freqLabel)}</span>
+            </div>
+          </div>
+          <button type="button" class="ai-habit-toggle-draft-btn" data-plan-id="${planId}" data-habit-idx="${idx}">
+            + Add
+          </button>
+        </div>
+      `;
+    });
+
+    return `
+      <div class="ai-habit-plan" data-habit-plan-id="${planId}">
+        <div class="ai-habit-plan-header">
+          <div class="ai-habit-plan-tag">🌿 Suggested Habits</div>
+          <h4 class="ai-habit-plan-title">Daily Routine Recommendations</h4>
+          <p class="ai-habit-plan-subtitle">${habits.length} sustainable habits tailored for your routine</p>
+        </div>
+        <div class="ai-habit-steps-list">
+          ${rowsHtml}
+        </div>
+        <div class="ai-habit-actions-bar">
+          <button type="button" class="ai-habit-add-all-btn" data-plan-id="${planId}">
+            + Add All as Habits
+          </button>
+          <button type="button" class="ai-habit-review-draft-btn" data-plan-id="${planId}" style="display: none;">
+            Review & Add Habits (0) &rarr;
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  function openAiHabitPreviewModal(habits) {
+    if (!dom.aiHabitPreviewModal) return;
+    currentPreviewHabitPlan = {
+      habits: habits ? JSON.parse(JSON.stringify(habits)) : []
+    };
+
+    renderAiHabitPreviewRows();
+
+    dom.aiHabitPreviewModal.classList.add('show');
+    dom.aiHabitPreviewModal.setAttribute('aria-hidden', 'false');
+
+    const firstInput = dom.aiHabitPreviewList ? dom.aiHabitPreviewList.querySelector('.ai-preview-habit-name-input') : null;
+    if (firstInput) {
+      firstInput.focus();
+    }
+  }
+
+  function closeAiHabitPreviewModal() {
+    if (dom.aiHabitPreviewModal) {
+      dom.aiHabitPreviewModal.classList.remove('show');
+      dom.aiHabitPreviewModal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function renderAiHabitPreviewRows() {
+    if (!dom.aiHabitPreviewList || !currentPreviewHabitPlan) return;
+    dom.aiHabitPreviewList.innerHTML = '';
+    const habits = currentPreviewHabitPlan.habits || [];
+
+    if (dom.aiHabitPreviewCount) {
+      dom.aiHabitPreviewCount.textContent = habits.length;
+    }
+
+    if (habits.length === 0) {
+      dom.aiHabitPreviewList.innerHTML = '<p style="margin: 8px; font-size: 0.8rem; color: #8C9BAE; font-style: italic;">No habits in this draft yet. Click "Add another habit" below.</p>';
+      return;
+    }
+
+    const categoryOptions = [
+      { val: 'wellness', lbl: 'Wellness' },
+      { val: 'focus', lbl: 'Focus' },
+      { val: 'health', lbl: 'Health' },
+      { val: 'learning', lbl: 'Learning' },
+      { val: 'study', lbl: 'Study' },
+      { val: 'work', lbl: 'Work' },
+      { val: 'coding', lbl: 'Coding' },
+      { val: 'fitness', lbl: 'Fitness' },
+      { val: 'reading', lbl: 'Reading' },
+      { val: 'planning', lbl: 'Planning' },
+      { val: 'self-care', lbl: 'Self-Care' },
+      { val: 'other', lbl: 'Other' }
+    ];
+
+    const freqOptions = [
+      { val: 'daily', lbl: 'Every Day' },
+      { val: 'weekdays', lbl: 'Weekdays' },
+      { val: 'weekends', lbl: 'Weekends' }
+    ];
+
+    habits.forEach((habit, idx) => {
+      const row = document.createElement('div');
+      row.className = 'ai-preview-habit-row';
+      row.dataset.idx = idx;
+
+      const currentCat = normalizeCategory(habit.category || 'wellness');
+      const catOptsHtml = categoryOptions.map(opt =>
+        `<option value="${opt.val}" ${opt.val === currentCat ? 'selected' : ''}>${opt.lbl}</option>`
+      ).join('');
+
+      const currentFreq = habit.frequency || 'daily';
+      const freqOptsHtml = freqOptions.map(opt =>
+        `<option value="${opt.val}" ${opt.val === currentFreq ? 'selected' : ''}>${opt.lbl}</option>`
+      ).join('');
+
+      row.innerHTML = `
+        <span class="ai-preview-habit-num">${idx + 1}</span>
+        <div class="ai-preview-habit-content">
+          <input type="text" class="ai-preview-habit-name-input" value="${escapeHtml(habit.name || '')}" placeholder="Habit name (e.g. Read 15 pages)" required autocomplete="off">
+          <div class="ai-preview-habit-controls">
+            <select class="ai-preview-habit-cat-select" aria-label="Habit category">
+              ${catOptsHtml}
+            </select>
+            <select class="ai-preview-habit-freq-select" aria-label="Habit frequency">
+              ${freqOptsHtml}
+            </select>
+          </div>
+        </div>
+        <button type="button" class="ai-preview-habit-remove-btn" title="Remove habit" aria-label="Remove habit">&times;</button>
+      `;
+
+      dom.aiHabitPreviewList.appendChild(row);
+    });
+
+    refreshIcons();
+  }
+
+  function saveConfirmedAiHabits() {
+    if (isSavingHabits) return;
+    if (!currentPreviewHabitPlan) return;
+
+    const rows = dom.aiHabitPreviewList ? dom.aiHabitPreviewList.querySelectorAll('.ai-preview-habit-row') : [];
+    const validHabits = [];
+
+    rows.forEach(row => {
+      const nameInput = row.querySelector('.ai-preview-habit-name-input');
+      const catSelect = row.querySelector('.ai-preview-habit-cat-select');
+      const freqSelect = row.querySelector('.ai-preview-habit-freq-select');
+
+      const name = nameInput ? nameInput.value.trim() : '';
+      if (name) {
+        validHabits.push({
+          name: name,
+          category: normalizeCategory(catSelect ? catSelect.value : 'wellness'),
+          frequency: freqSelect ? freqSelect.value : 'daily'
+        });
+      }
+    });
+
+    if (validHabits.length === 0) {
+      showToast('Please add at least one habit name', 'warning');
+      return;
+    }
+
+    isSavingHabits = true;
+    if (dom.confirmAiHabitSaveBtn) {
+      dom.confirmAiHabitSaveBtn.disabled = true;
+      dom.confirmAiHabitSaveBtn.textContent = 'Adding...';
+    }
+
+    try {
+      validHabits.forEach((h, idx) => {
+        const newHabit = {
+          id: 'habit-' + Date.now() + '-' + idx + '-' + Math.floor(Math.random() * 1000),
+          name: h.name,
+          category: h.category,
+          frequency: h.frequency,
+          completionHistory: [],
+          longestStreak: 0
+        };
+        state.habits.push(newHabit);
+      });
+
+      saveData(STORAGE_KEYS.HABITS, state.habits);
+      renderHabits();
+      renderWeeklyAnalytics();
+
+      closeAiHabitPreviewModal();
+      showToast(`Added ${validHabits.length} habit${validHabits.length > 1 ? 's' : ''} to Daily Habits!`, 'success');
+
+      appendChatMessage('bot', `<p>🌿 Added <strong>${validHabits.length} habit${validHabits.length > 1 ? 's' : ''}</strong> to your Daily Habits checklist!</p>`);
+
+      const habitsCard = document.getElementById('habitsCard');
+      if (habitsCard) {
+        habitsCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    } catch (err) {
+      console.error('Error saving AI habits:', err);
+      showToast('Error saving habits', 'error');
+    } finally {
+      isSavingHabits = false;
+      if (dom.confirmAiHabitSaveBtn) {
+        dom.confirmAiHabitSaveBtn.disabled = false;
+        dom.confirmAiHabitSaveBtn.textContent = 'Add to Habits';
+      }
+    }
+  }
+
+  let currentPreviewJourneyPlan = null;
+  let isSavingJourney = false;
+
+  function isJourneyIntent(prompt) {
+    if (!prompt) return false;
+    const p = prompt.trim().toLowerCase();
+
+    // Explicit requests with journey/steps
+    if (/\b(create|make|build|plan|generate|start|design|set up|setup|new)\b.*\bjourney\b/i.test(p)) {
+      return true;
+    }
+    if (/\bjourney\b.*\b(for|about|to|with|of|on)\b/i.test(p)) {
+      return true;
+    }
+    if (/\b(development|learning|study|exam|fitness|project|portfolio)\s+journey\b/i.test(p)) {
+      return true;
+    }
+    if (/\b(journey)\s+with\s+\d+\s+steps\b/i.test(p)) {
+      return true;
+    }
+    // "Break down my goal"
+    if (/^break\s+down\s+(my|a|this)?\s*goal/i.test(p)) {
+      return true;
+    }
+    if (/^turn\s+(this|my\s+goal)\s+into\s+a\s+journey/i.test(p)) {
+      return true;
+    }
+    return false;
+  }
+
+  function renderStructuredJourneyPlanHtml(planId, data) {
+    let stepsHtml = '';
+    data.steps.forEach((step, idx) => {
+      stepsHtml += `
+        <div class="ai-journey-step-row" data-plan-id="${planId}" data-step-idx="${idx}">
+          <span class="ai-journey-step-num">${idx + 1}</span>
+          <div class="ai-journey-step-content">
+            <span class="ai-journey-step-title">${escapeHtml(step.title)}</span>
+            ${step.description ? `<span class="ai-journey-step-desc">${escapeHtml(step.description)}</span>` : ''}
+          </div>
+          <button type="button" class="ai-journey-step-add-btn" data-plan-id="${planId}" data-step-idx="${idx}">
+            + Add
+          </button>
+        </div>
+      `;
+    });
+
+    return `
+      <div class="ai-journey-plan" data-plan-id="${planId}">
+        <div class="ai-journey-plan-header">
+          <div class="ai-journey-plan-tag">✨ Proposed Journey</div>
+          <h4 class="ai-journey-plan-title">${escapeHtml(data.title)}</h4>
+          <p class="ai-journey-plan-subtitle">${data.steps.length} actionable steps ready to climb the floating islands</p>
+        </div>
+        <div class="ai-journey-steps-list">
+          ${stepsHtml}
+        </div>
+        <div class="ai-journey-actions-bar">
+          <button type="button" class="ai-journey-add-all-btn" data-plan-id="${planId}">
+            + Add All as Journey
+          </button>
+          <button type="button" class="ai-journey-review-draft-btn" data-plan-id="${planId}" style="display: none;">
+            Review & Create Journey (0) &rarr;
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  function openAiJourneyPreviewModal(suggestedTitle, steps) {
+    if (!dom.aiJourneyPreviewModal) return;
+    currentPreviewJourneyPlan = {
+      title: suggestedTitle || 'New Journey',
+      steps: steps ? JSON.parse(JSON.stringify(steps)) : []
+    };
+
+    if (dom.aiJourneyPreviewTitle) {
+      dom.aiJourneyPreviewTitle.value = currentPreviewJourneyPlan.title;
+    }
+
+    renderAiJourneyPreviewSteps();
+
+    dom.aiJourneyPreviewModal.classList.add('show');
+    dom.aiJourneyPreviewModal.setAttribute('aria-hidden', 'false');
+    if (dom.aiJourneyPreviewTitle) {
+      dom.aiJourneyPreviewTitle.focus();
+      dom.aiJourneyPreviewTitle.select();
+    }
+  }
+
+  function closeAiJourneyPreviewModal() {
+    if (dom.aiJourneyPreviewModal) {
+      dom.aiJourneyPreviewModal.classList.remove('show');
+      dom.aiJourneyPreviewModal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function renderAiJourneyPreviewSteps() {
+    if (!dom.aiJourneyPreviewStepsList || !currentPreviewJourneyPlan) return;
+    dom.aiJourneyPreviewStepsList.innerHTML = '';
+    const steps = currentPreviewJourneyPlan.steps || [];
+
+    if (dom.aiJourneyPreviewStepCount) {
+      dom.aiJourneyPreviewStepCount.textContent = steps.length;
+    }
+
+    if (steps.length === 0) {
+      dom.aiJourneyPreviewStepsList.innerHTML = '<p style="margin: 8px; font-size: 0.8rem; color: #8C9BAE; font-style: italic;">No steps in this journey yet. Click "Add Another Step" below.</p>';
+      return;
+    }
+
+    steps.forEach((step, idx) => {
+      const row = document.createElement('div');
+      row.className = 'ai-preview-step-row';
+      row.dataset.idx = idx;
+      row.innerHTML = `
+        <span class="ai-preview-step-num">${idx + 1}</span>
+        <input type="text" class="ai-preview-step-input" value="${escapeHtml(step.title)}" placeholder="Step title" required>
+        <button type="button" class="ai-preview-step-remove-btn" title="Remove step" aria-label="Remove step">&times;</button>
+      `;
+      dom.aiJourneyPreviewStepsList.appendChild(row);
+    });
+
+    refreshIcons();
+  }
+
+  function saveConfirmedAiJourney() {
+    if (isSavingJourney) return;
+    if (!currentPreviewJourneyPlan) return;
+
+    const titleInput = dom.aiJourneyPreviewTitle;
+    const title = titleInput ? titleInput.value.trim() : 'New Journey';
+    if (!title) {
+      showToast('Please enter a journey title', 'warning');
+      return;
+    }
+
+    const stepInputs = dom.aiJourneyPreviewStepsList.querySelectorAll('.ai-preview-step-input');
+    const validSteps = [];
+    stepInputs.forEach(input => {
+      const val = input.value.trim();
+      if (val) {
+        validSteps.push(val);
+      }
+    });
+
+    if (validSteps.length === 0) {
+      showToast('Please include at least one step for the journey', 'warning');
+      return;
+    }
+
+    isSavingJourney = true;
+    if (dom.confirmAiJourneySaveBtn) {
+      dom.confirmAiJourneySaveBtn.disabled = true;
+      dom.confirmAiJourneySaveBtn.textContent = 'Creating...';
+    }
+
+    try {
+      // Create ONE new Journey
+      const newJourneyId = 'journey-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+      const newJourney = {
+        id: newJourneyId,
+        title: title,
+        isCollapsed: false,
+        createdAt: new Date().toISOString()
+      };
+      state.journeys.push(newJourney);
+
+      // Add selected steps
+      validSteps.forEach((stepTitle, idx) => {
+        const stepTask = {
+          id: 'task-' + Date.now() + '-' + idx + '-' + Math.floor(Math.random() * 1000),
+          title: stepTitle,
+          category: 'coding',
+          time: 'Today',
+          priority: 'medium',
+          completed: false,
+          journeyId: newJourneyId
+        };
+        state.tasks.push(stepTask);
+      });
+
+      // Set as active journey and save
+      state.activeJourneyId = newJourneyId;
+      saveData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, state.activeJourneyId);
+      saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
+      saveData(STORAGE_KEYS.TASKS, state.tasks);
+
+      // Update floating-islands game and tasks list
+      if (FloatingIslandsEngine.dismissVictoryCelebration) {
+        FloatingIslandsEngine.dismissVictoryCelebration();
+      }
+      updateJourneyProgress(false);
+      renderTasks(true);
+
+      closeAiJourneyPreviewModal();
+      showToast(`Journey "${newJourney.title}" created with ${validSteps.length} steps!`, 'success');
+
+      appendChatMessage('bot', `<p>🚀 Created your new journey: <strong>${escapeHtml(newJourney.title)}</strong> with <strong>${validSteps.length} actionable steps</strong>! It is now loaded as your active journey.</p>`);
+
+      const journeysContainer = document.getElementById('journeysList');
+      if (journeysContainer) {
+        journeysContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    } catch (err) {
+      console.error('Error saving AI journey:', err);
+      showToast('Error creating journey', 'error');
+    } finally {
+      isSavingJourney = false;
+      if (dom.confirmAiJourneySaveBtn) {
+        dom.confirmAiJourneySaveBtn.disabled = false;
+        dom.confirmAiJourneySaveBtn.textContent = 'Create Journey';
+      }
+    }
+  }
+
+  function handleAiPrompt(promptText) {
+    if (!promptText || !promptText.trim()) return;
+    if (state.isAiLoading) return;
+
+    const clean = promptText.trim();
+
+    // 1. Append user message
+    appendChatMessage('user', escapeHtml(clean));
+
+    // 2. Set loading state & show typing indicator
+    setAiLoading(true);
+    const thinkingHtml = '<div class="ai-typing-indicator"><span></span><span></span><span></span></div>';
+    appendChatMessage('bot', thinkingHtml);
+
+    // 3. Detect structured intent: habits or journey or normal chat
+    const isHabit = isHabitIntent(clean);
+    const isJourney = !isHabit && isJourneyIntent(clean);
+
+    let endpoint = 'http://127.0.0.1:8000/api/chat';
+    let payload = { message: clean };
+
+    if (isHabit) {
+      endpoint = 'http://127.0.0.1:8000/api/habits/generate';
+      let count = 3;
+      const countMatch = clean.match(/\b([1-9]|10)\s+(?:daily\s+)?habits\b/i);
+      if (countMatch) {
+        count = parseInt(countMatch[1], 10);
+      }
+      payload = { goal: clean, count: count };
+    } else if (isJourney) {
+      endpoint = 'http://127.0.0.1:8000/api/journeys/generate';
+      payload = { goal: clean };
+    }
+
+    fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(`Server returned status ${res.status}`);
+        }
+        return res.json();
+      })
+      .then((data) => {
+        removeAiTypingIndicator();
+        if (isHabit && data && Array.isArray(data.habits) && data.habits.length > 0) {
+          const planId = 'ai-habits-' + Date.now();
+          state.aiGeneratedHabitPlans[planId] = {
+            goal: clean,
+            habits: data.habits.map((h, idx) => ({
+              id: `${planId}-habit-${idx}`,
+              name: h.name || `Habit ${idx + 1}`,
+              category: normalizeCategory(h.category || 'wellness'),
+              frequency: h.frequency || 'daily',
+              selected: false
+            }))
+          };
+          const habitsHtml = renderStructuredHabitPlanHtml(planId, data.habits, clean);
+          appendChatMessage('bot', habitsHtml);
+        } else if (isJourney && data && data.title && Array.isArray(data.steps) && data.steps.length > 0) {
+          const planId = 'ai-plan-' + Date.now();
+          state.aiGeneratedPlans[planId] = {
+            title: data.title,
+            steps: data.steps.map((s, idx) => ({
+              id: `${planId}-step-${idx}`,
+              title: s.title || `Step ${idx + 1}`,
+              description: s.description || '',
+              selected: false
+            }))
+          };
+          const planHtml = renderStructuredJourneyPlanHtml(planId, data);
+          appendChatMessage('bot', planHtml);
+        } else if (data && typeof data.reply === 'string' && data.reply.trim()) {
+          const formatted = formatAiReply(data.reply);
+          appendChatMessage('bot', formatted);
+        } else {
+          appendChatMessage('bot', '<p>Sorry, I received an empty response. Please try again.</p>');
+        }
+      })
+      .catch((err) => {
+        console.error('Waylo AI backend error:', err);
+        removeAiTypingIndicator();
+        appendChatMessage('bot', '<p class="ai-error-text" style="color: #e07a5f; margin: 0;">Sorry, I couldn\\\'t reach the server. Please try again.</p>');
+      })
+      .finally(() => {
+        setAiLoading(false);
+      });
+  }
 
   function generateAiTaskBreakdown(prompt) {
 
@@ -4239,11 +5103,170 @@
 
   // Delegate clicks inside AI chat container
 
+  function handleSuggestionCardAction(action) {
+    if (state.isAiLoading) return;
+
+    if (action === 'plan-journey') {
+      const typed = (dom.cardAiChatInput && dom.cardAiChatInput.value.trim()) || (dom.aiChatInput && dom.aiChatInput.value.trim()) || '';
+      if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
+      if (dom.aiChatInput) dom.aiChatInput.value = '';
+      if (typed) {
+        handleAiPrompt(`Break down my goal: ${typed}`);
+      } else {
+        handleAiPrompt('Break down my goal into actionable daily steps');
+      }
+      return;
+    }
+
+    if (action === 'build-habit') {
+      const typed = (dom.cardAiChatInput && dom.cardAiChatInput.value.trim()) || (dom.aiChatInput && dom.aiChatInput.value.trim()) || '';
+      if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
+      if (dom.aiChatInput) dom.aiChatInput.value = '';
+      if (typed) {
+        handleAiPrompt(`Suggest daily habits for: ${typed}`);
+      } else {
+        handleAiPrompt('Suggest 3 powerful habits to build daily focus and energy');
+      }
+      return;
+    }
+
+    if (action === 'plan-day') {
+      if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
+      if (dom.aiChatInput) dom.aiChatInput.value = '';
+      handleAiPrompt('Help me plan my day and organize my top priorities for maximum focus.');
+      return;
+    }
+
+    if (action === 'feeling-stuck') {
+      if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
+      if (dom.aiChatInput) dom.aiChatInput.value = '';
+      handleAiPrompt("I'm feeling stuck and overwhelmed right now. Can you help me find one small, manageable starting point?");
+      return;
+    }
+  }
+
   function setupAiChatDelegation(container) {
 
     if (!container) return;
 
     container.addEventListener('click', (e) => {
+      // Suggestion Cards in Empty State
+      const suggCard = e.target.closest('.ai-suggestion-card');
+      if (suggCard) {
+        const action = suggCard.dataset.aiAction;
+        handleSuggestionCardAction(action);
+        return;
+      }
+      // Habit Toggle (+ Add / Added)
+      const habitToggleBtn = e.target.closest('.ai-habit-toggle-draft-btn');
+      if (habitToggleBtn) {
+        const planId = habitToggleBtn.dataset.planId;
+        const habitIdx = parseInt(habitToggleBtn.dataset.habitIdx, 10);
+        const plan = state.aiGeneratedHabitPlans[planId];
+        if (!plan || !plan.habits[habitIdx]) return;
+
+        plan.habits[habitIdx].selected = !plan.habits[habitIdx].selected;
+        const isSelected = plan.habits[habitIdx].selected;
+
+        document.querySelectorAll(`.ai-habit-toggle-draft-btn[data-plan-id="${planId}"][data-habit-idx="${habitIdx}"]`).forEach(btn => {
+          btn.textContent = isSelected ? 'Added ✓' : '+ Add';
+          btn.classList.toggle('added', isSelected);
+          const row = btn.closest('.ai-habit-suggestion-row');
+          if (row) row.classList.toggle('selected', isSelected);
+        });
+
+        const selectedCount = plan.habits.filter(h => h.selected).length;
+        document.querySelectorAll(`.ai-habit-review-draft-btn[data-plan-id="${planId}"]`).forEach(reviewBtn => {
+          if (selectedCount > 0) {
+            reviewBtn.style.display = 'inline-flex';
+            reviewBtn.innerHTML = `Review & Add Habits (${selectedCount}) &rarr;`;
+          } else {
+            reviewBtn.style.display = 'none';
+          }
+        });
+        return;
+      }
+
+      // Add All as Habits Button
+      const addAllHabitsBtn = e.target.closest('.ai-habit-add-all-btn');
+      if (addAllHabitsBtn) {
+        const planId = addAllHabitsBtn.dataset.planId;
+        const plan = state.aiGeneratedHabitPlans[planId];
+        if (!plan) return;
+        openAiHabitPreviewModal(plan.habits);
+        return;
+      }
+
+      // Review Draft Habits Button
+      const reviewDraftHabitsBtn = e.target.closest('.ai-habit-review-draft-btn');
+      if (reviewDraftHabitsBtn) {
+        const planId = reviewDraftHabitsBtn.dataset.planId;
+        const plan = state.aiGeneratedHabitPlans[planId];
+        if (!plan) return;
+        const selectedHabits = plan.habits.filter(h => h.selected);
+        if (selectedHabits.length === 0) {
+          showToast('Select at least one habit first', 'info');
+          return;
+        }
+        openAiHabitPreviewModal(selectedHabits);
+        return;
+      }
+
+      // Journey Step Toggle (+ Add / Added)
+      const stepAddBtn = e.target.closest('.ai-journey-step-add-btn');
+      if (stepAddBtn) {
+        const planId = stepAddBtn.dataset.planId;
+        const stepIdx = parseInt(stepAddBtn.dataset.stepIdx, 10);
+        const plan = state.aiGeneratedPlans[planId];
+        if (!plan || !plan.steps[stepIdx]) return;
+
+        plan.steps[stepIdx].selected = !plan.steps[stepIdx].selected;
+        const isSelected = plan.steps[stepIdx].selected;
+
+        document.querySelectorAll(`.ai-journey-step-add-btn[data-plan-id="${planId}"][data-step-idx="${stepIdx}"]`).forEach(btn => {
+          btn.textContent = isSelected ? 'Added ✓' : '+ Add';
+          btn.classList.toggle('added', isSelected);
+          const row = btn.closest('.ai-journey-step-row');
+          if (row) row.classList.toggle('selected', isSelected);
+        });
+
+        const selectedCount = plan.steps.filter(s => s.selected).length;
+        document.querySelectorAll(`.ai-journey-review-draft-btn[data-plan-id="${planId}"]`).forEach(reviewBtn => {
+          if (selectedCount > 0) {
+            reviewBtn.style.display = 'inline-flex';
+            reviewBtn.innerHTML = `Review & Create Journey (${selectedCount}) &rarr;`;
+          } else {
+            reviewBtn.style.display = 'none';
+          }
+        });
+        return;
+      }
+
+      // Add All as Journey Button
+      const addAllBtn = e.target.closest('.ai-journey-add-all-btn');
+      if (addAllBtn) {
+        const planId = addAllBtn.dataset.planId;
+        const plan = state.aiGeneratedPlans[planId];
+        if (!plan) return;
+        openAiJourneyPreviewModal(plan.title, plan.steps);
+        return;
+      }
+
+      // Review Draft Journey Button
+      const reviewDraftBtn = e.target.closest('.ai-journey-review-draft-btn');
+      if (reviewDraftBtn) {
+        const planId = reviewDraftBtn.dataset.planId;
+        const plan = state.aiGeneratedPlans[planId];
+        if (!plan) return;
+        const selectedSteps = plan.steps.filter(s => s.selected);
+        if (selectedSteps.length === 0) {
+          showToast('Select at least one step first', 'info');
+          return;
+        }
+        openAiJourneyPreviewModal(plan.title, selectedSteps);
+        return;
+      }
+
 
       // 1. Single Task Import
 
@@ -6002,15 +7025,59 @@
 
 
 
+    function handleChipActivation(chip, inputElem) {
+
+      if (!chip || state.isAiLoading) return;
+
+      const rawPrompt = chip.dataset.prompt || chip.dataset.template || chip.textContent.trim();
+
+      let prompt = rawPrompt.trim();
+
+      if (prompt.endsWith(':')) {
+
+        const userTyped = inputElem && inputElem.value ? inputElem.value.trim() : '';
+
+        prompt = userTyped ? `${prompt} ${userTyped}` : 'Break down my goal into actionable daily steps';
+
+      }
+
+      if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
+
+      if (dom.aiChatInput) dom.aiChatInput.value = '';
+
+      handleAiPrompt(prompt);
+
+    }
+
+
+
     if (dom.cardAiChips) {
 
       dom.cardAiChips.addEventListener('click', (e) => {
 
-        const chip = e.target.closest('.ai-card-chip');
+        const chip = e.target.closest('.ai-card-chip, .ai-chip');
 
         if (chip) {
 
-          handleAiPrompt(chip.dataset.prompt);
+          handleChipActivation(chip, dom.cardAiChatInput);
+
+        }
+
+      });
+
+    }
+
+
+
+    if (dom.modalAiChips) {
+
+      dom.modalAiChips.addEventListener('click', (e) => {
+
+        const chip = e.target.closest('.ai-card-chip, .ai-chip');
+
+        if (chip) {
+
+          handleChipActivation(chip, dom.aiChatInput);
 
         }
 
@@ -6026,11 +7093,15 @@
 
         e.preventDefault();
 
-        const text = dom.cardAiChatInput.value.trim();
+        if (state.isAiLoading) return;
+
+        const text = dom.cardAiChatInput ? dom.cardAiChatInput.value.trim() : '';
 
         if (text) {
 
-          dom.cardAiChatInput.value = '';
+          if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
+
+          if (dom.aiChatInput) dom.aiChatInput.value = '';
 
           handleAiPrompt(text);
 
@@ -6042,31 +7113,188 @@
 
 
 
-    if (dom.clearCardAiChatBtn) {
+    if (dom.aiChatForm) {
 
-      dom.clearCardAiChatBtn.addEventListener('click', () => {
+      dom.aiChatForm.addEventListener('submit', (e) => {
 
-        state.chatMessages = [
+        e.preventDefault();
 
-          {
+        if (state.isAiLoading) return;
 
-            sender: 'bot',
+        const text = dom.aiChatInput ? dom.aiChatInput.value.trim() : '';
 
-            html: '<p>Chat cleared. Ask me to break down an overwhelming goal or suggest new habits.</p>'
+        if (text) {
 
-          }
+          if (dom.aiChatInput) dom.aiChatInput.value = '';
 
-        ];
+          if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
 
-        renderAiChatbox();
+          handleAiPrompt(text);
 
-        showToast('Chat history cleared', 'info');
+        }
 
       });
 
     }
 
 
+
+    function openAiChatModal() {
+
+      if (!dom.aiChatModal) return;
+
+      dom.aiChatModal.classList.add('show');
+
+      dom.aiChatModal.setAttribute('aria-hidden', 'false');
+
+      renderAiChatbox();
+
+      if (dom.aiChatInput) dom.aiChatInput.focus();
+
+    }
+
+
+
+    function closeAiChatModalFunc() {
+
+      if (!dom.aiChatModal) return;
+
+      dom.aiChatModal.classList.remove('show');
+
+      dom.aiChatModal.setAttribute('aria-hidden', 'true');
+
+      if (dom.cardAiChatInput) dom.cardAiChatInput.focus();
+
+    }
+
+
+
+    if (dom.expandCardAiChatBtn) {
+
+      dom.expandCardAiChatBtn.addEventListener('click', openAiChatModal);
+
+    }
+
+
+
+    if (dom.minimizeAiChatModal) {
+
+      dom.minimizeAiChatModal.addEventListener('click', closeAiChatModalFunc);
+
+    }
+
+
+
+    if (dom.closeAiChatModal) {
+
+      dom.closeAiChatModal.addEventListener('click', closeAiChatModalFunc);
+
+    }
+
+
+
+    if (dom.clearCardAiChatBtn) {
+      dom.clearCardAiChatBtn.addEventListener('click', () => {
+        state.chatMessages = [];
+        state.aiGeneratedPlans = {};
+        state.aiGeneratedHabitPlans = {};
+        renderAiChatbox();
+      });
+    }
+
+    if (dom.clearAiChatModalBtn) {
+      dom.clearAiChatModalBtn.addEventListener('click', () => {
+        state.chatMessages = [];
+        state.aiGeneratedPlans = {};
+        state.aiGeneratedHabitPlans = {};
+        renderAiChatbox();
+      });
+    }
+
+    // AI Habit Preview Modal Listeners
+    if (dom.closeAiHabitPreviewModal) {
+      dom.closeAiHabitPreviewModal.addEventListener('click', closeAiHabitPreviewModal);
+    }
+    if (dom.cancelAiHabitPreviewBtn) {
+      dom.cancelAiHabitPreviewBtn.addEventListener('click', closeAiHabitPreviewModal);
+    }
+    if (dom.aiHabitPreviewAddBtn) {
+      dom.aiHabitPreviewAddBtn.addEventListener('click', () => {
+        if (!currentPreviewHabitPlan) currentPreviewHabitPlan = { habits: [] };
+        currentPreviewHabitPlan.habits.push({
+          name: '',
+          category: 'wellness',
+          frequency: 'daily'
+        });
+        renderAiHabitPreviewRows();
+        const inputs = dom.aiHabitPreviewList.querySelectorAll('.ai-preview-habit-name-input');
+        if (inputs.length > 0) {
+          const last = inputs[inputs.length - 1];
+          last.focus();
+        }
+      });
+    }
+    if (dom.aiHabitPreviewList) {
+      dom.aiHabitPreviewList.addEventListener('click', (e) => {
+        const removeBtn = e.target.closest('.ai-preview-habit-remove-btn');
+        if (removeBtn) {
+          const row = removeBtn.closest('.ai-preview-habit-row');
+          if (row && currentPreviewHabitPlan) {
+            const idx = parseInt(row.dataset.idx, 10);
+            currentPreviewHabitPlan.habits.splice(idx, 1);
+            renderAiHabitPreviewRows();
+          }
+        }
+      });
+    }
+    if (dom.aiHabitPreviewForm) {
+      dom.aiHabitPreviewForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveConfirmedAiHabits();
+      });
+    }
+
+    // AI Journey Preview Modal Listeners
+    if (dom.closeAiJourneyPreviewModal) {
+      dom.closeAiJourneyPreviewModal.addEventListener('click', closeAiJourneyPreviewModal);
+    }
+    if (dom.cancelAiJourneyPreviewBtn) {
+      dom.cancelAiJourneyPreviewBtn.addEventListener('click', closeAiJourneyPreviewModal);
+    }
+    if (dom.aiJourneyPreviewAddStepBtn) {
+      dom.aiJourneyPreviewAddStepBtn.addEventListener('click', () => {
+        if (!currentPreviewJourneyPlan) currentPreviewJourneyPlan = { title: 'New Journey', steps: [] };
+        currentPreviewJourneyPlan.steps.push({
+          title: '',
+          description: ''
+        });
+        renderAiJourneyPreviewSteps();
+        const inputs = dom.aiJourneyPreviewStepsList.querySelectorAll('.ai-preview-step-input');
+        if (inputs.length > 0) {
+          const last = inputs[inputs.length - 1];
+          last.focus();
+        }
+      });
+    }
+    if (dom.aiJourneyPreviewStepsList) {
+      dom.aiJourneyPreviewStepsList.addEventListener('click', (e) => {
+        const removeBtn = e.target.closest('.ai-preview-step-remove-btn');
+        if (removeBtn) {
+          const row = removeBtn.closest('.ai-preview-step-row');
+          if (row && currentPreviewJourneyPlan) {
+            const idx = parseInt(row.dataset.idx, 10);
+            currentPreviewJourneyPlan.steps.splice(idx, 1);
+            renderAiJourneyPreviewSteps();
+          }
+        }
+      });
+    }
+    if (dom.aiJourneyPreviewForm) {
+      dom.aiJourneyPreviewForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveConfirmedAiJourney();
+      });
+    }
 
     // Ask AI Button in Tasks Header (Scrolls to or opens AI chat)
 
@@ -6605,6 +7833,7 @@
 
     refreshIcons();
 
+    window.state = state;
     console.log('UNSTUCK Functional Dashboard upgraded & initialized successfully.');
 
   }
@@ -6624,4 +7853,3 @@
   }
 
 })();
-

@@ -1,3 +1,4 @@
+
 # Environment variables and secrets
 .env
 .env.*
@@ -8,6 +9,7 @@
 # Dependencies
 node_modules/
 .venv/
+.venv313/
 venv/
 
 # Temporary files
@@ -18,3 +20,13 @@ Thumbs.db
 # Local backups
 *-backup/
 *-backup.zip
+
+# Python cache
+__pycache__/
+*.pyc
+# Antigravity backup files
+*.backup
+*.backup2
+
+# Local Gemini diagnostic script
+backend/list_models.py
