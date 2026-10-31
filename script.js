@@ -11876,7 +11876,14 @@
 
             if (dom.cardAiChatInput) dom.cardAiChatInput.focus();
 
-            if (dom.aiChatInput) dom.aiChatInput.focus();
+            if (dom.aiChatInput) {
+        dom.aiChatInput.focus();
+        setTimeout(() => {
+          if (dom.aiChatModal && dom.aiChatModal.classList.contains('show') && dom.aiChatInput) {
+            dom.aiChatInput.focus();
+          }
+        }, 50);
+      }
 
           }
 
@@ -15864,9 +15871,13 @@
 
 
 
-    function openAiChatModal() {
+    let lastAiChatOpener = null;
+
+    function openAiChatModal(opener) {
 
       if (!dom.aiChatModal) return;
+
+      lastAiChatOpener = opener || document.activeElement;
 
       dom.aiChatModal.classList.add('show');
 
@@ -15878,57 +15889,50 @@
 
       renderCurrentChatTitle();
 
-      if (dom.aiChatInput) dom.aiChatInput.focus();
+      if (dom.aiChatInput) {
+        dom.aiChatInput.focus();
+        setTimeout(() => {
+          if (dom.aiChatModal && dom.aiChatModal.classList.contains('show') && dom.aiChatInput) {
+            dom.aiChatInput.focus();
+          }
+        }, 50);
+      }
 
     }
-
-
-
-
 
 
 
     function closeAiChatModalFunc() {
 
-
-
       if (!dom.aiChatModal) return;
-
-
 
       dom.aiChatModal.classList.remove('show');
 
-
-
       dom.aiChatModal.setAttribute('aria-hidden', 'true');
 
+      if (lastAiChatOpener && typeof lastAiChatOpener.focus === 'function' && document.body.contains(lastAiChatOpener)) {
 
+        lastAiChatOpener.focus();
 
-      if (dom.cardAiChatInput) dom.cardAiChatInput.focus();
+      } else if (dom.cardAiChatInput) {
 
+        dom.cardAiChatInput.focus();
 
+      }
 
     }
-
-
-
-
 
 
 
     if (dom.expandCardAiChatBtn) {
 
+      dom.expandCardAiChatBtn.addEventListener('click', () => {
 
+        openAiChatModal(dom.expandCardAiChatBtn);
 
-      dom.expandCardAiChatBtn.addEventListener('click', openAiChatModal);
-
-
+      });
 
     }
-
-
-
-
 
 
 
@@ -16248,41 +16252,15 @@
 
 
 
-    // Ask AI Button in Tasks Header (Scrolls to or opens AI chat)
-
-
+    // Ask AI Button in Tasks Header (Opens existing expanded Waylo AI modal)
 
     if (dom.openAiChatBtn) {
 
-
-
       dom.openAiChatBtn.addEventListener('click', () => {
 
-
-
-        const chatCard = document.getElementById('aiChatboxCard');
-
-
-
-        if (chatCard) {
-
-
-
-          chatCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-
-
-          if (dom.cardAiChatInput) dom.cardAiChatInput.focus();
-
-
-
-        }
-
-
+        openAiChatModal(dom.openAiChatBtn);
 
       });
-
-
 
     }
 
@@ -16977,15 +16955,13 @@
 
           if (modal === dom.searchModal) {
 
-
-
             closeSearchModal();
 
+          } else if (modal === dom.aiChatModal) {
 
+            closeAiChatModalFunc();
 
           } else {
-
-
 
             modal.classList.remove('show');
 
@@ -17101,23 +17077,23 @@
 
         const isSearchOpen = dom.searchModal && dom.searchModal.classList.contains('show');
 
-
-
         if (isSearchOpen) {
-
-
 
           closeSearchModal();
 
-
-
           return;
-
-
 
         }
 
+        const isAiChatOpen = dom.aiChatModal && dom.aiChatModal.classList.contains('show');
 
+        if (isAiChatOpen) {
+
+          closeAiChatModalFunc();
+
+          return;
+
+        }
 
         document.querySelectorAll('.modal-backdrop.show').forEach(modal => {
 
