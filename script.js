@@ -504,70 +504,50 @@
 
 
 
+  // 12 Expanded Habit Categories with Distinct Lucide Icons & Accessible WCAG AA Colors
+  const HABIT_CATEGORIES_LIST = [
+    { id: 'wellness', name: 'Wellness', icon: 'sparkles', className: 'cat-wellness', themeClass: 'cat-wellness-theme', color: '#7E57C2', bg: '#EDE8F5' },
+    { id: 'focus', name: 'Focus', icon: 'target', className: 'cat-focus', themeClass: 'cat-focus-theme', color: '#4338CA', bg: '#E0E7FF' },
+    { id: 'health', name: 'Health', icon: 'heart', className: 'cat-health', themeClass: 'cat-health-theme', color: '#0F766E', bg: '#CCFBF1' },
+    { id: 'learning', name: 'Learning', icon: 'book-open', className: 'cat-learning', themeClass: 'cat-learning-theme', color: '#B45309', bg: '#FEF3C7' },
+    { id: 'fitness', name: 'Fitness', icon: 'dumbbell', className: 'cat-fitness', themeClass: 'cat-fitness-theme', color: '#C2410C', bg: '#FFEDD5' },
+    { id: 'productivity', name: 'Productivity', icon: 'zap', className: 'cat-productivity', themeClass: 'cat-productivity-theme', color: '#0369A1', bg: '#E0F2FE' },
+    { id: 'sleep', name: 'Sleep', icon: 'moon', className: 'cat-sleep', themeClass: 'cat-sleep-theme', color: '#3730A3', bg: '#E8EAF6' },
+    { id: 'finance', name: 'Finance', icon: 'wallet', className: 'cat-finance', themeClass: 'cat-finance-theme', color: '#15803D', bg: '#DCFCE7' },
+    { id: 'creativity', name: 'Creativity', icon: 'palette', className: 'cat-creativity', themeClass: 'cat-creativity-theme', color: '#BE185D', bg: '#FCE7F3' },
+    { id: 'social', name: 'Social', icon: 'users', className: 'cat-social', themeClass: 'cat-social-theme', color: '#7E22CE', bg: '#F3E8FF' },
+    { id: 'digital-balance', name: 'Digital Balance', icon: 'smartphone', className: 'cat-digital-balance', themeClass: 'cat-digital-balance-theme', color: '#334155', bg: '#E2E8F0' },
+    { id: 'personal-growth', name: 'Personal Growth', icon: 'trending-up', className: 'cat-personal-growth', themeClass: 'cat-personal-growth-theme', color: '#047857', bg: '#ECFDF5' }
+  ];
+
   const CATEGORIES = {
+    // 12 Core Habit Categories
+    wellness: { name: 'Wellness', icon: 'sparkles', className: 'cat-wellness', themeClass: 'cat-wellness-theme', color: '#7E57C2', bg: '#EDE8F5' },
+    focus: { name: 'Focus', icon: 'target', className: 'cat-focus', themeClass: 'cat-focus-theme', color: '#4338CA', bg: '#E0E7FF' },
+    health: { name: 'Health', icon: 'heart', className: 'cat-health', themeClass: 'cat-health-theme', color: '#0F766E', bg: '#CCFBF1' },
+    learning: { name: 'Learning', icon: 'book-open', className: 'cat-learning', themeClass: 'cat-learning-theme', color: '#B45309', bg: '#FEF3C7' },
+    fitness: { name: 'Fitness', icon: 'dumbbell', className: 'cat-fitness', themeClass: 'cat-fitness-theme', color: '#C2410C', bg: '#FFEDD5' },
+    productivity: { name: 'Productivity', icon: 'zap', className: 'cat-productivity', themeClass: 'cat-productivity-theme', color: '#0369A1', bg: '#E0F2FE' },
+    sleep: { name: 'Sleep', icon: 'moon', className: 'cat-sleep', themeClass: 'cat-sleep-theme', color: '#3730A3', bg: '#E8EAF6' },
+    finance: { name: 'Finance', icon: 'wallet', className: 'cat-finance', themeClass: 'cat-finance-theme', color: '#15803D', bg: '#DCFCE7' },
+    creativity: { name: 'Creativity', icon: 'palette', className: 'cat-creativity', themeClass: 'cat-creativity-theme', color: '#BE185D', bg: '#FCE7F3' },
+    social: { name: 'Social', icon: 'users', className: 'cat-social', themeClass: 'cat-social-theme', color: '#7E22CE', bg: '#F3E8FF' },
+    'digital-balance': { name: 'Digital Balance', icon: 'smartphone', className: 'cat-digital-balance', themeClass: 'cat-digital-balance-theme', color: '#334155', bg: '#E2E8F0' },
+    'personal-growth': { name: 'Personal Growth', icon: 'trending-up', className: 'cat-personal-growth', themeClass: 'cat-personal-growth-theme', color: '#047857', bg: '#ECFDF5' },
 
-
-
-    study: { name: 'Study', icon: 'graduation-cap', className: 'cat-study' },
-
-
-
-    work: { name: 'Work', icon: 'briefcase', className: 'cat-work' },
-
-
-
-    coding: { name: 'Coding', icon: 'code', className: 'cat-coding' },
-
-
-
-    fitness: { name: 'Fitness', icon: 'dumbbell', className: 'cat-fitness' },
-
-
-
-    reading: { name: 'Reading', icon: 'book-open', className: 'cat-reading' },
-
-
-
-    planning: { name: 'Planning', icon: 'compass', className: 'cat-planning' },
-
-
-
-    'self-care': { name: 'Self-Care', icon: 'sparkles', className: 'cat-self-care' },
-
-
-
-    personal: { name: 'Personal', icon: 'user', className: 'cat-personal' },
-
-
-
-    finance: { name: 'Finance', icon: 'wallet', className: 'cat-finance' },
-
-
-
-    creative: { name: 'Creative', icon: 'palette', className: 'cat-creative' },
-
-
-
-    social: { name: 'Social', icon: 'users', className: 'cat-social' },
-
-
-
-    health: { name: 'Health', icon: 'heart', className: 'cat-health' },
-
-
-
-    household: { name: 'Household', icon: 'home', className: 'cat-household' },
-
-
-
-    learning: { name: 'Learning', icon: 'lightbulb', className: 'cat-learning' },
-
-
-
-    other: { name: 'Other', icon: 'tag', className: 'cat-other' }
-
-
-
+    // Aliases and Legacy Categories
+    creative: { name: 'Creativity', icon: 'palette', className: 'cat-creativity', themeClass: 'cat-creativity-theme', color: '#BE185D', bg: '#FCE7F3' },
+    'digital_balance': { name: 'Digital Balance', icon: 'smartphone', className: 'cat-digital-balance', themeClass: 'cat-digital-balance-theme', color: '#334155', bg: '#E2E8F0' },
+    'personal_growth': { name: 'Personal Growth', icon: 'trending-up', className: 'cat-personal-growth', themeClass: 'cat-personal-growth-theme', color: '#047857', bg: '#ECFDF5' },
+    study: { name: 'Study', icon: 'graduation-cap', className: 'cat-study', themeClass: 'cat-learning-theme', color: '#B45309', bg: '#FEF3C7' },
+    work: { name: 'Work', icon: 'briefcase', className: 'cat-work', themeClass: 'cat-productivity-theme', color: '#0369A1', bg: '#E0F2FE' },
+    coding: { name: 'Coding', icon: 'code', className: 'cat-coding', themeClass: 'cat-productivity-theme', color: '#0369A1', bg: '#E0F2FE' },
+    reading: { name: 'Reading', icon: 'book-open', className: 'cat-reading', themeClass: 'cat-learning-theme', color: '#B45309', bg: '#FEF3C7' },
+    planning: { name: 'Planning', icon: 'compass', className: 'cat-planning', themeClass: 'cat-productivity-theme', color: '#0369A1', bg: '#E0F2FE' },
+    'self-care': { name: 'Self-Care', icon: 'sparkles', className: 'cat-self-care', themeClass: 'cat-wellness-theme', color: '#7E57C2', bg: '#EDE8F5' },
+    personal: { name: 'Personal', icon: 'user', className: 'cat-personal', themeClass: 'cat-personal-growth-theme', color: '#047857', bg: '#ECFDF5' },
+    household: { name: 'Household', icon: 'home', className: 'cat-household', themeClass: 'cat-wellness-theme', color: '#7E57C2', bg: '#EDE8F5' },
+    other: { name: 'Other', icon: 'tag', className: 'cat-other', themeClass: 'cat-wellness-theme', color: '#66758A', bg: '#F1F5F9' }
   };
 
 
@@ -581,29 +561,18 @@
 
 
   function normalizeCategory(cat) {
-
-
-
-    if (!cat) return 'other';
-
-
-
-    const lower = String(cat).toLowerCase().trim();
-
-
-
-    if (lower === 'code') return 'coding';
-
-
-
-    if (CATEGORIES[lower]) return lower;
-
-
-
-    return 'other';
-
-
-
+    if (!cat) return 'wellness';
+    const raw = String(cat).toLowerCase().trim();
+    const cleaned = raw.replace(/[_\s]+/g, '-');
+    if (cleaned === 'code' || cleaned === 'coding' || cleaned === 'work') return 'productivity';
+    if (cleaned === 'study' || cleaned === 'reading') return 'learning';
+    if (cleaned === 'exercise' || cleaned === 'workout' || cleaned === 'gym') return 'fitness';
+    if (cleaned === 'creative') return 'creativity';
+    if (cleaned === 'self-care' || cleaned === 'mindfulness' || cleaned === 'meditation') return 'wellness';
+    if (cleaned === 'rest' || cleaned === 'bedtime') return 'sleep';
+    if (CATEGORIES[cleaned]) return cleaned;
+    if (CATEGORIES[raw]) return raw;
+    return 'wellness';
   }
 
 
@@ -1034,11 +1003,13 @@
 
     category: normalizeCategory(t.category),
 
-    priority: t.priority || 'medium',
+    priority: normalizePriority(t.priority),
 
     time: t.time || 'Anytime',
 
-    journeyId: t.journeyId !== undefined ? t.journeyId : null
+    journeyId: t.journeyId !== undefined ? t.journeyId : null,
+
+    deadline: t.deadline !== undefined ? t.deadline : null
 
   }));
 
@@ -2198,6 +2169,8 @@
 
     saveAvatarCropBtn: document.getElementById('saveAvatarCropBtn'),
 
+    avatarCropStageContainer: document.getElementById('avatarCropStageContainer') || document.querySelector('.avatar-crop-stage-container'),
+
     avatarCropViewport: document.getElementById('avatarCropViewport'),
 
     avatarCropImage: document.getElementById('avatarCropImage'),
@@ -2674,6 +2647,25 @@
 
 
 
+    addTaskModal: document.getElementById('addTaskModal'),
+    addTaskForm: document.getElementById('addTaskForm'),
+    addTaskInput: document.getElementById('addTaskInput'),
+    addTaskCategory: document.getElementById('addTaskCategory'),
+    addTaskPriority: document.getElementById('addTaskPriority'),
+    addTaskTime: document.getElementById('addTaskTime'),
+    addTaskDeadline: document.getElementById('addTaskDeadline'),
+    closeAddTaskModal: document.getElementById('closeAddTaskModal'),
+    cancelAddTaskBtn: document.getElementById('cancelAddTaskBtn'),
+    confirmAddTaskBtn: document.getElementById('confirmAddTaskBtn'),
+
+    createJourneyStepsList: document.getElementById('createJourneyStepsList'),
+    createJourneyStepCount: document.getElementById('createJourneyStepCount'),
+    createJourneyAddStepBtn: document.getElementById('createJourneyAddStepBtn'),
+    cancelCreateJourneyBtn: document.getElementById('cancelCreateJourneyBtn'),
+    confirmCreateJourneySaveBtn: document.getElementById('confirmCreateJourneySaveBtn'),
+
+    confirmRenameJourneyBtn: document.getElementById('confirmRenameJourneyBtn'),
+
     editTaskModal: document.getElementById('editTaskModal'),
 
 
@@ -2699,6 +2691,7 @@
 
 
     editTaskTime: document.getElementById('editTaskTime'),
+    editTaskDeadline: document.getElementById('editTaskDeadline'),
 
 
 
@@ -3588,7 +3581,52 @@
 
           }
 
-        } else if (t.priority === 'high') {
+        }
+
+        if (t.deadline) {
+          const dlParts = t.deadline.split('-');
+          if (dlParts.length === 3) {
+            const dlYear = parseInt(dlParts[0], 10);
+            const dlMonth = parseInt(dlParts[1], 10) - 1;
+            const dlDay = parseInt(dlParts[2], 10);
+            if (!isNaN(dlYear) && !isNaN(dlMonth) && !isNaN(dlDay)) {
+              const dlDate = new Date(dlYear, dlMonth, dlDay);
+              const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+              const diffDays = Math.round((dlDate - todayMidnight) / (1000 * 60 * 60 * 24));
+
+              if (diffDays < 0) {
+                const absDays = Math.abs(diffDays);
+                candidates.push({
+                  id: `task-deadline-overdue-${t.id}-${todayStr}`,
+                  type: 'task_overdue',
+                  title: `${t.title} is overdue`,
+                  message: `Overdue by ${absDays} day${absDays > 1 ? 's' : ''}. Tap to view.`,
+                  timestamp: Date.now(),
+                  read: false,
+                  targetId: t.id,
+                  targetSection: 'tasksCard',
+                  icon: 'alert-circle',
+                  colorClass: 'alert'
+                });
+              } else if (diffDays === 0) {
+                candidates.push({
+                  id: `task-deadline-today-${t.id}-${todayStr}`,
+                  type: 'task_due',
+                  title: `${t.title} is due today`,
+                  message: `Deadline is today. Tap to view.`,
+                  timestamp: Date.now(),
+                  read: false,
+                  targetId: t.id,
+                  targetSection: 'tasksCard',
+                  icon: 'calendar',
+                  colorClass: 'clock'
+                });
+              }
+            }
+          }
+        }
+
+        if (t.priority === 'high') {
 
           candidates.push({
 
@@ -3793,6 +3831,8 @@
     updateNotifBadge();
 
   }
+
+  window.evaluateNotifications = evaluateNotifications;
 
 
 
@@ -4216,6 +4256,8 @@
 
       baseScale: baseScale,
 
+      scale: baseScale,
+
       zoom: 1.0,
 
       offsetX: 0,
@@ -4224,9 +4266,13 @@
 
       isDragging: false,
 
-      startX: 0,
+      startPointerX: 0,
 
-      startY: 0
+      startPointerY: 0,
+
+      startOffsetX: 0,
+
+      startOffsetY: 0
 
     };
 
@@ -4237,6 +4283,7 @@
       dom.avatarZoomSlider.value = '1';
       dom.avatarZoomSlider.style.background = 'linear-gradient(to right, #9373C8 0%, #9373C8 0%, #E8E2F2 0%, #E8E2F2 100%)';
     }
+    clampCropOffsets();
     updateCropTransform();
     refreshIcons();
 
@@ -4248,15 +4295,29 @@
 
 
 
+  function clampCropOffsets() {
+    if (!state.avatarCrop) return;
+    const c = state.avatarCrop;
+    const vpSize = 200;
+    const renderedW = (c.naturalWidth || 200) * c.baseScale * c.zoom;
+    const renderedH = (c.naturalHeight || 200) * c.baseScale * c.zoom;
+    const maxOffsetX = Math.max(0, (renderedW - vpSize) / 2);
+    const maxOffsetY = Math.max(0, (renderedH - vpSize) / 2);
+    c.offsetX = Math.max(-maxOffsetX, Math.min(maxOffsetX, c.offsetX || 0));
+    c.offsetY = Math.max(-maxOffsetY, Math.min(maxOffsetY, c.offsetY || 0));
+  }
+
+
+
   function updateCropTransform() {
 
     if (!dom.avatarCropImage || !state.avatarCrop) return;
 
     const c = state.avatarCrop;
 
-    const currentScale = c.baseScale * c.zoom;
+    c.scale = c.baseScale * c.zoom;
 
-    dom.avatarCropImage.style.transform = `translate(calc(-50% + ${c.offsetX}px), calc(-50% + ${c.offsetY}px)) scale(${currentScale})`;
+    dom.avatarCropImage.style.transform = `translate(-50%, -50%) translate(${c.offsetX}px, ${c.offsetY}px) scale(${c.scale})`;
 
   }
 
@@ -4270,7 +4331,17 @@
 
     dom.avatarCropModal.setAttribute('aria-hidden', 'true');
 
-    if (state.avatarCrop) state.avatarCrop.img = null;
+    if (dom.avatarCropViewport) {
+      dom.avatarCropViewport.classList.remove('is-dragging');
+    }
+    if (dom.avatarCropStageContainer) {
+      dom.avatarCropStageContainer.classList.remove('is-dragging');
+    }
+
+    if (state.avatarCrop) {
+      state.avatarCrop.isDragging = false;
+      state.avatarCrop.img = null;
+    }
 
   }
 
@@ -4632,68 +4703,48 @@
 
 
 
-  function createNewJourney(title, firstStepTitle = '') {
-
+  function createNewJourney(title, steps = []) {
     if (!title || !title.trim()) return;
 
     const newJourney = {
-
       id: 'journey-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-
       title: title.trim(),
-
-      isCollapsed: true, // Collapsed by default
-
+      isCollapsed: false,
       createdAt: new Date().toISOString()
-
     };
-
     state.journeys.push(newJourney);
 
-    saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
+    const validSteps = Array.isArray(steps)
+      ? steps.map(s => String(s).trim()).filter(Boolean)
+      : (typeof steps === 'string' && steps.trim() ? [steps.trim()] : []);
 
-
-
-    if (firstStepTitle && firstStepTitle.trim()) {
-
+    validSteps.forEach((stepTitle, idx) => {
       const stepTask = {
-
-        id: 'task-' + Date.now() + '-1',
-
-        title: firstStepTitle.trim(),
-
+        id: 'task-' + Date.now() + '-' + idx + '-' + Math.floor(Math.random() * 1000),
+        title: stepTitle,
         category: 'coding',
-
         time: 'Today',
-
         priority: 'medium',
-
         completed: false,
-
         journeyId: newJourney.id
-
       };
-
       state.tasks.push(stepTask);
+    });
 
-      saveData(STORAGE_KEYS.TASKS, state.tasks);
-
-    }
-
-
+    state.activeJourneyId = newJourney.id;
+    saveData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, state.activeJourneyId);
+    saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
+    saveData(STORAGE_KEYS.TASKS, state.tasks);
 
     if (FloatingIslandsEngine.dismissVictoryCelebration) {
-
       FloatingIslandsEngine.dismissVictoryCelebration();
-
     }
-
     updateJourneyProgress(false);
-
     renderTasks();
-
+    if (FloatingIslandsEngine.renderJourneyScene) {
+      FloatingIslandsEngine.renderJourneyScene(newJourney.id);
+    }
     showToast(`Journey "${newJourney.title}" created!`, 'success');
-
   }
 
 
@@ -4868,38 +4919,98 @@
 
 
 
-  function openCreateJourneyModal() {
+  // Add Task Modal Controls
+  function openAddTaskModal() {
+    if (!dom.addTaskModal) return;
+    if (dom.addTaskInput) dom.addTaskInput.value = '';
+    if (dom.addTaskCategory) dom.addTaskCategory.value = 'learning';
+    if (dom.addTaskPriority) dom.addTaskPriority.value = 'medium';
+    if (dom.addTaskTime) dom.addTaskTime.value = '';
+    if (dom.addTaskDeadline) dom.addTaskDeadline.value = '';
 
-    if (!dom.createJourneyModal) return;
+    if (window.addTaskCategoryDropdown) window.addTaskCategoryDropdown.syncFromSelect();
+    if (window.addTaskPriorityDropdown) window.addTaskPriorityDropdown.syncFromSelect();
+    if (window.addTaskDatePicker) window.addTaskDatePicker.syncFromInput();
 
-    if (dom.newJourneyTitleInput) dom.newJourneyTitleInput.value = '';
-
-    if (dom.newJourneyFirstStepInput) dom.newJourneyFirstStepInput.value = '';
-
-    dom.createJourneyModal.classList.add('show');
-
-    dom.createJourneyModal.setAttribute('aria-hidden', 'false');
-
+    dom.addTaskModal.classList.add('show');
+    dom.addTaskModal.setAttribute('aria-hidden', 'false');
     setTimeout(() => {
-
-      if (dom.newJourneyTitleInput) dom.newJourneyTitleInput.focus();
-
+      if (dom.addTaskInput) dom.addTaskInput.focus();
     }, 50);
-
   }
 
+  function closeAddTaskModal() {
+    if (window.addTaskCategoryDropdown) window.addTaskCategoryDropdown.closeDropdown();
+    if (window.addTaskPriorityDropdown) window.addTaskPriorityDropdown.closeDropdown();
+    if (window.addTaskDatePicker) window.addTaskDatePicker.closeDatePicker();
+    if (dom.addTaskModal) {
+      dom.addTaskModal.classList.remove('show');
+      dom.addTaskModal.setAttribute('aria-hidden', 'true');
+    }
+  }
 
+  // Create Journey Step Editor State
+  let currentCreateJourneySteps = [''];
 
-  function closeCreateJourneyModal() {
+  function renderCreateJourneySteps() {
+    if (!dom.createJourneyStepsList) return;
+    dom.createJourneyStepsList.innerHTML = '';
 
-    if (dom.createJourneyModal) {
-
-      dom.createJourneyModal.classList.remove('show');
-
-      dom.createJourneyModal.setAttribute('aria-hidden', 'true');
-
+    if (dom.createJourneyStepCount) {
+      const count = currentCreateJourneySteps.length;
+      dom.createJourneyStepCount.textContent = count === 1 ? '1 step' : `${count} steps`;
     }
 
+    currentCreateJourneySteps.forEach((stepTitle, idx) => {
+      const row = document.createElement('div');
+      row.className = 'journey-step-edit-row';
+      row.innerHTML = `
+        <span class="journey-step-number">${idx + 1}</span>
+        <input type="text" class="modal-field-input journey-step-input" placeholder="e.g. Step ${idx + 1}" value="${escapeHtml(stepTitle)}" autocomplete="off">
+        ${currentCreateJourneySteps.length > 1 ? `
+          <button type="button" class="journey-step-remove-btn" title="Remove step" aria-label="Remove step ${idx + 1}">&times;</button>
+        ` : ''}
+      `;
+
+      const input = row.querySelector('.journey-step-input');
+      input.addEventListener('input', (e) => {
+        currentCreateJourneySteps[idx] = e.target.value;
+      });
+
+      const removeBtn = row.querySelector('.journey-step-remove-btn');
+      if (removeBtn) {
+        removeBtn.addEventListener('click', () => {
+          currentCreateJourneySteps.splice(idx, 1);
+          renderCreateJourneySteps();
+        });
+      }
+
+      dom.createJourneyStepsList.appendChild(row);
+    });
+
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons({ root: dom.createJourneyStepsList });
+    }
+  }
+
+  function openCreateJourneyModal() {
+    if (!dom.createJourneyModal) return;
+    if (dom.newJourneyTitleInput) dom.newJourneyTitleInput.value = '';
+    currentCreateJourneySteps = [''];
+    renderCreateJourneySteps();
+
+    dom.createJourneyModal.classList.add('show');
+    dom.createJourneyModal.setAttribute('aria-hidden', 'false');
+    setTimeout(() => {
+      if (dom.newJourneyTitleInput) dom.newJourneyTitleInput.focus();
+    }, 50);
+  }
+
+  function closeCreateJourneyModal() {
+    if (dom.createJourneyModal) {
+      dom.createJourneyModal.classList.remove('show');
+      dom.createJourneyModal.setAttribute('aria-hidden', 'true');
+    }
   }
 
 
@@ -6890,70 +7001,164 @@
 
 
 
+  function getDeadlineInfo(deadlineStr, isCompleted = false) {
+    if (!deadlineStr || typeof deadlineStr !== 'string') return null;
+    const parts = deadlineStr.trim().split('-');
+    if (parts.length !== 3) return null;
+
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10) - 1;
+    const day = parseInt(parts[2], 10);
+    if (isNaN(year) || isNaN(month) || isNaN(day)) return null;
+
+    const deadlineDate = new Date(year, month, day);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const diffMs = deadlineDate.getTime() - today.getTime();
+    const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const formattedDate = (year === now.getFullYear())
+      ? `${monthNames[month]} ${day}`
+      : `${monthNames[month]} ${day}, ${year}`;
+
+    if (isCompleted) {
+      return {
+        type: 'completed',
+        label: `Due ${formattedDate}`,
+        className: 'deadline-completed',
+        diffDays
+      };
+    }
+
+    if (diffDays < 0) {
+      const absDays = Math.abs(diffDays);
+      return {
+        type: 'overdue',
+        label: absDays === 1 ? 'Overdue by 1 day' : `Overdue by ${absDays} days`,
+        className: 'deadline-overdue',
+        diffDays
+      };
+    }
+
+    if (diffDays === 0) {
+      return {
+        type: 'today',
+        label: 'Due today',
+        className: 'deadline-today',
+        diffDays
+      };
+    }
+
+    if (diffDays === 1) {
+      return {
+        type: 'tomorrow',
+        label: 'Due tomorrow',
+        className: 'deadline-upcoming',
+        diffDays
+      };
+    }
+
+    return {
+      type: 'upcoming',
+      label: `Due ${formattedDate}`,
+      className: 'deadline-upcoming',
+      diffDays
+    };
+  }
+
+  function normalizePriority(val) {
+    if (!val || typeof val !== 'string') return 'medium';
+    const clean = val.trim().toLowerCase();
+    if (clean === 'high') return 'high';
+    if (clean === 'low') return 'low';
+    if (clean === 'med' || clean === 'medium') return 'medium';
+    return 'medium';
+  }
+  window.normalizePriority = normalizePriority;
+
+  function sortQuickTasks(tasks) {
+    if (!Array.isArray(tasks)) return [];
+
+    const priorityRank = {
+      high: 1,
+      medium: 2,
+      low: 3
+    };
+
+    // Use stable sort with original indices
+    const indexed = tasks.map((task, originalIndex) => ({ task, originalIndex }));
+
+    indexed.sort((a, b) => {
+      const taskA = a.task;
+      const taskB = b.task;
+
+      // 1. Incomplete before completed (completed tasks at the bottom, regardless of priority)
+      const compA = taskA.completed ? 1 : 0;
+      const compB = taskB.completed ? 1 : 0;
+      if (compA !== compB) return compA - compB;
+
+      // 2. Priority: HIGH (1) -> MEDIUM (2) -> LOW (3)
+      const prioA = normalizePriority(taskA.priority);
+      const prioB = normalizePriority(taskB.priority);
+      const rankA = priorityRank[prioA] || 2;
+      const rankB = priorityRank[prioB] || 2;
+      if (rankA !== rankB) return rankA - rankB;
+
+      // 3. Within same priority:
+      // a) Earliest deadline first
+      // b) Tasks without deadlines after tasks with deadlines
+      const hasDLA = Boolean(taskA.deadline && String(taskA.deadline).trim());
+      const hasDLB = Boolean(taskB.deadline && String(taskB.deadline).trim());
+      if (hasDLA && !hasDLB) return -1;
+      if (!hasDLA && hasDLB) return 1;
+      if (hasDLA && hasDLB) {
+        const dlCompare = String(taskA.deadline).trim().localeCompare(String(taskB.deadline).trim());
+        if (dlCompare !== 0) return dlCompare;
+      }
+
+      // 4. Stable sort: preserve original order
+      return a.originalIndex - b.originalIndex;
+    });
+
+    return indexed.map(item => item.task);
+  }
+  window.sortQuickTasks = sortQuickTasks;
+
   function renderTaskRowHtml(task, isNextStep = false) {
-
+    const isQuickTask = !task.journeyId;
     const catMeta = CATEGORIES[task.category] || CATEGORIES.other;
-
-    const priorityClass = task.priority && task.priority !== 'none' ? `priority-${task.priority.toLowerCase()}` : '';
-
-
+    const cleanPrio = normalizePriority(task.priority);
+    const priorityClass = `priority-${cleanPrio}`;
+    const dlInfo = getDeadlineInfo(task.deadline, !!task.completed);
 
     return `
-
       <li class="task-item ${task.completed ? 'completed' : ''} ${isNextStep ? 'is-next-step' : ''}" data-id="${task.id}">
-
         <div class="task-item-left">
-
           <button type="button" class="task-check-circle-btn ${task.completed ? 'checked' : ''}" data-id="${task.id}" aria-label="${task.completed ? 'Mark step incomplete (Completed)' : (isNextStep ? 'Mark step complete (Next Up)' : 'Mark step complete (Pending)')}">
-
             <i data-lucide="check" class="check-tick-icon"></i>
-
           </button>
-
-          <div class="category-icon-box ${catMeta.className}" title="Category: ${catMeta.name}">
-
-            <i data-lucide="${catMeta.icon}"></i>
-
-          </div>
-
           <div class="task-info" data-id="${task.id}" title="${escapeHtml(task.title)}">
-
             <span class="task-text" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</span>
-
             <div class="task-meta-group">
-
               ${isNextStep ? `<span class="priority-pill priority-next-up" style="background: rgba(185, 106, 8, 0.12); color: #B96A08; border: 1px solid rgba(185, 106, 8, 0.35); font-weight: 700;">&rarr; Next Up</span>` : ''}
-
               ${task.priority && task.priority !== 'none' ? `<span class="priority-pill ${priorityClass}">${escapeHtml(task.priority)}</span>` : ''}
-
+              ${dlInfo ? `<span class="task-deadline-pill ${dlInfo.className}"><i data-lucide="calendar"></i> ${escapeHtml(dlInfo.label)}</span>` : ''}
               <span class="task-time-pill"><i data-lucide="clock"></i> ${escapeHtml(task.time || 'Today')}</span>
-
             </div>
-
           </div>
-
         </div>
-
         <div class="task-actions">
-
           <button type="button" class="task-action-btn edit-task-btn" data-id="${task.id}" title="Edit task" aria-label="Edit task">
-
             <i data-lucide="pencil"></i>
-
           </button>
-
           <button type="button" class="task-action-btn delete-task-btn" data-id="${task.id}" title="Delete task" aria-label="Delete task">
-
             <i data-lucide="trash-2"></i>
-
           </button>
-
         </div>
-
       </li>
-
     `;
-
   }
 
 
@@ -7140,7 +7345,9 @@
 
 
 
-      if (quickTasks.length === 0) {
+      const sortedQuickTasks = sortQuickTasks(quickTasks);
+
+      if (sortedQuickTasks.length === 0) {
 
         dom.taskList.innerHTML = `
 
@@ -7154,7 +7361,7 @@
 
       } else {
 
-        quickTasks.forEach(task => {
+        sortedQuickTasks.forEach(task => {
 
           dom.taskList.insertAdjacentHTML('beforeend', renderTaskRowHtml(task));
 
@@ -7214,6 +7421,12 @@
 
       task.completedAt = new Date().toISOString();
 
+      if (!Array.isArray(state.analytics.taskCompletions)) {
+        state.analytics.taskCompletions = [];
+      }
+      // Deduplicate: filter out any prior record for this task ID before adding
+      state.analytics.taskCompletions = state.analytics.taskCompletions.filter(tc => tc.id !== task.id);
+
       state.analytics.taskCompletions.push({
 
         id: task.id,
@@ -7230,12 +7443,8 @@
 
       task.completedAt = null;
 
-      const idx = state.analytics.taskCompletions.findIndex(tc => tc.id === task.id);
-
-      if (idx !== -1) {
-
-        state.analytics.taskCompletions.splice(idx, 1);
-
+      if (Array.isArray(state.analytics.taskCompletions)) {
+        state.analytics.taskCompletions = state.analytics.taskCompletions.filter(tc => tc.id !== task.id);
       }
 
     }
@@ -7307,6 +7516,7 @@
   window.handleTaskToggle = handleTaskToggle;
 
   window.renderTasks = renderTasks;
+  window.openAiJourneyPreviewModal = openAiJourneyPreviewModal;
 
   window.appState = state;
 
@@ -7336,11 +7546,14 @@
 
 
 
-  function addNewTask(title, category = 'coding', time = '12:00 PM', priority = 'medium', journeyId = null) {
+  function addNewTask(title, category = 'coding', time = '12:00 PM', priority = 'medium', journeyId = null, deadline = null) {
 
     if (!title || !title.trim()) return;
 
 
+
+    const validTaskCats = ['learning', 'coding', 'work', 'personal', 'health', 'fitness', 'reading', 'planning', 'creativity', 'finance', 'wellness'];
+    const finalCategory = (category && (validTaskCats.includes(category) || CATEGORIES[category])) ? category : normalizeCategory(category);
 
     const newTask = {
 
@@ -7348,15 +7561,17 @@
 
       title: title.trim(),
 
-      category: normalizeCategory(category),
+      category: finalCategory,
 
       time: time.trim() || 'Anytime',
 
-      priority: priority || 'medium',
+      priority: normalizePriority(priority),
 
       completed: false,
 
-      journeyId: journeyId || null
+      journeyId: journeyId || null,
+
+      deadline: (deadline && typeof deadline === 'string' && deadline.trim()) ? deadline.trim() : null
 
     };
 
@@ -7381,6 +7596,8 @@
     showToast(journeyId ? 'Step added to journey' : 'Quick task added', 'success');
 
   }
+
+  window.addNewTask = addNewTask;
 
 
 
@@ -7448,17 +7665,15 @@
 
 
 
-    if (dom.editTaskPriority) dom.editTaskPriority.value = task.priority || 'medium';
-
-
+    const prio = normalizePriority(task.priority);
+    if (dom.editTaskPriority) dom.editTaskPriority.value = prio;
 
     dom.editTaskTime.value = task.time || '';
+    if (dom.editTaskDeadline) dom.editTaskDeadline.value = task.deadline || '';
 
-
-
-
-
-
+    if (window.editTaskCategoryDropdown) window.editTaskCategoryDropdown.syncFromSelect();
+    if (window.editTaskPriorityDropdown) window.editTaskPriorityDropdown.syncFromSelect();
+    if (window.editTaskDatePicker) window.editTaskDatePicker.syncFromInput();
 
     dom.editTaskModal.classList.add('show');
 
@@ -7501,32 +7716,21 @@
 
 
   function closeEditTaskModal() {
-
-
+    if (window.editTaskCategoryDropdown) window.editTaskCategoryDropdown.closeDropdown();
+    if (window.editTaskPriorityDropdown) window.editTaskPriorityDropdown.closeDropdown();
+    if (window.editTaskDatePicker) window.editTaskDatePicker.closeDatePicker();
 
     if (dom.editTaskModal) {
-
-
-
       dom.editTaskModal.classList.remove('show');
-
-
-
       dom.editTaskModal.setAttribute('aria-hidden', 'true');
-
-
-
     }
-
-
-
   }
 
-
-
-
-
-
+  window.openEditTaskModal = openEditTaskModal;
+  window.closeEditTaskModal = closeEditTaskModal;
+  window.openAddTaskModal = openAddTaskModal;
+  window.closeAddTaskModal = closeAddTaskModal;
+  window.saveEditedTask = saveEditedTask;
 
   function saveEditedTask() {
 
@@ -7582,17 +7786,14 @@
 
     task.title = newTitle;
 
+    task.category = dom.editTaskCategory ? dom.editTaskCategory.value : (task.category || 'coding');
 
-
-    task.category = normalizeCategory(dom.editTaskCategory.value);
-
-
-
-    if (dom.editTaskPriority) task.priority = dom.editTaskPriority.value;
+    if (dom.editTaskPriority) task.priority = normalizePriority(dom.editTaskPriority.value);
 
 
 
     task.time = dom.editTaskTime.value.trim() || 'Today';
+    task.deadline = (dom.editTaskDeadline && dom.editTaskDeadline.value.trim()) || null;
 
 
 
@@ -8496,6 +8697,70 @@
 
 
 
+  // Modular Analytics Data Access Layer
+  const AnalyticsService = {
+    // Calculates daily stats for a specific date (YYYY-MM-DD)
+    getDailyStats(dateStr) {
+      if (!dateStr) {
+        return { tasks: 0, taskTitles: [], focusMinutes: 0, habits: 0 };
+      }
+
+      // 1. Tasks completed on dateStr (deduplicated by task ID)
+      const dayTasksList = [];
+      const seenTaskIds = new Set();
+      const completions = (state.analytics && Array.isArray(state.analytics.taskCompletions))
+        ? state.analytics.taskCompletions
+        : [];
+
+      completions.forEach(tc => {
+        if (tc && tc.date === dateStr) {
+          const key = tc.id || tc.title;
+          if (key && seenTaskIds.has(key)) return;
+          if (key) seenTaskIds.add(key);
+          dayTasksList.push(tc);
+        }
+      });
+
+      const tasksCount = dayTasksList.length;
+      const taskTitles = dayTasksList.map(tc => tc.title).filter(Boolean);
+
+      // 2. Focus minutes on dateStr
+      const focusSessions = (state.analytics && Array.isArray(state.analytics.focusSessions))
+        ? state.analytics.focusSessions
+        : [];
+
+      const focusMinutes = focusSessions
+        .filter(fs => fs && fs.date === dateStr)
+        .reduce((sum, fs) => sum + (Number(fs.minutes) || 0), 0);
+
+      // 3. Habits kept on dateStr (from habit completionHistory)
+      const habits = Array.isArray(state.habits) ? state.habits : [];
+      const habitsCount = habits.filter(h =>
+        h && Array.isArray(h.completionHistory) && h.completionHistory.includes(dateStr)
+      ).length;
+
+      return {
+        tasks: tasksCount,
+        taskTitles: taskTitles,
+        focusMinutes: focusMinutes,
+        habits: habitsCount
+      };
+    },
+
+    // Formats focus duration cleanly: e.g. "0m", "25m", "1h", "1h 25m"
+    formatFocusTime(minutes) {
+      const m = Math.max(0, Math.round(Number(minutes) || 0));
+      if (m === 0) return '0m';
+      const hours = Math.floor(m / 60);
+      const mins = m % 60;
+      if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
+      if (hours > 0 && mins === 0) return `${hours}h`;
+      return `${mins}m`;
+    }
+  };
+
+
+
   // Default metric: 'tasks' | 'focus' | 'habits'
 
   if (!state.selectedWeeklyMetric) {
@@ -8518,7 +8783,9 @@
 
 
 
-    if (!state.selectedWeeklyDay) {
+    // If selectedWeeklyDay is not set or not in current week, default to today
+    const isSelectedInWeek = weekDays.some(d => d.dateString === state.selectedWeeklyDay);
+    if (!state.selectedWeeklyDay || !isSelectedInWeek) {
 
       state.selectedWeeklyDay = todayStr;
 
@@ -8526,69 +8793,7 @@
 
 
 
-    // 1. Weekly Totals (Across Monday - Sunday)
-
-    const tasksDoneThisWeek = state.analytics.taskCompletions.filter(tc =>
-
-      weekDateStrings.includes(tc.date)
-
-    ).length;
-
-
-
-    let totalFocusMinutes = 0;
-
-    state.analytics.focusSessions.forEach(fs => {
-
-      if (weekDateStrings.includes(fs.date)) {
-
-        totalFocusMinutes += (fs.minutes || 0);
-
-      }
-
-    });
-
-
-
-    let totalHabitsMet = 0;
-
-    state.habits.forEach(h => {
-
-      if (Array.isArray(h.completionHistory)) {
-
-        h.completionHistory.forEach(ds => {
-
-          if (weekDateStrings.includes(ds)) {
-
-            totalHabitsMet++;
-
-          }
-
-        });
-
-      }
-
-    });
-
-
-
-    if (dom.statTasksDone) dom.statTasksDone.textContent = tasksDoneThisWeek;
-
-    if (dom.statFocusTime) {
-
-      const hours = Math.floor(totalFocusMinutes / 60);
-
-      const mins = totalFocusMinutes % 60;
-
-      dom.statFocusTime.textContent = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
-
-    }
-
-    if (dom.statHabitsMet) dom.statHabitsMet.textContent = totalHabitsMet;
-
-
-
-    // 2. Weekly Range Badge (e.g. "Oct 26 – Nov 1")
+    // 1. Weekly Range Badge (e.g. "Oct 26 – Nov 1")
 
     if (dom.weeklyRangeBadge) {
 
@@ -8598,7 +8803,7 @@
 
 
 
-    // 3. Update Metric Selector Tabs
+    // 2. Update Metric Selector Tabs
 
     const metricTabs = document.querySelectorAll('.weekly-metric-selector .metric-tab, .weekly-metric-tabs .metric-tab');
 
@@ -8614,37 +8819,15 @@
 
 
 
-    // 4. Gather Daily Data for each of the 7 Days
+    // 3. Gather Daily Data for each of the 7 Days using AnalyticsService
 
     const dailyData = weekDays.map(d => {
 
       const ds = d.dateString;
 
-      const dayTasksList = state.analytics.taskCompletions.filter(tc => tc.date === ds);
-
-      const dayTasksCount = dayTasksList.length;
-
-      const dayTaskTitles = dayTasksList.map(tc => tc.title).filter(Boolean);
-
-
-
-      const dayFocusMinutes = state.analytics.focusSessions
-
-        .filter(fs => fs.date === ds)
-
-        .reduce((sum, fs) => sum + (fs.minutes || 0), 0);
-
-
-
-      const dayHabitsCount = state.habits.filter(h =>
-
-        Array.isArray(h.completionHistory) && h.completionHistory.includes(ds)
-
-      ).length;
-
-
-
       const isFuture = ds > todayStr;
+
+      const stats = AnalyticsService.getDailyStats(ds);
 
 
 
@@ -8652,13 +8835,13 @@
 
         ...d,
 
-        tasks: dayTasksCount,
+        tasks: stats.tasks,
 
-        taskTitles: dayTaskTitles,
+        taskTitles: stats.taskTitles,
 
-        focusMinutes: dayFocusMinutes,
+        focusMinutes: stats.focusMinutes,
 
-        habits: dayHabitsCount,
+        habits: stats.habits,
 
         isFuture: isFuture
 
@@ -8668,7 +8851,7 @@
 
 
 
-    // 5. Consistent Scale Normalization for selected metric
+    // 4. Consistent Scale Normalization for selected metric
 
     let maxMetricVal = 1;
 
@@ -8688,7 +8871,7 @@
 
 
 
-    // 6. Render 7-day Bar Columns
+    // 5. Render 7-day Bar Columns
 
     if (dom.weeklyBarChart) {
 
@@ -8714,7 +8897,7 @@
 
 
 
-        const focusStr = day.focusMinutes > 0 ? `${day.focusMinutes}m focus` : '0m focus';
+        const focusStr = `${AnalyticsService.formatFocusTime(day.focusMinutes)} focus`;
 
         const dayTitle = `${day.fullName || day.name}, ${day.monthName} ${day.dayOfMonth}${day.isToday ? ' (Today)' : ''}: ${day.tasks} tasks, ${focusStr}, ${day.habits} habits`;
 
@@ -8828,7 +9011,7 @@
 
 
 
-    // 7. Update Daily Activity Details Card
+    // 6. Update Daily Activity Details & Daily Summary Counters
 
     const currentSelected = dailyData.find(d => d.dateString === state.selectedWeeklyDay) ||
 
@@ -8842,9 +9025,30 @@
 
 
 
-  function updateWeeklyDayDetail(day) {
+  function updateWeeklyDayDetail(dayInput) {
 
-    if (!day) return;
+    if (!dayInput) return;
+
+    let day = dayInput;
+    if (typeof dayInput === 'string') {
+      const stats = AnalyticsService.getDailyStats(dayInput);
+      const todayStr = DateUtils.getLocalDateString();
+      const parts = dayInput.split('-').map(Number);
+      const dObj = new Date(parts[0], parts[1] - 1, parts[2]);
+      day = {
+        date: dObj,
+        dateString: dayInput,
+        isToday: dayInput === todayStr,
+        isFuture: dayInput > todayStr,
+        tasks: stats.tasks,
+        taskTitles: stats.taskTitles,
+        focusMinutes: stats.focusMinutes,
+        habits: stats.habits
+      };
+    } else if (day.tasks === undefined) {
+      const stats = AnalyticsService.getDailyStats(day.dateString);
+      day = { ...day, ...stats };
+    }
 
 
 
@@ -8852,7 +9056,7 @@
 
     if (dom.weeklyDetailDate) {
 
-      const fullDate = day.date.toLocaleDateString('en-US', {
+      const fullDate = (day.date instanceof Date) ? day.date.toLocaleDateString('en-US', {
 
         weekday: 'long',
 
@@ -8862,7 +9066,7 @@
 
         year: 'numeric'
 
-      });
+      }) : (day.dateString || '');
 
       dom.weeklyDetailDate.textContent = fullDate;
 
@@ -8880,29 +9084,45 @@
 
 
 
-    // Activity Counts
+    // Activity Counts (Middle Detail Card)
 
     if (dom.weeklyDetailTasksCount) {
 
-      dom.weeklyDetailTasksCount.textContent = `${day.tasks} task${day.tasks === 1 ? '' : 's'}`;
+      dom.weeklyDetailTasksCount.textContent = `${day.tasks || 0} task${day.tasks === 1 ? '' : 's'}`;
 
     }
 
     if (dom.weeklyDetailFocusCount) {
 
-      const hours = Math.floor(day.focusMinutes / 60);
-
-      const mins = day.focusMinutes % 60;
-
-      const fStr = hours > 0 ? `${hours}h ${mins}m focus` : `${mins}m focus`;
-
-      dom.weeklyDetailFocusCount.textContent = fStr;
+      dom.weeklyDetailFocusCount.textContent = `${AnalyticsService.formatFocusTime(day.focusMinutes || 0)} focus`;
 
     }
 
     if (dom.weeklyDetailHabitsCount) {
 
-      dom.weeklyDetailHabitsCount.textContent = `${day.habits} habit${day.habits === 1 ? '' : 's'}`;
+      dom.weeklyDetailHabitsCount.textContent = `${day.habits || 0} habit${day.habits === 1 ? '' : 's'}`;
+
+    }
+
+
+
+    // Bottom Three Daily Summary Counters (Daily Stats for Selected Day)
+
+    if (dom.statTasksDone) {
+
+      dom.statTasksDone.textContent = String(day.tasks || 0);
+
+    }
+
+    if (dom.statFocusTime) {
+
+      dom.statFocusTime.textContent = AnalyticsService.formatFocusTime(day.focusMinutes || 0);
+
+    }
+
+    if (dom.statHabitsMet) {
+
+      dom.statHabitsMet.textContent = String(day.habits || 0);
 
     }
 
@@ -8979,6 +9199,14 @@
   }
 
 
+
+  window.STORAGE_KEYS = STORAGE_KEYS;
+
+  window.saveData = saveData;
+
+  window.DateUtils = DateUtils;
+
+  window.AnalyticsService = AnalyticsService;
 
   window.renderWeeklyAnalytics = renderWeeklyAnalytics;
 
@@ -9355,70 +9583,25 @@
 
 
       li.innerHTML = `
-
         <div class="habit-left">
-
           <input type="checkbox" class="habit-toggle" data-id="${habit.id}" ${isChecked ? 'checked' : ''} aria-label="Toggle ${escapeHtml(habit.name)}">
-
-          <div class="category-icon-box ${catMeta.className}" title="Category: ${catMeta.name}">
-
-            <i data-lucide="${catMeta.icon}"></i>
-
-          </div>
-
-          <div class="habit-info">
-
-            <div class="habit-title-row">
-
-              <span class="habit-name ${isChecked ? 'completed' : ''}" title="${escapeHtml(habit.name)}">${escapeHtml(habit.name)}</span>
-
-              ${streak > 0 
-
-                ? `<span class="habit-streak-badge" title="Current streak: ${streak} day${streak > 1 ? 's' : ''}">🔥 ${streak}d</span>` 
-
-                : `<span class="habit-streak-badge zero" title="No active streak">0d</span>`}
-
-              ${habit.justRestarted ? `<span class="habit-fresh-start-tag" title="Streak started anew">A fresh start 🌱</span>` : ''}
-
-            </div>
-
-            <div class="habit-meta-group">
-
-              <span class="habit-freq-pill">${escapeHtml(freqLabel)}</span>
-
-              ${!isScheduled ? `<span class="habit-off-day-pill" title="Not scheduled for today">Rest day</span>` : ''}
-
-              ${longest > 0 ? `<span class="habit-longest-streak" title="Longest streak achieved">Best: ${longest}d</span>` : ''}
-
-            </div>
-
-          </div>
-
+          <span class="habit-name ${isChecked ? 'completed' : ''}" title="${escapeHtml(habit.name)}">${escapeHtml(habit.name)}</span>
+          ${streak > 0 
+            ? `<span class="habit-streak-badge" title="Current streak: ${streak} day${streak > 1 ? 's' : ''}">🔥 ${streak}d</span>` 
+            : `<span class="habit-streak-badge zero" title="No active streak">0d</span>`}
+          ${habit.justRestarted ? `<span class="habit-fresh-start-tag" title="Streak started anew">A fresh start 🌱</span>` : ''}
         </div>
-
         <div class="habit-right">
-
           <div class="task-actions habit-actions">
-
             <button type="button" class="task-action-btn edit-habit-btn" data-id="${habit.id}" title="Edit habit" aria-label="Edit habit">
-
               <i data-lucide="pencil"></i>
-
             </button>
-
             <button type="button" class="task-action-btn delete-habit-btn" data-id="${habit.id}" title="Delete habit" aria-label="Delete habit">
-
               <i data-lucide="trash-2"></i>
-
             </button>
-
           </div>
-
         </div>
-
       `;
-
-
 
       dom.habitsList.appendChild(li);
 
@@ -9554,146 +9737,76 @@
 
 
 
-  function openEditHabitModal(habitId) {
+  function openEditHabitModal(habitId = null) {
+    if (!dom.habitModal) return;
+    const titleEl = document.getElementById('habitModalTitle');
 
-
-
-    const habit = state.habits.find(h => h.id === habitId);
-
-
-
-    if (!habit || !dom.habitModal) return;
-
-
-
-
-
-
-
-    dom.modalHabitId.value = habit.id;
-
-
-
-    dom.modalHabitName.value = habit.name;
-
-
-
-    dom.modalHabitCategory.value = habit.category;
-
-
-
-    dom.modalHabitFrequency.value = habit.frequency || 'daily';
-
-
-
-
-
-
-
-    dom.habitModal.classList.add('show');
-
-
-
-    dom.habitModal.setAttribute('aria-hidden', 'false');
-
-
-
-    dom.modalHabitName.focus();
-
-
-
-  }
-
-
-
-
-
-
-
-  function closeHabitModal() {
-
-
-
-    if (dom.habitModal) {
-
-
-
-      dom.habitModal.classList.remove('show');
-
-
-
-      dom.habitModal.setAttribute('aria-hidden', 'true');
-
-
-
+    if (habitId) {
+      const habit = state.habits.find(h => h.id === habitId);
+      if (!habit) return;
+      if (titleEl) titleEl.textContent = 'Edit Habit';
+      dom.modalHabitId.value = habit.id;
+      dom.modalHabitName.value = habit.name;
+      dom.modalHabitCategory.value = habit.category;
+      dom.modalHabitFrequency.value = habit.frequency || 'daily';
+    } else {
+      if (titleEl) titleEl.textContent = 'Add Habit';
+      dom.modalHabitId.value = '';
+      dom.modalHabitName.value = '';
+      dom.modalHabitCategory.value = 'wellness';
+      dom.modalHabitFrequency.value = 'daily';
     }
 
+    if (window.modalHabitCategoryDropdown) {
+      window.modalHabitCategoryDropdown.syncFromSelect();
+    }
+    if (window.modalHabitFrequencyDropdown) {
+      window.modalHabitFrequencyDropdown.syncFromSelect();
+    }
 
-
+    dom.habitModal.classList.add('show');
+    dom.habitModal.setAttribute('aria-hidden', 'false');
+    dom.modalHabitName.focus();
   }
 
-
-
-
-
-
+  function closeHabitModal() {
+    if (dom.habitModal) {
+      dom.habitModal.classList.remove('show');
+      dom.habitModal.setAttribute('aria-hidden', 'true');
+    }
+    if (window.modalHabitCategoryDropdown) {
+      window.modalHabitCategoryDropdown.closeDropdown();
+    }
+    if (window.modalHabitFrequencyDropdown) {
+      window.modalHabitFrequencyDropdown.closeDropdown();
+    }
+  }
 
   function saveEditedHabit() {
+    const id = dom.modalHabitId ? dom.modalHabitId.value.trim() : '';
+    const name = dom.modalHabitName ? dom.modalHabitName.value.trim() : '';
+    if (!name) return;
 
+    const cat = normalizeCategory(dom.modalHabitCategory ? dom.modalHabitCategory.value : 'wellness');
+    const freq = (dom.modalHabitFrequency && dom.modalHabitFrequency.value) || 'daily';
 
+    if (id) {
+      const habit = state.habits.find(h => h.id === id);
+      if (habit) {
+        habit.name = name;
+        habit.category = cat;
+        habit.frequency = freq;
+        saveData(STORAGE_KEYS.HABITS, state.habits);
+        renderHabits();
+        renderWeeklyAnalytics();
+        closeHabitModal();
+        showToast('Habit updated', 'success');
+        return;
+      }
+    }
 
-    const id = dom.modalHabitId.value;
-
-
-
-    const habit = state.habits.find(h => h.id === id);
-
-
-
-    if (!habit) return;
-
-
-
-
-
-
-
-    habit.name = dom.modalHabitName.value.trim() || habit.name;
-
-
-
-    habit.category = normalizeCategory(dom.modalHabitCategory.value);
-
-
-
-    habit.frequency = dom.modalHabitFrequency.value;
-
-
-
-
-
-
-
-    saveData(STORAGE_KEYS.HABITS, state.habits);
-
-
-
-    renderHabits();
-
-
-
-    renderWeeklyAnalytics();
-
-
-
+    addNewHabit(name, cat, freq);
     closeHabitModal();
-
-
-
-    showToast('Habit updated', 'success');
-
-
-
   }
 
 
@@ -9739,6 +9852,8 @@
   window.renderHabits = renderHabits;
 
   window.openEditHabitModal = openEditHabitModal;
+  window.openAddHabitModal = () => openEditHabitModal(null);
+  window.openHabitModal = openEditHabitModal;
 
   window.closeHabitModal = closeHabitModal;
 
@@ -10915,31 +11030,18 @@
 
 
     const categoryOptions = [
-
       { val: 'wellness', lbl: 'Wellness' },
-
       { val: 'focus', lbl: 'Focus' },
-
       { val: 'health', lbl: 'Health' },
-
       { val: 'learning', lbl: 'Learning' },
-
-      { val: 'study', lbl: 'Study' },
-
-      { val: 'work', lbl: 'Work' },
-
-      { val: 'coding', lbl: 'Coding' },
-
       { val: 'fitness', lbl: 'Fitness' },
-
-      { val: 'reading', lbl: 'Reading' },
-
-      { val: 'planning', lbl: 'Planning' },
-
-      { val: 'self-care', lbl: 'Self-Care' },
-
-      { val: 'other', lbl: 'Other' }
-
+      { val: 'productivity', lbl: 'Productivity' },
+      { val: 'sleep', lbl: 'Sleep' },
+      { val: 'finance', lbl: 'Finance' },
+      { val: 'creativity', lbl: 'Creativity' },
+      { val: 'social', lbl: 'Social' },
+      { val: 'digital-balance', lbl: 'Digital Balance' },
+      { val: 'personal-growth', lbl: 'Personal Growth' }
     ];
 
 
@@ -14493,26 +14595,36 @@
 
 
 
-    if (dom.createJourneyForm) {
-
-      dom.createJourneyForm.addEventListener('submit', (e) => {
-
-        e.preventDefault();
-
-        const title = dom.newJourneyTitleInput ? dom.newJourneyTitleInput.value.trim() : '';
-
-        const firstStep = dom.newJourneyFirstStepInput ? dom.newJourneyFirstStepInput.value.trim() : '';
-
-        if (title) {
-
-          createNewJourney(title, firstStep);
-
-          closeCreateJourneyModal();
-
+    if (dom.createJourneyAddStepBtn) {
+      dom.createJourneyAddStepBtn.addEventListener('click', () => {
+        currentCreateJourneySteps.push('');
+        renderCreateJourneySteps();
+        if (dom.createJourneyStepsList) {
+          const inputs = dom.createJourneyStepsList.querySelectorAll('.journey-step-input');
+          if (inputs.length) {
+            inputs[inputs.length - 1].focus();
+          }
         }
-
       });
+    }
 
+    if (dom.cancelCreateJourneyBtn) {
+      dom.cancelCreateJourneyBtn.addEventListener('click', closeCreateJourneyModal);
+    }
+
+    if (dom.createJourneyForm) {
+      dom.createJourneyForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = dom.newJourneyTitleInput ? dom.newJourneyTitleInput.value.trim() : '';
+        if (!title) {
+          showToast('Please enter a journey name', 'warning');
+          if (dom.newJourneyTitleInput) dom.newJourneyTitleInput.focus();
+          return;
+        }
+        const validSteps = currentCreateJourneySteps.map(s => s.trim()).filter(Boolean);
+        createNewJourney(title, validSteps);
+        closeCreateJourneyModal();
+      });
     }
 
 
@@ -14544,25 +14656,20 @@
 
 
     if (dom.renameJourneyForm) {
-
       dom.renameJourneyForm.addEventListener('submit', (e) => {
-
         e.preventDefault();
-
         const jId = dom.renameJourneyId ? dom.renameJourneyId.value : null;
-
         const newTitle = dom.renameJourneyInput ? dom.renameJourneyInput.value.trim() : '';
-
-        if (jId && newTitle) {
-
-          renameJourney(jId, newTitle);
-
-          closeRenameJourneyModal();
-
+        if (!newTitle) {
+          showToast('Please enter a journey name', 'warning');
+          if (dom.renameJourneyInput) dom.renameJourneyInput.focus();
+          return;
         }
-
+        if (jId) {
+          renameJourney(jId, newTitle);
+          closeRenameJourneyModal();
+        }
       });
-
     }
 
 
@@ -14670,101 +14777,51 @@
 
 
     if (dom.openAddTaskModalBtn) {
-
-
-
-      dom.openAddTaskModalBtn.addEventListener('click', () => {
-
-
-
-        const isActive = dom.quickTaskInlineForm.classList.contains('active');
-
-
-
-        dom.quickTaskInlineForm.classList.toggle('active', !isActive);
-
-
-
-        if (!isActive && dom.quickTaskInput) {
-
-
-
-          dom.quickTaskInput.focus();
-
-
-
-        }
-
-
-
+      dom.openAddTaskModalBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        openAddTaskModal();
       });
-
-
-
     }
 
+    if (dom.closeAddTaskModal) {
+      dom.closeAddTaskModal.addEventListener('click', closeAddTaskModal);
+    }
 
+    if (dom.cancelAddTaskBtn) {
+      dom.cancelAddTaskBtn.addEventListener('click', closeAddTaskModal);
+    }
 
-
-
-
-
-    if (dom.quickTaskInlineForm) {
-
-
-
-      dom.quickTaskInlineForm.addEventListener('submit', (e) => {
-
-
-
+    if (dom.addTaskForm) {
+      dom.addTaskForm.addEventListener('submit', (e) => {
         e.preventDefault();
-
-
-
-        const title = dom.quickTaskInput.value.trim();
-
-
-
-        const category = dom.quickTaskCategory.value;
-
-
-
-        const priority = dom.quickTaskPriority.value;
-
-
-
-        const time = dom.quickTaskTime.value || '12:00 PM';
-
-
-
-
-
-
+        const title = dom.addTaskInput ? dom.addTaskInput.value.trim() : '';
+        const cat = dom.addTaskCategory ? dom.addTaskCategory.value : 'learning';
+        const rawPrio = dom.addTaskPriority ? dom.addTaskPriority.value : 'medium';
+        const prio = normalizePriority(rawPrio);
+        const time = (dom.addTaskTime && dom.addTaskTime.value.trim()) || 'Anytime';
+        const deadline = (dom.addTaskDeadline && dom.addTaskDeadline.value.trim()) || null;
 
         if (title) {
-
-
-
-          addNewTask(title, category, time, priority);
-
-
-
-          dom.quickTaskInput.value = '';
-
-
-
-          dom.quickTaskInlineForm.classList.remove('active');
-
-
-
+          addNewTask(title, cat, time, prio, null, deadline);
+          closeAddTaskModal();
         }
-
-
-
       });
+    }
 
+    if (dom.quickTaskInlineForm) {
+      dom.quickTaskInlineForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = dom.quickTaskInput ? dom.quickTaskInput.value.trim() : '';
+        const category = (dom.quickTaskCategory && dom.quickTaskCategory.value) || 'coding';
+        const priority = (dom.quickTaskPriority && dom.quickTaskPriority.value) || 'medium';
+        const time = (dom.quickTaskTime && dom.quickTaskTime.value) || '12:00 PM';
 
-
+        if (title) {
+          addNewTask(title, category, time, priority);
+          if (dom.quickTaskInput) dom.quickTaskInput.value = '';
+          dom.quickTaskInlineForm.classList.remove('active');
+        }
+      });
     }
 
 
@@ -14885,7 +14942,9 @@
 
 
 
-          if (dom.editTaskCategory) dom.editTaskCategory.focus();
+          const catBtn = document.getElementById('editTaskCategoryBtn');
+          if (catBtn) catBtn.focus();
+          else if (dom.editTaskCategory) dom.editTaskCategory.focus();
 
 
 
@@ -15441,99 +15500,53 @@
 
 
 
-    if (dom.openAddHabitBtn) {
+    function submitQuickHabit() {
+      if (!dom.quickHabitInput) return;
+      const name = dom.quickHabitInput.value.trim();
+      const cat = dom.quickHabitCategory ? dom.quickHabitCategory.value : 'wellness';
+      const freq = (dom.quickHabitFrequency && dom.quickHabitFrequency.value) || 'daily';
 
-
-
-      dom.openAddHabitBtn.addEventListener('click', () => {
-
-
-
-        const isActive = dom.quickHabitInlineForm.classList.contains('active');
-
-
-
-        dom.quickHabitInlineForm.classList.toggle('active', !isActive);
-
-
-
-        if (!isActive && dom.quickHabitInput) {
-
-
-
-          dom.quickHabitInput.focus();
-
-
-
+      if (name) {
+        addNewHabit(name, cat, freq);
+        dom.quickHabitInput.value = '';
+        if (dom.quickHabitInlineForm) {
+          dom.quickHabitInlineForm.classList.remove('active');
         }
-
-
-
-      });
-
-
-
+      } else {
+        if (dom.quickHabitInlineForm) {
+          dom.quickHabitInlineForm.classList.add('active');
+        }
+        dom.quickHabitInput.focus();
+      }
     }
 
-
-
-
-
-
+    if (dom.openAddHabitBtn) {
+      dom.openAddHabitBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (dom.quickHabitInput && dom.quickHabitInput.value.trim()) {
+          submitQuickHabit();
+        } else {
+          openEditHabitModal(null);
+        }
+      });
+    }
 
     if (dom.quickHabitInlineForm) {
-
-
-
       dom.quickHabitInlineForm.addEventListener('submit', (e) => {
-
-
-
         e.preventDefault();
-
-
-
-        const name = dom.quickHabitInput.value.trim();
-
-
-
-        const cat = dom.quickHabitCategory.value;
-
-
-
-        const freq = dom.quickHabitFrequency.value;
-
-
-
-
-
-
-
-        if (name) {
-
-
-
-          addNewHabit(name, cat, freq);
-
-
-
-          dom.quickHabitInput.value = '';
-
-
-
-          dom.quickHabitInlineForm.classList.remove('active');
-
-
-
-        }
-
-
-
+        submitQuickHabit();
       });
-
-
-
     }
+
+    if (dom.quickHabitInput) {
+      dom.quickHabitInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitQuickHabit();
+        }
+      });
+    }
+
 
 
 
@@ -15591,26 +15604,21 @@
 
 
 
+    let isSavingHabit = false;
+    function handleHabitSubmit(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      if (isSavingHabit) return;
+      isSavingHabit = true;
+      saveEditedHabit();
+      setTimeout(() => { isSavingHabit = false; }, 300);
+    }
+
     if (dom.habitModalForm) {
-
-
-
-      dom.habitModalForm.addEventListener('submit', (e) => {
-
-
-
-        e.preventDefault();
-
-
-
-        saveEditedHabit();
-
-
-
-      });
-
-
-
+      dom.habitModalForm.addEventListener('submit', handleHabitSubmit);
+    }
+    const saveHabitBtn = document.getElementById('saveHabitModalBtn');
+    if (saveHabitBtn) {
+      saveHabitBtn.addEventListener('click', handleHabitSubmit);
     }
 
 
@@ -16473,75 +16481,124 @@
 
 
     // Avatar Crop Modal Viewport & Slider listeners
-
     if (dom.avatarCropViewport) {
-
-      const onPointerStart = (clientX, clientY) => {
-
+      const onCropPointerDown = (e) => {
         if (!state.avatarCrop || !state.avatarCrop.img) return;
+        if (e.button !== undefined && e.button !== 0) return; // Only main button or touch
+
+        e.preventDefault();
 
         state.avatarCrop.isDragging = true;
+        state.avatarCrop.dragPointerId = e.pointerId;
 
-        state.avatarCrop.startX = clientX - state.avatarCrop.offsetX;
+        const rect = dom.avatarCropViewport.getBoundingClientRect();
+        const scaleRatio = rect.width > 0 ? (rect.width / 200) : 1;
+        state.avatarCrop.scaleRatio = scaleRatio;
 
-        state.avatarCrop.startY = clientY - state.avatarCrop.offsetY;
+        state.avatarCrop.startPointerX = e.clientX;
+        state.avatarCrop.startPointerY = e.clientY;
+        state.avatarCrop.startOffsetX = state.avatarCrop.offsetX || 0;
+        state.avatarCrop.startOffsetY = state.avatarCrop.offsetY || 0;
 
+        const captureTarget = e.currentTarget || dom.avatarCropViewport;
+        try {
+          if (captureTarget && captureTarget.setPointerCapture && e.pointerId !== undefined) {
+            captureTarget.setPointerCapture(e.pointerId);
+          }
+        } catch (err) {}
+
+        window.addEventListener('pointermove', onCropPointerMove, { passive: false });
+        window.addEventListener('pointerup', onCropPointerUp, { passive: false });
+        window.addEventListener('pointercancel', onCropPointerUp, { passive: false });
+
+        dom.avatarCropViewport.classList.add('is-dragging');
+        if (dom.avatarCropStageContainer) {
+          dom.avatarCropStageContainer.classList.add('is-dragging');
+        }
       };
 
-
-
-      const onPointerMove = (clientX, clientY) => {
-
+      const onCropPointerMove = (e) => {
         if (!state.avatarCrop || !state.avatarCrop.isDragging) return;
+        if (state.avatarCrop.dragPointerId !== undefined && e.pointerId !== undefined && e.pointerId !== state.avatarCrop.dragPointerId) return;
 
-        state.avatarCrop.offsetX = clientX - state.avatarCrop.startX;
+        e.preventDefault();
 
-        state.avatarCrop.offsetY = clientY - state.avatarCrop.startY;
+        const dxScreen = e.clientX - state.avatarCrop.startPointerX;
+        const dyScreen = e.clientY - state.avatarCrop.startPointerY;
+        const scaleRatio = state.avatarCrop.scaleRatio || 1;
 
+        state.avatarCrop.offsetX = state.avatarCrop.startOffsetX + (dxScreen / scaleRatio);
+        state.avatarCrop.offsetY = state.avatarCrop.startOffsetY + (dyScreen / scaleRatio);
+
+        clampCropOffsets();
         updateCropTransform();
-
       };
 
+      const onCropPointerUp = (e) => {
+        if (!state.avatarCrop || !state.avatarCrop.isDragging) return;
+        if (state.avatarCrop.dragPointerId !== undefined && e.pointerId !== undefined && e.pointerId !== state.avatarCrop.dragPointerId) return;
 
+        state.avatarCrop.isDragging = false;
+        const captureTarget = e.currentTarget || dom.avatarCropViewport;
+        try {
+          if (captureTarget && captureTarget.releasePointerCapture && e.pointerId !== undefined) {
+            captureTarget.releasePointerCapture(e.pointerId);
+          }
+        } catch (err) {}
+        try {
+          if (dom.avatarCropViewport && dom.avatarCropViewport.releasePointerCapture && e.pointerId !== undefined) {
+            dom.avatarCropViewport.releasePointerCapture(e.pointerId);
+          }
+        } catch (err) {}
 
-      const onPointerEnd = () => {
+        window.removeEventListener('pointermove', onCropPointerMove);
+        window.removeEventListener('pointerup', onCropPointerUp);
+        window.removeEventListener('pointercancel', onCropPointerUp);
 
-        if (state.avatarCrop) state.avatarCrop.isDragging = false;
-
+        if (dom.avatarCropViewport) dom.avatarCropViewport.classList.remove('is-dragging');
+        if (dom.avatarCropStageContainer) dom.avatarCropStageContainer.classList.remove('is-dragging');
       };
 
+      dom.avatarCropViewport.addEventListener('pointerdown', onCropPointerDown);
+      if (dom.avatarCropStageContainer) {
+        dom.avatarCropStageContainer.addEventListener('pointerdown', onCropPointerDown);
+      }
 
+      // Prevent native browser image drag-and-drop
+      dom.avatarCropViewport.addEventListener('dragstart', (e) => e.preventDefault());
+      if (dom.avatarCropStageContainer) {
+        dom.avatarCropStageContainer.addEventListener('dragstart', (e) => e.preventDefault());
+      }
+      if (dom.avatarCropImage) {
+        dom.avatarCropImage.addEventListener('dragstart', (e) => e.preventDefault());
+      }
 
-      dom.avatarCropViewport.addEventListener('mousedown', (e) => onPointerStart(e.clientX, e.clientY));
-
-      window.addEventListener('mousemove', (e) => onPointerMove(e.clientX, e.clientY));
-
-      window.addEventListener('mouseup', onPointerEnd);
-
-
-
-      dom.avatarCropViewport.addEventListener('touchstart', (e) => {
-
-        if (e.touches.length === 1) onPointerStart(e.touches[0].clientX, e.touches[0].clientY);
-
-      }, { passive: true });
-
-      window.addEventListener('touchmove', (e) => {
-
-        if (e.touches.length === 1) onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
-
-      }, { passive: true });
-
-      window.addEventListener('touchend', onPointerEnd);
-
+      // Smooth mouse wheel zoom support
+      dom.avatarCropViewport.addEventListener('wheel', (e) => {
+        if (!state.avatarCrop) return;
+        e.preventDefault();
+        const zoomStep = e.deltaY < 0 ? 0.08 : -0.08;
+        const newZoom = Math.max(1, Math.min(3, state.avatarCrop.zoom + zoomStep));
+        if (Math.abs(newZoom - state.avatarCrop.zoom) > 0.001) {
+          state.avatarCrop.zoom = Math.round(newZoom * 100) / 100;
+          if (dom.avatarZoomSlider) {
+            dom.avatarZoomSlider.value = state.avatarCrop.zoom;
+            const min = parseFloat(dom.avatarZoomSlider.min) || 1;
+            const max = parseFloat(dom.avatarZoomSlider.max) || 3;
+            const pct = Math.max(0, Math.min(100, ((state.avatarCrop.zoom - min) / (max - min)) * 100));
+            dom.avatarZoomSlider.style.background = `linear-gradient(to right, #9373C8 0%, #9373C8 ${pct}%, #E8E2F2 ${pct}%, #E8E2F2 100%)`;
+          }
+          clampCropOffsets();
+          updateCropTransform();
+        }
+      }, { passive: false });
     }
-
-
 
     if (dom.avatarZoomSlider) {
       dom.avatarZoomSlider.addEventListener('input', (e) => {
         if (!state.avatarCrop) return;
         state.avatarCrop.zoom = parseFloat(e.target.value) || 1;
+        clampCropOffsets();
         updateCropTransform();
         const val = parseFloat(e.target.value) || 1;
         const min = parseFloat(e.target.min) || 1;
@@ -17394,6 +17451,92 @@
 
 
     renderHabits();
+    window.quickHabitCategoryDropdown = setupCategoryDropdown({
+      wrapId: 'quickHabitDropdownWrap',
+      triggerBtnId: 'quickHabitCategoryBtn',
+      menuId: 'quickHabitCategoryMenu',
+      searchInputId: 'quickHabitCategorySearch',
+      clearBtnId: 'quickHabitCategoryClear',
+      optionsListId: 'quickHabitCategoryOptions',
+      selectId: 'quickHabitCategory'
+    });
+
+    window.modalHabitCategoryDropdown = setupCategoryDropdown({
+      wrapId: 'modalHabitDropdownWrap',
+      triggerBtnId: 'modalHabitCategoryBtn',
+      menuId: 'modalHabitCategoryMenu',
+      searchInputId: 'modalHabitCategorySearch',
+      clearBtnId: 'modalHabitCategoryClear',
+      optionsListId: 'modalHabitCategoryOptions',
+      selectId: 'modalHabitCategory'
+    });
+
+    window.modalHabitFrequencyDropdown = setupTaskDropdown({
+      wrapId: 'modalHabitFrequencyWrap',
+      triggerBtnId: 'modalHabitFrequencyBtn',
+      menuId: 'modalHabitFrequencyMenu',
+      optionsListId: 'modalHabitFrequencyOptions',
+      selectId: 'modalHabitFrequency',
+      type: 'frequency'
+    });
+
+    window.addTaskCategoryDropdown = setupTaskDropdown({
+      wrapId: 'addTaskCategoryWrap',
+      triggerBtnId: 'addTaskCategoryBtn',
+      menuId: 'addTaskCategoryMenu',
+      optionsListId: 'addTaskCategoryOptions',
+      selectId: 'addTaskCategory',
+      type: 'category'
+    });
+
+    window.addTaskPriorityDropdown = setupTaskDropdown({
+      wrapId: 'addTaskPriorityWrap',
+      triggerBtnId: 'addTaskPriorityBtn',
+      menuId: 'addTaskPriorityMenu',
+      optionsListId: 'addTaskPriorityOptions',
+      selectId: 'addTaskPriority',
+      type: 'priority'
+    });
+
+    window.editTaskCategoryDropdown = setupTaskDropdown({
+      wrapId: 'editTaskCategoryWrap',
+      triggerBtnId: 'editTaskCategoryBtn',
+      menuId: 'editTaskCategoryMenu',
+      optionsListId: 'editTaskCategoryOptions',
+      selectId: 'editTaskCategory',
+      type: 'category'
+    });
+
+    window.editTaskPriorityDropdown = setupTaskDropdown({
+      wrapId: 'editTaskPriorityWrap',
+      triggerBtnId: 'editTaskPriorityBtn',
+      menuId: 'editTaskPriorityMenu',
+      optionsListId: 'editTaskPriorityOptions',
+      selectId: 'editTaskPriority',
+      type: 'priority'
+    });
+
+    window.addTaskDatePicker = setupDatePicker({
+      wrapId: 'addTaskDatePickerWrap',
+      triggerBtnId: 'addTaskDeadlineBtn',
+      popoverId: 'addTaskDatePickerPopover',
+      displayId: 'addTaskDeadlineDisplay',
+      clearBtnId: 'addTaskDeadlineClear',
+      inputId: 'addTaskDeadline'
+    });
+
+    window.editTaskDatePicker = setupDatePicker({
+      wrapId: 'editTaskDatePickerWrap',
+      triggerBtnId: 'editTaskDeadlineBtn',
+      popoverId: 'editTaskDatePickerPopover',
+      displayId: 'editTaskDeadlineDisplay',
+      clearBtnId: 'editTaskDeadlineClear',
+      inputId: 'editTaskDeadline'
+    });
+
+    bindInputAutoSync(document.getElementById('addTaskDeadline'), window.addTaskDatePicker);
+    bindInputAutoSync(document.getElementById('editTaskDeadline'), window.editTaskDatePicker);
+
 
 
 
@@ -17513,6 +17656,16 @@
 
     window.handleAiPrompt = handleAiPrompt;
 
+    window.initCropModal = initCropModal;
+
+    window.closeAvatarCropModal = closeAvatarCropModal;
+
+    window.saveCroppedAvatar = saveCroppedAvatar;
+    window.openEditProfileModal = openEditProfileModal;
+    window.closeEditProfileModal = closeEditProfileModal;
+    window.openAiHabitPreviewModal = openAiHabitPreviewModal;
+    window.addNewHabit = addNewHabit;
+
     console.log('UNSTUCK Functional Dashboard upgraded & initialized successfully.');
 
 
@@ -17524,6 +17677,1136 @@
 
 
 
+
+  
+  // =========================================================================
+  // Custom Category Dropdown Implementation (12 Categories)
+  // =========================================================================
+  function setupCategoryDropdown({
+    wrapId,
+    triggerBtnId,
+    menuId,
+    searchInputId,
+    clearBtnId,
+    optionsListId,
+    selectId
+  }) {
+    const wrap = document.getElementById(wrapId);
+    const triggerBtn = document.getElementById(triggerBtnId);
+    const menu = document.getElementById(menuId);
+    const searchInput = document.getElementById(searchInputId);
+    const clearBtn = document.getElementById(clearBtnId);
+    const optionsList = document.getElementById(optionsListId);
+    const select = document.getElementById(selectId);
+
+    if (!wrap || !triggerBtn || !menu || !optionsList || !select) return null;
+
+    let highlightedIndex = -1;
+
+    function renderOptions(filterText = '') {
+      const q = filterText.toLowerCase().trim();
+      const filtered = HABIT_CATEGORIES_LIST.filter(c =>
+        !q || c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)
+      );
+
+      optionsList.innerHTML = '';
+      highlightedIndex = -1;
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'category-empty-msg';
+        empty.textContent = 'No categories found';
+        optionsList.appendChild(empty);
+        return;
+      }
+
+      filtered.forEach((cat, idx) => {
+        const item = document.createElement('div');
+        item.className = 'category-option-item';
+        item.setAttribute('role', 'option');
+        item.setAttribute('data-value', cat.id);
+        const isSelected = select.value === cat.id;
+        item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+        if (isSelected) item.classList.add('selected');
+
+        item.innerHTML = `
+          <div class="category-option-main">
+            <span class="category-option-icon ${cat.themeClass}">
+              <i data-lucide="${cat.icon}"></i>
+            </span>
+            <span class="category-option-name">${escapeHtml(cat.name)}</span>
+          </div>
+          <i data-lucide="check" class="category-check-icon"></i>
+        `;
+
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectCategory(cat.id);
+          closeDropdown();
+          triggerBtn.focus();
+        });
+
+        item.addEventListener('mouseenter', () => {
+          setHighlightedIndex(idx);
+        });
+
+        optionsList.appendChild(item);
+      });
+
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons({ root: optionsList });
+      }
+    }
+
+    function setHighlightedIndex(idx) {
+      const items = optionsList.querySelectorAll('.category-option-item');
+      items.forEach((it, i) => {
+        if (i === idx) {
+          it.classList.add('highlighted');
+          it.scrollIntoView({ block: 'nearest' });
+        } else {
+          it.classList.remove('highlighted');
+        }
+      });
+      highlightedIndex = idx;
+    }
+
+    function selectCategory(catId) {
+      const cat = HABIT_CATEGORIES_LIST.find(c => c.id === catId) || HABIT_CATEGORIES_LIST[0];
+      select.value = cat.id;
+
+      const triggerContent = triggerBtn.querySelector('.category-trigger-content');
+      if (triggerContent) {
+        triggerContent.innerHTML = `
+          <span class="category-trigger-icon ${cat.themeClass}">
+            <i data-lucide="${cat.icon}"></i>
+          </span>
+          <span class="category-trigger-label">${escapeHtml(cat.name)}</span>
+        `;
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons({ root: triggerContent });
+        }
+      }
+
+      const items = optionsList.querySelectorAll('.category-option-item');
+      items.forEach(it => {
+        const val = it.getAttribute('data-value');
+        const isSel = val === cat.id;
+        it.setAttribute('aria-selected', isSel ? 'true' : 'false');
+        it.classList.toggle('selected', isSel);
+      });
+
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function updatePosition() {
+      const rect = triggerBtn.getBoundingClientRect();
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      const spaceBelow = viewportHeight - rect.bottom - 16;
+      const spaceAbove = rect.top - 16;
+
+      const openUpward = spaceBelow < 220 && spaceAbove > spaceBelow;
+      if (openUpward) {
+        menu.style.top = 'auto';
+        menu.style.bottom = 'calc(100% + 4px)';
+        if (optionsList) {
+          const avail = Math.max(90, spaceAbove - (searchInput ? 56 : 16));
+          optionsList.style.maxHeight = Math.min(180, avail) + 'px';
+        }
+      } else {
+        menu.style.top = 'calc(100% + 4px)';
+        menu.style.bottom = 'auto';
+        if (optionsList) {
+          const avail = Math.max(90, spaceBelow - (searchInput ? 56 : 16));
+          optionsList.style.maxHeight = Math.min(180, avail) + 'px';
+        }
+      }
+    }
+
+    function openDropdown() {
+      document.querySelectorAll('.custom-category-dropdown.is-open, .custom-task-dropdown.is-open').forEach(el => {
+        if (el !== wrap) {
+          el.classList.remove('is-open');
+          const col = el.closest('.task-dropdown-col');
+          if (col) col.classList.remove('dropdown-active');
+          const m = el.querySelector('.category-dropdown-menu, .task-dropdown-menu');
+          if (m) m.hidden = true;
+          const b = el.querySelector('.category-dropdown-trigger, .task-dropdown-trigger');
+          if (b) b.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      updatePosition();
+
+      wrap.classList.add('is-open');
+      const parentCol = wrap.closest('.task-dropdown-col');
+      if (parentCol) parentCol.classList.add('dropdown-active');
+
+      menu.hidden = false;
+      triggerBtn.setAttribute('aria-expanded', 'true');
+      if (searchInput) {
+        searchInput.value = '';
+        if (clearBtn) clearBtn.hidden = true;
+      }
+      renderOptions('');
+      if (searchInput) {
+        setTimeout(() => searchInput.focus(), 25);
+      }
+    }
+
+    function closeDropdown() {
+      wrap.classList.remove('is-open');
+      const parentCol = wrap.closest('.task-dropdown-col');
+      if (parentCol) parentCol.classList.remove('dropdown-active');
+
+      menu.hidden = true;
+      triggerBtn.setAttribute('aria-expanded', 'false');
+      highlightedIndex = -1;
+    }
+
+    function toggleDropdown() {
+      if (menu.hidden) {
+        openDropdown();
+      } else {
+        closeDropdown();
+      }
+    }
+
+    triggerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      toggleDropdown();
+    });
+
+    triggerBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (menu.hidden) {
+          e.preventDefault();
+          openDropdown();
+        }
+      }
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        const val = searchInput.value;
+        if (clearBtn) clearBtn.hidden = !val;
+        renderOptions(val);
+      });
+
+      searchInput.addEventListener('keydown', (e) => {
+        const items = optionsList.querySelectorAll('.category-option-item');
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (items.length > 0) {
+            setHighlightedIndex(0);
+            optionsList.focus();
+          }
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeDropdown();
+          triggerBtn.focus();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (items.length === 1 || highlightedIndex >= 0) {
+            const targetItem = items[highlightedIndex >= 0 ? highlightedIndex : 0];
+            if (targetItem) {
+              const val = targetItem.getAttribute('data-value');
+              selectCategory(val);
+              closeDropdown();
+              triggerBtn.focus();
+            }
+          }
+        }
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        searchInput.value = '';
+        clearBtn.hidden = true;
+        renderOptions('');
+        searchInput.focus();
+      });
+    }
+
+    optionsList.addEventListener('keydown', (e) => {
+      const items = Array.from(optionsList.querySelectorAll('.category-option-item'));
+      if (items.length === 0) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = highlightedIndex + 1 < items.length ? highlightedIndex + 1 : 0;
+        setHighlightedIndex(next);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (highlightedIndex <= 0 && searchInput) {
+          highlightedIndex = -1;
+          searchInput.focus();
+        } else {
+          const prev = highlightedIndex - 1 >= 0 ? highlightedIndex - 1 : items.length - 1;
+          setHighlightedIndex(prev);
+        }
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (highlightedIndex >= 0 && items[highlightedIndex]) {
+          const val = items[highlightedIndex].getAttribute('data-value');
+          selectCategory(val);
+          closeDropdown();
+          triggerBtn.focus();
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDropdown();
+        triggerBtn.focus();
+      } else if (e.key === 'Tab') {
+        closeDropdown();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!wrap.contains(e.target)) {
+        closeDropdown();
+      }
+    });
+
+    const parentModal = wrap.closest('.modal-card') || wrap.closest('.modal-backdrop');
+    if (parentModal) {
+      parentModal.addEventListener('click', (e) => {
+        if (!wrap.contains(e.target)) {
+          closeDropdown();
+        }
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !menu.hidden) {
+        closeDropdown();
+        triggerBtn.focus();
+      }
+    });
+
+    renderOptions('');
+    selectCategory(select.value || 'wellness');
+
+    return {
+      syncFromSelect: () => {
+        selectCategory(select.value || 'wellness');
+      },
+      selectCategory,
+      closeDropdown
+    };
+  }
+
+  // =========================================================================
+  // Custom Task Dropdown Implementation (Category & Priority)
+  // =========================================================================
+  const TASK_CATEGORIES_LIST = [
+    { id: 'learning', name: 'Learning', icon: 'book-open', themeClass: 'cat-learning-theme' },
+    { id: 'coding', name: 'Coding', icon: 'code', themeClass: 'cat-productivity-theme' },
+    { id: 'work', name: 'Work', icon: 'briefcase', themeClass: 'cat-productivity-theme' },
+    { id: 'personal', name: 'Personal', icon: 'user', themeClass: 'cat-personal-growth-theme' },
+    { id: 'health', name: 'Health', icon: 'heart', themeClass: 'cat-health-theme' },
+    { id: 'fitness', name: 'Fitness', icon: 'dumbbell', themeClass: 'cat-fitness-theme' },
+    { id: 'reading', name: 'Reading', icon: 'book-open', themeClass: 'cat-learning-theme' },
+    { id: 'planning', name: 'Planning', icon: 'compass', themeClass: 'cat-productivity-theme' },
+    { id: 'creativity', name: 'Creativity', icon: 'palette', themeClass: 'cat-creativity-theme' },
+    { id: 'finance', name: 'Finance', icon: 'wallet', themeClass: 'cat-finance-theme' },
+    { id: 'wellness', name: 'Wellness', icon: 'sparkles', themeClass: 'cat-wellness-theme' }
+  ];
+
+  const TASK_PRIORITIES_LIST = [
+    { id: 'low', name: 'Low', dotClass: 'priority-dot-low' },
+    { id: 'medium', name: 'Medium', dotClass: 'priority-dot-medium' },
+    { id: 'high', name: 'High', dotClass: 'priority-dot-high' }
+  ];
+
+  const HABIT_FREQUENCIES_LIST = [
+    { id: 'daily', name: 'Every Day', icon: 'calendar', themeClass: 'cat-wellness-theme' },
+    { id: 'weekdays', name: 'Weekdays', icon: 'briefcase', themeClass: 'cat-productivity-theme' },
+    { id: 'weekends', name: 'Weekends', icon: 'sun', themeClass: 'cat-creativity-theme' }
+  ];
+
+  function setupTaskDropdown({
+    wrapId,
+    triggerBtnId,
+    menuId,
+    optionsListId,
+    selectId,
+    type // 'category', 'priority', or 'frequency'
+  }) {
+    const wrap = document.getElementById(wrapId);
+    const triggerBtn = document.getElementById(triggerBtnId);
+    const menu = document.getElementById(menuId);
+    const optionsList = document.getElementById(optionsListId);
+    const select = document.getElementById(selectId);
+
+    if (!wrap || !triggerBtn || !menu || !optionsList || !select) return null;
+
+    let itemsList;
+    let defaultVal;
+    if (type === 'priority') {
+      itemsList = TASK_PRIORITIES_LIST;
+      defaultVal = 'medium';
+    } else if (type === 'frequency') {
+      itemsList = HABIT_FREQUENCIES_LIST;
+      defaultVal = 'daily';
+    } else {
+      itemsList = TASK_CATEGORIES_LIST;
+      defaultVal = 'learning';
+    }
+    let highlightedIndex = -1;
+
+    function renderOptions() {
+      optionsList.innerHTML = '';
+      highlightedIndex = -1;
+
+      const currentVal = (type === 'priority')
+        ? normalizePriority(select.value)
+        : (select.value || '').trim().toLowerCase();
+
+      itemsList.forEach((itemData, idx) => {
+        const item = document.createElement('div');
+        item.className = 'task-option-item';
+        item.setAttribute('role', 'option');
+        item.setAttribute('data-value', itemData.id);
+        const isSelected = itemData.id === currentVal;
+        item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+        if (isSelected) item.classList.add('selected');
+
+        if (type === 'priority') {
+          item.innerHTML = `
+            <div class="task-option-main">
+              <span class="task-priority-dot-wrap">
+                <span class="priority-dot ${itemData.dotClass}" aria-hidden="true"></span>
+              </span>
+              <span class="task-option-name">${escapeHtml(itemData.name)}</span>
+            </div>
+            <i data-lucide="check" class="task-check-icon"></i>
+          `;
+        } else {
+          item.innerHTML = `
+            <div class="task-option-main">
+              <span class="task-option-icon ${itemData.themeClass}">
+                <i data-lucide="${itemData.icon}"></i>
+              </span>
+              <span class="task-option-name">${escapeHtml(itemData.name)}</span>
+            </div>
+            <i data-lucide="check" class="task-check-icon"></i>
+          `;
+        }
+
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectValue(itemData.id);
+          closeDropdown();
+          triggerBtn.focus();
+        });
+
+        item.addEventListener('mouseenter', () => {
+          setHighlightedIndex(idx);
+        });
+
+        optionsList.appendChild(item);
+      });
+
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons({ root: optionsList });
+      }
+    }
+
+    function setHighlightedIndex(idx) {
+      const items = optionsList.querySelectorAll('.task-option-item');
+      items.forEach((it, i) => {
+        if (i === idx) {
+          it.classList.add('highlighted');
+          it.scrollIntoView({ block: 'nearest' });
+        } else {
+          it.classList.remove('highlighted');
+        }
+      });
+      highlightedIndex = idx;
+    }
+
+    function selectValue(val) {
+      let found;
+      if (type === 'priority') {
+        const cleanVal = normalizePriority(val);
+        found = itemsList.find(c => c.id === cleanVal) || itemsList[1];
+      } else if (type === 'frequency') {
+        const cleanVal = (val || '').trim().toLowerCase();
+        found = itemsList.find(c => c.id === cleanVal) || itemsList[0];
+      } else {
+        const cleanVal = typeof val === 'string' ? val.trim().toLowerCase() : '';
+        found = itemsList.find(c => c.id.toLowerCase() === cleanVal) || itemsList[0];
+      }
+      select.value = found.id;
+
+      const triggerContent = triggerBtn.querySelector('.task-trigger-content');
+      if (triggerContent) {
+        if (type === 'priority') {
+          triggerContent.innerHTML = `
+            <span class="task-priority-dot-wrap">
+              <span class="priority-dot ${found.dotClass}" aria-hidden="true"></span>
+            </span>
+            <span class="task-trigger-label">${escapeHtml(found.name)}</span>
+          `;
+        } else {
+          triggerContent.innerHTML = `
+            <span class="task-trigger-icon ${found.themeClass}">
+              <i data-lucide="${found.icon}"></i>
+            </span>
+            <span class="task-trigger-label">${escapeHtml(found.name)}</span>
+          `;
+        }
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons({ root: triggerContent });
+        }
+      }
+
+      const items = optionsList.querySelectorAll('.task-option-item');
+      items.forEach(it => {
+        const itemVal = it.getAttribute('data-value');
+        const isSel = itemVal === found.id;
+        it.setAttribute('aria-selected', isSel ? 'true' : 'false');
+        it.classList.toggle('selected', isSel);
+      });
+
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function updatePosition() {
+      const rect = triggerBtn.getBoundingClientRect();
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      const spaceBelow = viewportHeight - rect.bottom - 16;
+      const spaceAbove = rect.top - 16;
+
+      const openUpward = spaceBelow < 200 && spaceAbove > spaceBelow;
+      if (openUpward) {
+        menu.style.top = 'auto';
+        menu.style.bottom = 'calc(100% + 4px)';
+        if (optionsList) {
+          const avail = Math.max(80, spaceAbove - 24);
+          optionsList.style.maxHeight = Math.min(180, avail) + 'px';
+        }
+      } else {
+        menu.style.top = 'calc(100% + 4px)';
+        menu.style.bottom = 'auto';
+        if (optionsList) {
+          const avail = Math.max(80, spaceBelow - 24);
+          optionsList.style.maxHeight = Math.min(180, avail) + 'px';
+        }
+      }
+    }
+
+    function openDropdown() {
+      document.querySelectorAll('.custom-task-dropdown.is-open, .custom-category-dropdown.is-open').forEach(el => {
+        if (el !== wrap) {
+          el.classList.remove('is-open');
+          const col = el.closest('.task-dropdown-col');
+          if (col) col.classList.remove('dropdown-active');
+          const m = el.querySelector('.task-dropdown-menu, .category-dropdown-menu');
+          if (m) m.hidden = true;
+          const b = el.querySelector('.task-dropdown-trigger, .category-dropdown-trigger');
+          if (b) b.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      updatePosition();
+
+      wrap.classList.add('is-open');
+      const parentCol = wrap.closest('.task-dropdown-col');
+      if (parentCol) parentCol.classList.add('dropdown-active');
+
+      menu.hidden = false;
+      triggerBtn.setAttribute('aria-expanded', 'true');
+      renderOptions();
+
+      const currentVal = (type === 'priority')
+        ? normalizePriority(select.value)
+        : (select.value || '').trim().toLowerCase();
+      const currIdx = itemsList.findIndex(c => c.id === currentVal);
+      if (currIdx >= 0) {
+        setHighlightedIndex(currIdx);
+      }
+      optionsList.focus();
+    }
+
+    function closeDropdown() {
+      wrap.classList.remove('is-open');
+      const parentCol = wrap.closest('.task-dropdown-col');
+      if (parentCol) parentCol.classList.remove('dropdown-active');
+
+      menu.hidden = true;
+      triggerBtn.setAttribute('aria-expanded', 'false');
+      highlightedIndex = -1;
+    }
+
+    function toggleDropdown() {
+      if (menu.hidden) {
+        openDropdown();
+      } else {
+        closeDropdown();
+      }
+    }
+
+    triggerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      toggleDropdown();
+    });
+
+    triggerBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (menu.hidden) {
+          openDropdown();
+        } else {
+          closeDropdown();
+        }
+      }
+    });
+
+    optionsList.addEventListener('keydown', (e) => {
+      const items = Array.from(optionsList.querySelectorAll('.task-option-item'));
+      if (items.length === 0) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = highlightedIndex + 1 < items.length ? highlightedIndex + 1 : 0;
+        setHighlightedIndex(next);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prev = highlightedIndex - 1 >= 0 ? highlightedIndex - 1 : items.length - 1;
+        setHighlightedIndex(prev);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (highlightedIndex >= 0 && items[highlightedIndex]) {
+          const val = items[highlightedIndex].getAttribute('data-value');
+          selectValue(val);
+          closeDropdown();
+          triggerBtn.focus();
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDropdown();
+        triggerBtn.focus();
+      } else if (e.key === 'Tab') {
+        closeDropdown();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!wrap.contains(e.target)) {
+        closeDropdown();
+      }
+    });
+
+    const parentModal = wrap.closest('.modal-card') || wrap.closest('.modal-backdrop');
+    if (parentModal) {
+      parentModal.addEventListener('click', (e) => {
+        if (!wrap.contains(e.target)) {
+          closeDropdown();
+        }
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !menu.hidden) {
+        closeDropdown();
+        triggerBtn.focus();
+      }
+    });
+
+    renderOptions();
+    selectValue(select.value || defaultVal);
+
+    return {
+      syncFromSelect: () => {
+        selectValue(select.value || defaultVal);
+      },
+      selectValue,
+      closeDropdown
+    };
+  }
+
+
+  // =========================================================================
+  // Custom Date Picker Implementation
+  // =========================================================================
+  function bindInputAutoSync(inputEl, datePickerInstance) {
+    if (!inputEl) return;
+    let internalVal = inputEl.value;
+    try {
+      Object.defineProperty(inputEl, 'value', {
+        get() {
+          return internalVal;
+        },
+        set(newVal) {
+          internalVal = (newVal && typeof newVal === 'string') ? newVal.trim() : '';
+          inputEl.setAttribute('value', internalVal);
+          if (datePickerInstance && typeof datePickerInstance.syncFromInput === 'function') {
+            datePickerInstance.syncFromInput();
+          }
+        },
+        configurable: true
+      });
+    } catch (e) {
+      // Fallback if property define fails
+    }
+  }
+
+  function setupDatePicker({
+    wrapId,
+    triggerBtnId,
+    popoverId,
+    displayId,
+    clearBtnId,
+    inputId
+  }) {
+    const wrap = document.getElementById(wrapId);
+    const triggerBtn = document.getElementById(triggerBtnId);
+    const popover = document.getElementById(popoverId);
+    const displayLabel = document.getElementById(displayId);
+    const clearBtn = document.getElementById(clearBtnId);
+    const hiddenInput = document.getElementById(inputId);
+
+    if (!wrap || !triggerBtn || !popover || !displayLabel || !hiddenInput) return null;
+
+    const MONTH_NAMES = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const WEEKDAY_NAMES = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+    function parseYMD(str) {
+      if (!str || typeof str !== 'string') return null;
+      const parts = str.trim().split('-');
+      if (parts.length !== 3) return null;
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10) - 1;
+      const d = parseInt(parts[2], 10);
+      if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+      return { year: y, month: m, day: d };
+    }
+
+    function formatYMD(y, m, d) {
+      const mm = String(m + 1).padStart(2, '0');
+      const dd = String(d).padStart(2, '0');
+      return `${y}-${mm}-${dd}`;
+    }
+
+    function formatDisplayDate(y, m, d) {
+      return `${SHORT_MONTHS[m]} ${d}, ${y}`;
+    }
+
+    function getLocalToday() {
+      const now = new Date();
+      return { year: now.getFullYear(), month: now.getMonth(), day: now.getDate() };
+    }
+
+    function isSameDate(d1, d2) {
+      if (!d1 || !d2) return false;
+      return d1.year === d2.year && d1.month === d2.month && d1.day === d2.day;
+    }
+
+    let selectedDate = parseYMD(hiddenInput.value);
+    let viewDate = selectedDate ? { year: selectedDate.year, month: selectedDate.month } : getLocalToday();
+    let focusedDate = selectedDate ? { ...selectedDate } : getLocalToday();
+
+    function updateDisplay() {
+      if (selectedDate) {
+        displayLabel.textContent = formatDisplayDate(selectedDate.year, selectedDate.month, selectedDate.day);
+        displayLabel.classList.add('has-value');
+        if (clearBtn) clearBtn.hidden = false;
+      } else {
+        displayLabel.textContent = 'Select deadline...';
+        displayLabel.classList.remove('has-value');
+        if (clearBtn) clearBtn.hidden = true;
+      }
+    }
+
+    function renderCalendar() {
+      const today = getLocalToday();
+      const currentYear = viewDate.year;
+      const currentMonth = viewDate.month;
+
+      const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay(); // 0 = Sun
+      const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+      const daysInPrevMonth = new Date(currentYear, currentMonth, 0).getDate();
+
+      let headerHtml = `
+        <div class="datepicker-header">
+          <button type="button" class="datepicker-nav-btn prev-month" aria-label="Previous month">
+            <i data-lucide="chevron-left"></i>
+          </button>
+          <div class="datepicker-month-year" aria-live="polite">
+            ${MONTH_NAMES[currentMonth]} ${currentYear}
+          </div>
+          <button type="button" class="datepicker-nav-btn next-month" aria-label="Next month">
+            <i data-lucide="chevron-right"></i>
+          </button>
+        </div>
+      `;
+
+      let weekdaysHtml = `<div class="datepicker-weekdays-row" role="row">`;
+      WEEKDAY_NAMES.forEach(w => {
+        weekdaysHtml += `<div class="datepicker-weekday" role="columnheader">${w}</div>`;
+      });
+      weekdaysHtml += `</div>`;
+
+      let daysHtml = `<div class="datepicker-days-grid" role="grid" tabindex="-1">`;
+
+      // Previous month trailing days
+      for (let i = firstDayOfMonth - 1; i >= 0; i--) {
+        const d = daysInPrevMonth - i;
+        const prevMonth = currentMonth === 0 ? 11 : currentMonth - 1;
+        const prevYear = currentMonth === 0 ? currentYear - 1 : currentYear;
+        const cellDate = { year: prevYear, month: prevMonth, day: d };
+        const ymd = formatYMD(prevYear, prevMonth, d);
+        const isSel = isSameDate(cellDate, selectedDate);
+        const isTod = isSameDate(cellDate, today);
+
+        daysHtml += `
+          <button type="button" class="datepicker-day-cell other-month ${isSel ? 'is-selected' : ''} ${isTod ? 'is-today' : ''}"
+            data-date="${ymd}" data-year="${prevYear}" data-month="${prevMonth}" data-day="${d}"
+            role="gridcell" aria-label="${formatDisplayDate(prevYear, prevMonth, d)}">
+            ${d}
+          </button>
+        `;
+      }
+
+      // Current month days
+      for (let d = 1; d <= daysInCurrentMonth; d++) {
+        const cellDate = { year: currentYear, month: currentMonth, day: d };
+        const ymd = formatYMD(currentYear, currentMonth, d);
+        const isSel = isSameDate(cellDate, selectedDate);
+        const isTod = isSameDate(cellDate, today);
+
+        daysHtml += `
+          <button type="button" class="datepicker-day-cell ${isSel ? 'is-selected' : ''} ${isTod ? 'is-today' : ''}"
+            data-date="${ymd}" data-year="${currentYear}" data-month="${currentMonth}" data-day="${d}"
+            role="gridcell" aria-label="${formatDisplayDate(currentYear, currentMonth, d)}"
+            tabindex="${isSameDate(cellDate, focusedDate) ? '0' : '-1'}">
+            ${d}
+          </button>
+        `;
+      }
+
+      // Next month leading days
+      const totalCellsSoFar = firstDayOfMonth + daysInCurrentMonth;
+      const targetTotal = totalCellsSoFar <= 35 ? 35 : 42;
+      const remainingDays = targetTotal - totalCellsSoFar;
+      for (let d = 1; d <= remainingDays; d++) {
+        const nextMonth = currentMonth === 11 ? 0 : currentMonth + 1;
+        const nextYear = currentMonth === 11 ? currentYear + 1 : currentYear;
+        const cellDate = { year: nextYear, month: nextMonth, day: d };
+        const ymd = formatYMD(nextYear, nextMonth, d);
+        const isSel = isSameDate(cellDate, selectedDate);
+        const isTod = isSameDate(cellDate, today);
+
+        daysHtml += `
+          <button type="button" class="datepicker-day-cell other-month ${isSel ? 'is-selected' : ''} ${isTod ? 'is-today' : ''}"
+            data-date="${ymd}" data-year="${nextYear}" data-month="${nextMonth}" data-day="${d}"
+            role="gridcell" aria-label="${formatDisplayDate(nextYear, nextMonth, d)}">
+            ${d}
+          </button>
+        `;
+      }
+
+      daysHtml += `</div>`;
+
+      // Footer: Clear & Today
+      const footerHtml = `
+        <div class="datepicker-footer">
+          <button type="button" class="datepicker-footer-btn clear-action" aria-label="Clear deadline">Clear</button>
+          <button type="button" class="datepicker-footer-btn today-action" aria-label="Select today">Today</button>
+        </div>
+      `;
+
+      popover.innerHTML = headerHtml + weekdaysHtml + daysHtml + footerHtml;
+
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons({ root: popover });
+      }
+
+      // Wire up inner events
+      const prevBtn = popover.querySelector('.prev-month');
+      if (prevBtn) {
+        prevBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          changeMonth(-1);
+        });
+      }
+
+      const nextBtn = popover.querySelector('.next-month');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          changeMonth(1);
+        });
+      }
+
+      popover.querySelectorAll('.datepicker-day-cell').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const y = parseInt(btn.dataset.year, 10);
+          const m = parseInt(btn.dataset.month, 10);
+          const d = parseInt(btn.dataset.day, 10);
+          selectDate(y, m, d);
+        });
+      });
+
+      const clearActionBtn = popover.querySelector('.clear-action');
+      if (clearActionBtn) {
+        clearActionBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          clearDate();
+        });
+      }
+
+      const todayActionBtn = popover.querySelector('.today-action');
+      if (todayActionBtn) {
+        todayActionBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const t = getLocalToday();
+          selectDate(t.year, t.month, t.day);
+        });
+      }
+    }
+
+    function changeMonth(delta) {
+      let m = viewDate.month + delta;
+      let y = viewDate.year;
+      if (m < 0) {
+        m = 11;
+        y--;
+      } else if (m > 11) {
+        m = 0;
+        y++;
+      }
+      viewDate = { year: y, month: m };
+      focusedDate = { year: y, month: m, day: 1 };
+      renderCalendar();
+      updatePosition();
+    }
+
+    function selectDate(y, m, d) {
+      selectedDate = { year: y, month: m, day: d };
+      viewDate = { year: y, month: m };
+      focusedDate = { year: y, month: m, day: d };
+
+      const ymd = formatYMD(y, m, d);
+      hiddenInput.value = ymd;
+      hiddenInput.dispatchEvent(new Event('change', { bubbles: true }));
+      hiddenInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+      updateDisplay();
+      closeDatePicker();
+      triggerBtn.focus();
+    }
+
+    function clearDate() {
+      selectedDate = null;
+      hiddenInput.value = '';
+      hiddenInput.dispatchEvent(new Event('change', { bubbles: true }));
+      hiddenInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+      updateDisplay();
+      closeDatePicker();
+      triggerBtn.focus();
+    }
+
+    function updatePosition() {
+      const rect = triggerBtn.getBoundingClientRect();
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      const spaceBelow = viewportHeight - rect.bottom;
+      const spaceAbove = rect.top;
+
+      const popoverHeight = 330;
+      const openUpward = spaceBelow < popoverHeight && spaceAbove > spaceBelow;
+
+      if (openUpward) {
+        popover.style.top = 'auto';
+        popover.style.bottom = 'calc(100% + 6px)';
+      } else {
+        popover.style.top = 'calc(100% + 6px)';
+        popover.style.bottom = 'auto';
+      }
+
+      popover.style.left = 'auto';
+      popover.style.right = '0';
+    }
+
+    function openDatePicker() {
+      document.querySelectorAll('.custom-task-dropdown.is-open, .custom-category-dropdown.is-open, .custom-datepicker-wrap.is-open').forEach(el => {
+        if (el !== wrap) {
+          el.classList.remove('is-open');
+          const col = el.closest('.task-dropdown-col');
+          if (col) col.classList.remove('dropdown-active');
+          const p = el.querySelector('.datepicker-popover, .task-dropdown-menu, .category-dropdown-menu');
+          if (p) p.hidden = true;
+          const b = el.querySelector('.datepicker-trigger-btn, .task-dropdown-trigger, .category-dropdown-trigger');
+          if (b) b.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      selectedDate = parseYMD(hiddenInput.value);
+      viewDate = selectedDate ? { year: selectedDate.year, month: selectedDate.month } : getLocalToday();
+      focusedDate = selectedDate ? { ...selectedDate } : getLocalToday();
+
+      renderCalendar();
+      updatePosition();
+
+      wrap.classList.add('is-open');
+      const parentCol = wrap.closest('.task-dropdown-col');
+      if (parentCol) parentCol.classList.add('dropdown-active');
+
+      popover.hidden = false;
+      triggerBtn.setAttribute('aria-expanded', 'true');
+
+      setTimeout(() => {
+        const targetCell = popover.querySelector('.datepicker-day-cell.is-selected') ||
+                           popover.querySelector('.datepicker-day-cell.is-today') ||
+                           popover.querySelector('.datepicker-day-cell:not(.other-month)');
+        if (targetCell) targetCell.focus();
+      }, 30);
+    }
+
+    function closeDatePicker() {
+      wrap.classList.remove('is-open');
+      const parentCol = wrap.closest('.task-dropdown-col');
+      if (parentCol) parentCol.classList.remove('dropdown-active');
+
+      popover.hidden = true;
+      triggerBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    function toggleDatePicker() {
+      if (popover.hidden) {
+        openDatePicker();
+      } else {
+        closeDatePicker();
+      }
+    }
+
+    triggerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      toggleDatePicker();
+    });
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        clearDate();
+      });
+    }
+
+    triggerBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (popover.hidden) openDatePicker();
+        else closeDatePicker();
+      }
+    });
+
+    popover.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDatePicker();
+        triggerBtn.focus();
+        return;
+      }
+
+      const activeElement = document.activeElement;
+      if (!activeElement || !activeElement.classList.contains('datepicker-day-cell')) return;
+
+      let y = parseInt(activeElement.dataset.year, 10);
+      let m = parseInt(activeElement.dataset.month, 10);
+      let d = parseInt(activeElement.dataset.day, 10);
+      let handled = false;
+
+      if (e.key === 'ArrowLeft') {
+        d--;
+        handled = true;
+      } else if (e.key === 'ArrowRight') {
+        d++;
+        handled = true;
+      } else if (e.key === 'ArrowUp') {
+        d -= 7;
+        handled = true;
+      } else if (e.key === 'ArrowDown') {
+        d += 7;
+        handled = true;
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectDate(y, m, d);
+        return;
+      }
+
+      if (handled) {
+        e.preventDefault();
+        const newDate = new Date(y, m, d);
+        y = newDate.getFullYear();
+        m = newDate.getMonth();
+        d = newDate.getDate();
+
+        if (y !== viewDate.year || m !== viewDate.month) {
+          viewDate = { year: y, month: m };
+          focusedDate = { year: y, month: m, day: d };
+          renderCalendar();
+          updatePosition();
+          setTimeout(() => {
+            const nextCell = popover.querySelector(`.datepicker-day-cell[data-year="${y}"][data-month="${m}"][data-day="${d}"]`);
+            if (nextCell) nextCell.focus();
+          }, 20);
+        } else {
+          focusedDate = { year: y, month: m, day: d };
+          const nextCell = popover.querySelector(`.datepicker-day-cell[data-year="${y}"][data-month="${m}"][data-day="${d}"]`);
+          if (nextCell) nextCell.focus();
+        }
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!wrap.contains(e.target)) {
+        closeDatePicker();
+      }
+    });
+
+    const parentModal = wrap.closest('.modal-card') || wrap.closest('.modal-backdrop');
+    if (parentModal) {
+      parentModal.addEventListener('click', (e) => {
+        if (!wrap.contains(e.target)) {
+          closeDatePicker();
+        }
+      });
+    }
+
+    function syncFromInput() {
+      selectedDate = parseYMD(hiddenInput.value);
+      viewDate = selectedDate ? { year: selectedDate.year, month: selectedDate.month } : getLocalToday();
+      focusedDate = selectedDate ? { ...selectedDate } : getLocalToday();
+      updateDisplay();
+    }
+
+    syncFromInput();
+
+    return {
+      syncFromInput,
+      openDatePicker,
+      closeDatePicker,
+      selectDate,
+      clearDate,
+      getSelectedDate: () => selectedDate ? formatYMD(selectedDate.year, selectedDate.month, selectedDate.day) : null
+    };
+  }
+
+  window.setupDatePicker = setupDatePicker;
 
   // Run on DOM ready
 

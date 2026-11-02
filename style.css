@@ -39586,7 +39586,7 @@ a {
 
 
 
-  overflow: hidden !important;
+  overflow: visible !important;
 
 
 
@@ -40598,35 +40598,39 @@ a {
 
 
 
-.category-icon-box.cat-health, .category-icon-box.health { background-color: #CCFBF1 !important; color: #087F8C !important; }
+/* 12 Habit Categories: Distinct Lucide Icons & Accessible WCAG AA Colors */
+.category-icon-box.cat-wellness, .category-icon-box.wellness, .category-badge.cat-wellness { background-color: #EDE8F5 !important; color: #7E57C2 !important; }
+.category-icon-box.cat-focus, .category-icon-box.focus, .category-badge.cat-focus { background-color: #E0E7FF !important; color: #4338CA !important; }
+.category-icon-box.cat-health, .category-icon-box.health, .category-badge.cat-health { background-color: #CCFBF1 !important; color: #0F766E !important; }
+.category-icon-box.cat-learning, .category-icon-box.learning, .category-badge.cat-learning { background-color: #FEF3C7 !important; color: #B45309 !important; }
+.category-icon-box.cat-fitness, .category-icon-box.fitness, .category-badge.cat-fitness { background-color: #FFEDD5 !important; color: #C2410C !important; }
+.category-icon-box.cat-productivity, .category-icon-box.productivity, .category-badge.cat-productivity { background-color: #E0F2FE !important; color: #0369A1 !important; }
+.category-icon-box.cat-sleep, .category-icon-box.sleep, .category-badge.cat-sleep { background-color: #E8EAF6 !important; color: #3730A3 !important; }
+.category-icon-box.cat-finance, .category-icon-box.finance, .category-badge.cat-finance { background-color: #DCFCE7 !important; color: #15803D !important; }
+.category-icon-box.cat-creativity, .category-icon-box.creativity, .category-icon-box.cat-creative, .category-badge.cat-creativity, .category-badge.cat-creative { background-color: #FCE7F3 !important; color: #BE185D !important; }
+.category-icon-box.cat-social, .category-icon-box.social, .category-badge.cat-social { background-color: #F3E8FF !important; color: #7E22CE !important; }
+.category-icon-box.cat-digital-balance, .category-icon-box.digital-balance, .category-badge.cat-digital-balance { background-color: #E2E8F0 !important; color: #334155 !important; }
+.category-icon-box.cat-personal-growth, .category-icon-box.personal-growth, .category-badge.cat-personal-growth { background-color: #ECFDF5 !important; color: #047857 !important; }
 
+/* Legacy & Fallback Categories */
+.category-icon-box.cat-self-care, .category-badge.cat-self-care { background-color: #EDE8F5 !important; color: #7E57C2 !important; }
+.category-icon-box.cat-reading, .category-badge.cat-reading { background-color: #FEF3C7 !important; color: #B45309 !important; }
+.category-icon-box.cat-study, .category-badge.cat-study { background-color: #FEF3C7 !important; color: #B45309 !important; }
+.category-icon-box.cat-work, .category-badge.cat-work { background-color: #E0F2FE !important; color: #0369A1 !important; }
+.category-icon-box.cat-coding, .category-badge.cat-coding { background-color: #E0F2FE !important; color: #0369A1 !important; }
+.category-icon-box.cat-other, .category-icon-box.other, .category-badge.cat-other { background-color: #F1F5F9 !important; color: #66758A !important; }
 
-
-.category-icon-box.cat-fitness, .category-icon-box.fitness { background-color: #FFEDD5 !important; color: #EA580C !important; }
-
-
-
-.category-icon-box.cat-learning, .category-icon-box.learning { background-color: #FEF3C7 !important; color: #B96A08 !important; }
-
-
-
-.category-icon-box.cat-reading, .category-icon-box.reading { background-color: #E0F2FE !important; color: #0284C7 !important; }
-
-
-
-.category-icon-box.cat-focus, .category-icon-box.focus { background-color: #EDE8F5 !important; color: #9373C8 !important; }
-
-
-
-.category-icon-box.cat-wellness, .category-icon-box.wellness { background-color: #EDE8F5 !important; color: #9373C8 !important; }
-
-
-
-.category-icon-box.cat-self-care { background-color: #EDE8F5 !important; color: #9373C8 !important; }
-
-
-
-.category-icon-box.cat-other, .category-icon-box.other { background-color: #F1F5F9 !important; color: #66758A !important; }
+.category-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
 
 
 
@@ -49046,6 +49050,15 @@ a {
   overflow: hidden;
   box-shadow: inset 0 2px 6px rgba(36, 52, 77, 0.05);
   box-sizing: border-box;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.avatar-crop-stage-container:active,
+.avatar-crop-stage-container.is-dragging {
+  cursor: grabbing !important;
 }
 
 .avatar-crop-viewport {
@@ -49057,12 +49070,14 @@ a {
   overflow: hidden;
   cursor: grab;
   user-select: none;
+  -webkit-user-select: none;
   border-radius: 50%;
   touch-action: none;
 }
 
-.avatar-crop-viewport:active {
-  cursor: grabbing;
+.avatar-crop-viewport:active,
+.avatar-crop-viewport.is-dragging {
+  cursor: grabbing !important;
 }
 
 #avatarCropImage {
@@ -49074,6 +49089,8 @@ a {
   max-width: none;
   pointer-events: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 
 .avatar-crop-mask-circle {
@@ -49295,9 +49312,9 @@ a {
   }
 
   .avatar-crop-viewport {
-    width: 185px;
-    height: 185px;
-    transform: none;
+    width: 200px;
+    height: 200px;
+    transform: scale(1);
   }
 
   .avatar-crop-controls {
@@ -49335,3 +49352,1811 @@ a {
   }
 }
 
+
+
+/* ==========================================================================
+   WAYLO CUSTOM CATEGORY DROPDOWN SYSTEM
+   ========================================================================== */
+
+.hidden-accessible-select {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.custom-category-dropdown {
+  position: relative !important;
+  display: inline-block !important;
+  box-sizing: border-box !important;
+}
+
+#quickHabitDropdownWrap {
+  width: 128px !important;
+  min-width: 128px !important;
+  height: 32px !important;
+  flex-shrink: 0 !important;
+  position: relative !important;
+  z-index: 50 !important;
+}
+
+.category-dropdown-trigger {
+  width: 100% !important;
+  height: 32px !important;
+  padding: 0 8px !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  background-color: #FAF8F5 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+  box-sizing: border-box !important;
+  user-select: none !important;
+}
+
+.category-dropdown-trigger:hover {
+  background-color: #ffffff !important;
+  border-color: rgba(147, 115, 200, 0.7) !important;
+}
+
+.category-dropdown-trigger:focus-visible,
+.custom-category-dropdown.is-open .category-dropdown-trigger {
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  box-shadow: 0 0 0 2px rgba(147, 115, 200, 0.25) !important;
+  background-color: #ffffff !important;
+}
+
+.category-trigger-content {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+.category-trigger-label {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+}
+
+.category-trigger-chevron {
+  width: 13px !important;
+  height: 13px !important;
+  color: #66758A !important;
+  flex-shrink: 0 !important;
+  transition: transform 0.2s ease !important;
+}
+
+.custom-category-dropdown.is-open .category-trigger-chevron {
+  transform: rotate(180deg) !important;
+}
+
+.category-dropdown-menu {
+  position: absolute !important;
+  top: calc(100% + 4px) !important;
+  right: 0 !important;
+  width: 228px !important;
+  max-width: 280px !important;
+  background-color: #ffffff !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 10px 25px -5px rgba(36, 52, 77, 0.18), 0 8px 10px -6px rgba(36, 52, 77, 0.1) !important;
+  padding: 8px !important;
+  z-index: 1050 !important;
+  box-sizing: border-box !important;
+  animation: catDropdownFadeIn 0.15s ease-out !important;
+}
+
+@keyframes catDropdownFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.category-dropdown-menu[hidden] {
+  display: none !important;
+}
+
+.category-search-box {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  background-color: #FAF8F5 !important;
+  border: 1px solid rgba(183, 167, 216, 0.35) !important;
+  border-radius: 7px !important;
+  padding: 5px 8px !important;
+  margin-bottom: 6px !important;
+  box-sizing: border-box !important;
+  transition: border-color 0.15s ease !important;
+}
+
+.category-search-box:focus-within {
+  border-color: #9373C8 !important;
+  box-shadow: 0 0 0 1px rgba(147, 115, 200, 0.25) !important;
+  background-color: #ffffff !important;
+}
+
+.category-search-icon {
+  width: 13px !important;
+  height: 13px !important;
+  color: #66758A !important;
+  flex-shrink: 0 !important;
+}
+
+.category-search-input {
+  border: none !important;
+  background: transparent !important;
+  outline: none !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.8rem !important;
+  color: #24344D !important;
+  width: 100% !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.category-search-input::placeholder {
+  color: #8C99A8 !important;
+}
+
+.category-search-clear {
+  border: none !important;
+  background: transparent !important;
+  color: #8C99A8 !important;
+  font-size: 15px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  padding: 0 2px !important;
+}
+
+.category-search-clear:hover {
+  color: #24344D !important;
+}
+
+.category-options-list {
+  max-height: 230px !important;
+  overflow-y: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  padding-right: 2px !important;
+  outline: none !important;
+}
+
+.category-options-list::-webkit-scrollbar {
+  width: 5px !important;
+}
+
+.category-options-list::-webkit-scrollbar-track {
+  background: #FAF8F5 !important;
+  border-radius: 4px !important;
+}
+
+.category-options-list::-webkit-scrollbar-thumb {
+  background: rgba(147, 115, 200, 0.4) !important;
+  border-radius: 4px !important;
+}
+
+.category-options-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(147, 115, 200, 0.7) !important;
+}
+
+.category-option-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 6px 8px !important;
+  border-radius: 7px !important;
+  cursor: pointer !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
+  color: #24344D !important;
+  user-select: none !important;
+  transition: all 0.12s ease !important;
+}
+
+.category-option-item:hover,
+.category-option-item.highlighted {
+  background-color: #F4F1FA !important;
+  color: #7E57C2 !important;
+}
+
+.category-option-item.selected {
+  background-color: #EDE8F5 !important;
+  color: #7E57C2 !important;
+  font-weight: 600 !important;
+}
+
+.category-option-main {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+
+.category-option-name {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.category-check-icon {
+  width: 14px !important;
+  height: 14px !important;
+  color: #7E57C2 !important;
+  flex-shrink: 0 !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+.category-option-item.selected .category-check-icon {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.category-empty-msg {
+  padding: 14px 8px !important;
+  font-size: 0.8rem !important;
+  color: #66758A !important;
+  text-align: center !important;
+}
+
+/* Category Icons & Themes in Trigger / Option */
+.category-trigger-icon,
+.category-option-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 20px !important;
+  height: 20px !important;
+  border-radius: 5px !important;
+  flex-shrink: 0 !important;
+}
+
+.category-trigger-icon svg,
+.category-trigger-icon i,
+.category-option-icon svg,
+.category-option-icon i {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.cat-wellness-theme { background-color: #EDE8F5 !important; color: #7E57C2 !important; }
+.cat-focus-theme { background-color: #E0E7FF !important; color: #4338CA !important; }
+.cat-health-theme { background-color: #CCFBF1 !important; color: #0F766E !important; }
+.cat-learning-theme { background-color: #FEF3C7 !important; color: #B45309 !important; }
+.cat-fitness-theme { background-color: #FFEDD5 !important; color: #C2410C !important; }
+.cat-productivity-theme { background-color: #E0F2FE !important; color: #0369A1 !important; }
+.cat-sleep-theme { background-color: #E8EAF6 !important; color: #3730A3 !important; }
+.cat-finance-theme { background-color: #DCFCE7 !important; color: #15803D !important; }
+.cat-creativity-theme { background-color: #FCE7F3 !important; color: #BE185D !important; }
+.cat-social-theme { background-color: #F3E8FF !important; color: #7E22CE !important; }
+.cat-digital-balance-theme { background-color: #E2E8F0 !important; color: #334155 !important; }
+.cat-personal-growth-theme { background-color: #ECFDF5 !important; color: #047857 !important; }
+
+/* Modal Card Styling for Habit Modal */
+.modal-card.habit-modal-card {
+  max-width: 480px !important;
+  width: min(480px, 92vw) !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: 90vh !important;
+  background-color: #ffffff !important;
+  border-radius: 20px !important;
+  padding: 24px 28px !important;
+  box-shadow: 0 20px 45px -10px rgba(36, 52, 77, 0.2), 0 10px 20px -5px rgba(36, 52, 77, 0.08) !important;
+  border: 1px solid rgba(183, 167, 216, 0.35) !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+  overflow: visible !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+#habitModalForm {
+  display: flex !important;
+  flex-direction: column !important;
+  height: auto !important;
+  min-height: 0 !important;
+  flex: 0 1 auto !important;
+}
+
+#habitModal .modal-actions {
+  display: flex !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 12px !important;
+  margin-top: 26px !important;
+  padding-top: 0 !important;
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+/* Scoped Habit Modal Buttons */
+#cancelHabitModalBtn,
+#habitModal .modal-btn-secondary {
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 20px !important;
+  border-radius: 10px !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.9rem !important;
+  font-weight: 600 !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  background-color: #FAF8F5 !important;
+  background: #FAF8F5 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+  box-sizing: border-box !important;
+}
+
+#cancelHabitModalBtn:hover,
+#habitModal .modal-btn-secondary:hover {
+  background-color: #EDE8F5 !important;
+  border-color: #9373C8 !important;
+  color: #6941C6 !important;
+}
+
+#saveHabitModalBtn,
+#habitModal .modal-btn-primary {
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 24px !important;
+  border-radius: 10px !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.9rem !important;
+  font-weight: 600 !important;
+  background-color: #9373C8 !important;
+  background: #9373C8 !important;
+  border: 1px solid #825DBE !important;
+  color: #ffffff !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  outline: none !important;
+  box-shadow: 0 4px 12px rgba(147, 115, 200, 0.35) !important;
+  transition: all 0.15s ease !important;
+  box-sizing: border-box !important;
+}
+
+#saveHabitModalBtn:hover,
+#habitModal .modal-btn-primary:hover {
+  background-color: #825DBE !important;
+  box-shadow: 0 6px 16px rgba(147, 115, 200, 0.45) !important;
+  transform: translateY(-1px) !important;
+}
+
+@media (max-height: 600px) {
+  .modal-card.habit-modal-card {
+    max-height: 90vh !important;
+    overflow-y: auto !important;
+  }
+}
+
+/* Modal Category Dropdown Styling */
+.modal-category-dropdown {
+  position: relative !important;
+  width: 100% !important;
+  display: block !important;
+  box-sizing: border-box !important;
+}
+
+.modal-category-dropdown.is-open {
+  z-index: 100 !important;
+}
+
+.modal-category-dropdown .category-dropdown-trigger {
+  width: 100% !important;
+  height: 40px !important;
+  padding: 0 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  background-color: #FAF8F5 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  cursor: pointer !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+  box-sizing: border-box !important;
+  user-select: none !important;
+}
+
+.modal-category-dropdown .category-dropdown-trigger:hover {
+  background-color: #ffffff !important;
+  border-color: rgba(147, 115, 200, 0.7) !important;
+}
+
+.modal-category-dropdown .category-dropdown-trigger:focus-visible,
+.modal-category-dropdown.is-open .category-dropdown-trigger {
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  box-shadow: 0 0 0 3px rgba(147, 115, 200, 0.22) !important;
+  background-color: #ffffff !important;
+}
+
+#modalHabitDropdownWrap .category-dropdown-menu,
+.modal-category-dropdown .category-dropdown-menu {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 100% !important;
+  background-color: #ffffff !important;
+  background: #ffffff !important;
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 12px 30px -4px rgba(36, 52, 77, 0.2), 0 6px 12px -2px rgba(36, 52, 77, 0.1) !important;
+  padding: 8px !important;
+  z-index: 1050 !important;
+  box-sizing: border-box !important;
+}
+
+#modalHabitDropdownWrap .category-search-box {
+  position: sticky !important;
+  top: 0 !important;
+  background-color: #FAF8F5 !important;
+  background: #FAF8F5 !important;
+  z-index: 2 !important;
+  margin-bottom: 6px !important;
+  border-radius: 8px !important;
+  padding: 6px 8px !important;
+  border: 1px solid rgba(183, 167, 216, 0.35) !important;
+}
+
+#modalHabitDropdownWrap .category-search-box:focus-within {
+  border-color: #9373C8 !important;
+  box-shadow: 0 0 0 2px rgba(147, 115, 200, 0.2) !important;
+  background-color: #ffffff !important;
+  background: #ffffff !important;
+}
+
+#modalHabitDropdownWrap .category-options-list {
+  max-height: 160px !important;
+  overflow-y: auto !important;
+  background-color: #ffffff !important;
+  background: #ffffff !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  padding-right: 2px !important;
+  outline: none !important;
+}
+
+#modalHabitDropdownWrap .category-option-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 6px 8px !important;
+  border-radius: 6px !important;
+  background-color: #ffffff !important;
+  background: #ffffff !important;
+  cursor: pointer !important;
+  transition: background-color 0.12s ease !important;
+}
+
+#modalHabitDropdownWrap .category-option-item:hover,
+#modalHabitDropdownWrap .category-option-item.highlighted {
+  background-color: #F6F3FB !important;
+  background: #F6F3FB !important;
+}
+
+#modalHabitDropdownWrap .category-option-item.selected {
+  background-color: #EDE8F5 !important;
+  background: #EDE8F5 !important;
+  font-weight: 600 !important;
+}
+
+/* Modal Frequency Dropdown Solid Styling */
+#modalHabitFrequencyWrap .task-dropdown-menu {
+  background-color: #ffffff !important;
+  background: #ffffff !important;
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 12px 30px -4px rgba(36, 52, 77, 0.2), 0 6px 12px -2px rgba(36, 52, 77, 0.1) !important;
+  padding: 6px !important;
+  z-index: 1050 !important;
+  box-sizing: border-box !important;
+}
+
+#modalHabitFrequencyWrap .task-options-list {
+  max-height: 160px !important;
+  overflow-y: auto !important;
+  background-color: #ffffff !important;
+  background: #ffffff !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+
+#modalHabitFrequencyWrap .task-option-item {
+  background-color: #ffffff !important;
+  background: #ffffff !important;
+}
+
+#modalHabitFrequencyWrap .task-option-item:hover,
+#modalHabitFrequencyWrap .task-option-item.highlighted {
+  background-color: #F6F3FB !important;
+  background: #F6F3FB !important;
+}
+
+#modalHabitFrequencyWrap .task-option-item.selected {
+  background-color: #EDE8F5 !important;
+  background: #EDE8F5 !important;
+}
+
+/* Mobile Responsiveness */
+@media (max-width: 600px) {
+  #quickHabitDropdownWrap {
+    width: 110px !important;
+    min-width: 110px !important;
+  }
+  #quickHabitDropdownWrap .category-dropdown-menu {
+    width: 200px !important;
+  }
+  .modal-category-dropdown .category-dropdown-menu {
+    width: 100% !important;
+    min-width: 100% !important;
+  }
+}
+
+
+/* ==========================================================================
+   WAYLO TASK & JOURNEY MODAL REFINEMENTS
+   ========================================================================== */
+
+.modal-card.task-editor-modal-card,
+.modal-card.create-journey-modal-card,
+.modal-card.rename-journey-modal-card {
+  max-width: 520px !important;
+  width: min(520px, 92vw) !important;
+  background-color: #ffffff !important;
+  border-radius: 20px !important;
+  padding: 24px 28px !important;
+  box-shadow: 0 20px 45px -10px rgba(36, 52, 77, 0.2), 0 10px 20px -5px rgba(36, 52, 77, 0.08) !important;
+  border: 1px solid rgba(183, 167, 216, 0.35) !important;
+  box-sizing: border-box !important;
+}
+
+.modal-card.rename-journey-modal-card {
+  max-width: 440px !important;
+  width: min(440px, 92vw) !important;
+}
+
+.modal-field-label {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  margin-bottom: 6px !important;
+  display: block !important;
+}
+
+.optional-hint {
+  font-weight: 400 !important;
+  color: #8C99A8 !important;
+  font-size: 0.75rem !important;
+}
+
+.modal-field-input {
+  height: 40px !important;
+  padding: 0 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  background-color: #FAF8F5 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.88rem !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+}
+
+.modal-field-input:focus {
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(147, 115, 200, 0.22) !important;
+}
+
+.modal-field-select {
+  height: 40px !important;
+  padding: 0 32px 0 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  background-color: #FAF8F5 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+  cursor: pointer !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2366758A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  transition: all 0.15s ease !important;
+}
+
+.modal-field-select:focus {
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(147, 115, 200, 0.22) !important;
+}
+
+.modal-btn-secondary {
+  height: 38px !important;
+  padding: 0 16px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(183, 167, 216, 0.55) !important;
+  background-color: transparent !important;
+  color: #4A5568 !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.85rem !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+}
+
+.modal-btn-secondary:hover {
+  background-color: #FAF8F5 !important;
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  color: var(--color-deep-navy, #24344D) !important;
+}
+
+.modal-btn-primary {
+  height: 38px !important;
+  padding: 0 20px !important;
+  border-radius: 10px !important;
+  border: none !important;
+  background-color: var(--color-primary-lavender, #9373C8) !important;
+  color: #ffffff !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.85rem !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  outline: none !important;
+  box-shadow: 0 2px 8px rgba(147, 115, 200, 0.35) !important;
+  transition: all 0.15s ease !important;
+}
+
+.modal-btn-primary:hover {
+  background-color: var(--color-primary-lavender-hover, #7E5EB6) !important;
+  box-shadow: 0 4px 12px rgba(147, 115, 200, 0.45) !important;
+  transform: translateY(-1px) !important;
+}
+
+/* Journey Steps Editor */
+.journey-steps-header-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 6px !important;
+}
+
+.journey-steps-count-badge {
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  color: #7E57C2 !important;
+  background-color: #EDE8F5 !important;
+  padding: 2px 8px !important;
+  border-radius: 6px !important;
+}
+
+.create-journey-steps-container {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  max-height: 220px !important;
+  overflow-y: auto !important;
+  margin-top: 4px !important;
+  padding-right: 4px !important;
+}
+
+.journey-step-edit-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+
+.journey-step-number {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 50% !important;
+  background-color: #EDE8F5 !important;
+  color: #7E57C2 !important;
+  font-size: 0.75rem !important;
+  font-weight: 700 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+.journey-step-remove-btn {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(220, 38, 38, 0.25) !important;
+  background-color: transparent !important;
+  color: #DC2626 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  flex-shrink: 0 !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+}
+
+.journey-step-remove-btn:hover {
+  background-color: #FEE2E2 !important;
+  border-color: #DC2626 !important;
+}
+
+.create-journey-add-step-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 8px 12px !important;
+  border-radius: 8px !important;
+  border: 1px dashed rgba(147, 115, 200, 0.6) !important;
+  background-color: rgba(237, 232, 245, 0.4) !important;
+  color: #7E57C2 !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  margin-top: 8px !important;
+}
+
+.create-journey-add-step-btn:hover {
+  background-color: #EDE8F5 !important;
+  border-color: #9373C8 !important;
+}
+
+.create-journey-add-step-btn svg,
+.create-journey-add-step-btn i {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+/* =========================================================================
+   Custom Category and Priority Dropdowns for Add/Edit Task Modals
+   ========================================================================= */
+
+.task-dropdown-col {
+  flex: 1 1 50% !important;
+  min-width: 0 !important;
+  position: relative !important;
+}
+
+.task-dropdown-col.dropdown-active {
+  z-index: 100 !important;
+}
+
+.custom-task-dropdown {
+  position: relative !important;
+  width: 100% !important;
+  display: block !important;
+  box-sizing: border-box !important;
+}
+
+.custom-task-dropdown.is-open {
+  z-index: 100 !important;
+}
+
+.task-dropdown-trigger {
+  width: 100% !important;
+  height: 40px !important;
+  padding: 0 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  background-color: #FAF8F5 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  cursor: pointer !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+  box-sizing: border-box !important;
+  user-select: none !important;
+}
+
+.task-dropdown-trigger:hover {
+  background-color: #ffffff !important;
+  border-color: rgba(147, 115, 200, 0.7) !important;
+}
+
+.task-dropdown-trigger:focus-visible,
+.custom-task-dropdown.is-open .task-dropdown-trigger {
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  box-shadow: 0 0 0 3px rgba(147, 115, 200, 0.22) !important;
+  background-color: #ffffff !important;
+}
+
+.task-trigger-content {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+.task-trigger-icon {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+.task-trigger-icon svg,
+.task-trigger-icon i {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+.task-trigger-label {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+}
+
+.task-trigger-chevron {
+  width: 14px !important;
+  height: 14px !important;
+  color: #66758A !important;
+  flex-shrink: 0 !important;
+  transition: transform 0.2s ease !important;
+}
+
+.custom-task-dropdown.is-open .task-trigger-chevron {
+  transform: rotate(180deg) !important;
+}
+
+.task-dropdown-menu[hidden] {
+  display: none !important;
+}
+
+.task-dropdown-menu {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  background-color: #ffffff !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 10px 25px -5px rgba(36, 52, 77, 0.18), 0 8px 10px -6px rgba(36, 52, 77, 0.1) !important;
+  padding: 6px !important;
+  z-index: 1050 !important;
+  box-sizing: border-box !important;
+}
+
+.task-options-list {
+  max-height: 220px !important;
+  overflow-y: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  outline: none !important;
+}
+
+.task-options-list::-webkit-scrollbar {
+  width: 5px !important;
+}
+
+.task-options-list::-webkit-scrollbar-thumb {
+  background: rgba(147, 115, 200, 0.35) !important;
+  border-radius: 4px !important;
+}
+
+.task-options-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(147, 115, 200, 0.6) !important;
+}
+
+.task-option-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 8px 10px !important;
+  border-radius: 8px !important;
+  cursor: pointer !important;
+  font-size: 0.85rem !important;
+  font-weight: 500 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  transition: background-color 0.12s ease !important;
+  user-select: none !important;
+}
+
+.task-option-item:hover,
+.task-option-item.highlighted {
+  background-color: #F6F3FB !important;
+}
+
+.task-option-item.selected {
+  background-color: #EDE8F5 !important;
+  font-weight: 600 !important;
+  color: #6941C6 !important;
+}
+
+.task-option-main {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+
+.task-option-icon {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+.task-option-icon svg,
+.task-option-icon i {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+.task-option-name {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.task-priority-dot-wrap {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 22px !important;
+  height: 22px !important;
+  flex-shrink: 0 !important;
+}
+
+.priority-dot {
+  width: 9px !important;
+  height: 9px !important;
+  border-radius: 50% !important;
+  display: inline-block !important;
+  flex-shrink: 0 !important;
+}
+
+.priority-dot.priority-dot-low {
+  background-color: #16A34A !important;
+  box-shadow: 0 0 0 3px #DCFCE7 !important;
+}
+
+.priority-dot.priority-dot-medium {
+  background-color: #D97706 !important;
+  box-shadow: 0 0 0 3px #FEF3C7 !important;
+}
+
+.priority-dot.priority-dot-high {
+  background-color: #EF4444 !important;
+  box-shadow: 0 0 0 3px #FEE2E2 !important;
+}
+
+.task-check-icon {
+  width: 14px !important;
+  height: 14px !important;
+  color: #7E57C2 !important;
+  flex-shrink: 0 !important;
+  opacity: 0 !important;
+  transition: opacity 0.12s ease !important;
+}
+
+.task-option-item.selected .task-check-icon {
+  opacity: 1 !important;
+}
+
+@media (max-width: 640px) {
+  .modal-card.task-editor-modal-card .form-row {
+    flex-direction: column !important;
+    gap: 16px !important;
+  }
+}
+
+
+/* ==========================================================================
+   WAYLO EDIT PROFILE MODAL STYLING
+   ========================================================================== */
+
+#editProfileModal .modal-card,
+.modal-card.modal-card-edit-profile {
+  max-width: 500px !important;
+  width: min(500px, 92vw) !important;
+  height: auto !important;
+  max-height: 90vh !important;
+  background-color: #ffffff !important;
+  border-radius: 24px !important;
+  padding: 28px !important;
+  box-shadow: 0 20px 50px -10px rgba(36, 52, 77, 0.22), 0 10px 20px -5px rgba(36, 52, 77, 0.08) !important;
+  border: 1px solid rgba(183, 167, 216, 0.35) !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+#editProfileModal .modal-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  margin-bottom: 20px !important;
+  box-sizing: border-box !important;
+}
+
+#editProfileModal .modal-title {
+  font-family: var(--font-heading, "Plus Jakarta Sans", "DM Sans", sans-serif) !important;
+  font-size: 1.25rem !important;
+  font-weight: 700 !important;
+  color: #24344D !important;
+  margin: 0 !important;
+  letter-spacing: -0.01em !important;
+}
+
+#editProfileModal .modal-close-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  border: none !important;
+  color: #64748b !important;
+  font-size: 22px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+}
+
+#editProfileModal .modal-close-btn:hover {
+  background-color: #FAF8F5 !important;
+  color: #1e293b !important;
+}
+
+#editProfileModal #editProfileForm {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  margin: 0 !important;
+}
+
+#editProfileModal .form-group {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+#editProfileModal .form-group label {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.84rem !important;
+  font-weight: 600 !important;
+  color: #24344D !important;
+  margin-bottom: 8px !important;
+  display: block !important;
+}
+
+#editProfileModal #editProfileNameInput {
+  width: 100% !important;
+  height: 46px !important;
+  border-radius: 12px !important;
+  background-color: #F8F6F2 !important;
+  border: 1.5px solid rgba(183, 167, 216, 0.45) !important;
+  color: #24344D !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.95rem !important;
+  font-weight: 500 !important;
+  padding: 0 16px !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+}
+
+#editProfileModal #editProfileNameInput:focus {
+  outline: none !important;
+  border-color: #9373C8 !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(147, 115, 200, 0.22) !important;
+}
+
+#editProfileModal .modal-actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 12px !important;
+  margin-top: 20px !important;
+  padding: 0 !important;
+}
+
+#editProfileModal #cancelEditProfileBtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 42px !important;
+  padding: 0 20px !important;
+  border-radius: 12px !important;
+  border: 1.5px solid rgba(183, 167, 216, 0.5) !important;
+  background-color: #ffffff !important;
+  color: #24344D !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.88rem !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+}
+
+#editProfileModal #cancelEditProfileBtn:hover {
+  background-color: #FAF8F5 !important;
+  border-color: #9373C8 !important;
+  color: #1e293b !important;
+}
+
+#editProfileModal #editProfileForm button[type="submit"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 42px !important;
+  padding: 0 22px !important;
+  border-radius: 12px !important;
+  border: 1.5px solid #9373C8 !important;
+  background-color: #9373C8 !important;
+  color: #ffffff !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.88rem !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  outline: none !important;
+  box-shadow: 0 2px 8px rgba(147, 115, 200, 0.3) !important;
+  transition: all 0.15s ease !important;
+}
+
+#editProfileModal #editProfileForm button[type="submit"]:hover {
+  background-color: #8262b7 !important;
+  border-color: #8262b7 !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 6px 16px rgba(147, 115, 200, 0.45) !important;
+}
+
+#editProfileModal #editProfileForm button[type="submit"]:active {
+  transform: translateY(0) !important;
+}
+
+@media (max-width: 640px) {
+  #editProfileModal .modal-card,
+  .modal-card.modal-card-edit-profile {
+    width: 92vw !important;
+    padding: 22px 20px !important;
+    border-radius: 20px !important;
+  }
+  #editProfileModal .modal-actions {
+    gap: 10px !important;
+    margin-top: 18px !important;
+  }
+  #editProfileModal #cancelEditProfileBtn,
+  #editProfileModal #editProfileForm button[type="submit"] {
+    height: 40px !important;
+    padding: 0 16px !important;
+    font-size: 0.85rem !important;
+  }
+}
+
+/* ==========================================================================
+   WAYLO SIMPLIFIED DAILY HABITS UI REFINEMENTS
+   ========================================================================== */
+
+.card-habits .quick-habit-inline-form {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin-bottom: 8px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.card-habits #quickHabitInput {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 34px !important;
+}
+
+.card-habits .custom-category-dropdown {
+  flex-shrink: 0 !important;
+}
+
+.card-habits .inline-submit-btn {
+  display: none !important;
+}
+
+.card-habits .habit-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 7px 12px !important;
+  min-height: 42px !important;
+  background-color: #ffffff !important;
+  border: 1px solid rgba(183, 167, 216, 0.35) !important;
+  border-radius: 10px !important;
+  gap: 8px !important;
+  box-sizing: border-box !important;
+  transition: all var(--transition-fast) !important;
+}
+
+.card-habits .habit-row:hover {
+  border-color: rgba(147, 115, 200, 0.5) !important;
+  background-color: #FAFAFD !important;
+}
+
+.card-habits .habit-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+.card-habits .habit-toggle {
+  flex-shrink: 0 !important;
+}
+
+.card-habits .habit-name {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.84rem !important;
+  font-weight: 600 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  line-height: 1.3 !important;
+  min-width: 0 !important;
+  word-break: break-word !important;
+}
+
+.card-habits .habit-name.completed {
+  text-decoration: line-through !important;
+  color: var(--color-pending-slate, #66758A) !important;
+  font-weight: 500 !important;
+}
+
+.card-habits .habit-streak-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  padding: 1px 7px !important;
+  border-radius: 999px !important;
+  background-color: #EDE8F5 !important;
+  color: var(--color-primary-lavender, #9373C8) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  border: 1px solid rgba(183, 167, 216, 0.4) !important;
+  flex-shrink: 0 !important;
+}
+
+.card-habits .habit-streak-badge.zero {
+  background-color: #F1F5F9 !important;
+  color: var(--color-pending-slate, #66758A) !important;
+  border-color: rgba(183, 167, 216, 0.25) !important;
+}
+
+.card-habits .habit-fresh-start-tag {
+  font-size: 0.7rem !important;
+  font-weight: 600 !important;
+  color: #047857 !important;
+  background-color: #ECFDF5 !important;
+  border: 1px solid rgba(16, 185, 129, 0.3) !important;
+  border-radius: 999px !important;
+  padding: 1px 6px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.card-habits .habit-right {
+  display: flex !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+}
+
+.card-habits .habit-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+
+/* ==========================================================================
+   WAYLO TASK DEADLINES & QUICK TASK STYLING
+   ========================================================================== */
+
+input[type="date"].modal-field-input {
+  cursor: pointer !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+}
+
+input[type="date"].modal-field-input::-webkit-calendar-picker-indicator {
+  cursor: pointer !important;
+  opacity: 0.65 !important;
+  filter: invert(30%) sepia(20%) saturate(600%) hue-rotate(185deg) !important;
+  transition: opacity 0.15s ease !important;
+}
+
+input[type="date"].modal-field-input::-webkit-calendar-picker-indicator:hover {
+  opacity: 1 !important;
+}
+
+.task-deadline-pill {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.64rem !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 1px 6px !important;
+  border-radius: var(--radius-full, 999px) !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.1px !important;
+  transition: all 0.15s ease !important;
+  white-space: nowrap !important;
+}
+
+.task-deadline-pill i,
+.task-deadline-pill svg {
+  width: 10px !important;
+  height: 10px !important;
+  stroke-width: 2.2 !important;
+  flex-shrink: 0 !important;
+}
+
+.task-deadline-pill.deadline-overdue {
+  background: #fee2e2 !important;
+  color: #dc2626 !important;
+  border: 1px solid rgba(220, 38, 38, 0.25) !important;
+}
+
+.task-deadline-pill.deadline-today {
+  background: #fef3c7 !important;
+  color: #b45309 !important;
+  border: 1px solid rgba(217, 119, 6, 0.25) !important;
+}
+
+.task-deadline-pill.deadline-upcoming {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+}
+
+.task-deadline-pill.deadline-completed {
+  background: #f8fafc !important;
+  color: #94a3b8 !important;
+  border: 1px solid rgba(203, 213, 225, 0.3) !important;
+}
+
+
+/* ==========================================================================
+   WAYLO CUSTOM DATE PICKER COMPONENT
+   ========================================================================== */
+
+.custom-datepicker-wrap {
+  position: relative !important;
+  width: 100% !important;
+  display: block !important;
+  box-sizing: border-box !important;
+}
+
+.custom-datepicker-wrap.is-open {
+  z-index: 1050 !important;
+}
+
+.datepicker-trigger-btn {
+  width: 100% !important;
+  height: 40px !important;
+  padding: 0 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  background-color: #FAF8F5 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  cursor: pointer !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+  box-sizing: border-box !important;
+  user-select: none !important;
+}
+
+.datepicker-trigger-btn:hover {
+  background-color: #ffffff !important;
+  border-color: rgba(147, 115, 200, 0.7) !important;
+}
+
+.datepicker-trigger-btn:focus-visible,
+.custom-datepicker-wrap.is-open .datepicker-trigger-btn {
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  box-shadow: 0 0 0 3px rgba(147, 115, 200, 0.22) !important;
+  background-color: #ffffff !important;
+}
+
+.datepicker-trigger-content {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+.datepicker-trigger-icon-wrap {
+  width: 22px !important;
+  height: 22px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #66758A !important;
+  flex-shrink: 0 !important;
+}
+
+.datepicker-trigger-icon {
+  width: 15px !important;
+  height: 15px !important;
+}
+
+.datepicker-trigger-label {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  color: #8C99A8 !important; /* Placeholder style */
+}
+
+.datepicker-trigger-label.has-value {
+  color: var(--color-deep-navy, #24344D) !important;
+  font-weight: 600 !important;
+}
+
+.datepicker-trigger-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+}
+
+.datepicker-inline-clear {
+  border: none !important;
+  background: transparent !important;
+  color: #8C99A8 !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  padding: 2px 4px !important;
+  border-radius: 4px !important;
+  transition: all 0.12s ease !important;
+}
+
+.datepicker-inline-clear:hover {
+  color: #DC2626 !important;
+  background-color: rgba(220, 38, 38, 0.1) !important;
+}
+
+.datepicker-trigger-chevron {
+  width: 14px !important;
+  height: 14px !important;
+  color: #66758A !important;
+  transition: transform 0.2s ease !important;
+}
+
+.custom-datepicker-wrap.is-open .datepicker-trigger-chevron {
+  transform: rotate(180deg) !important;
+}
+
+.datepicker-popover {
+  position: absolute !important;
+  width: 320px !important;
+  max-width: min(320px, calc(100vw - 24px)) !important;
+  background-color: #ffffff !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 16px 36px -6px rgba(36, 52, 77, 0.2), 0 8px 16px -4px rgba(36, 52, 77, 0.1) !important;
+  padding: 16px !important;
+  z-index: 1060 !important;
+  box-sizing: border-box !important;
+  user-select: none !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  animation: datepickerFadeIn 0.15s ease-out !important;
+}
+
+@keyframes datepickerFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.datepicker-popover[hidden] {
+  display: none !important;
+}
+
+.datepicker-header {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  margin-bottom: 12px !important;
+}
+
+.datepicker-month-year {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.95rem !important;
+  font-weight: 700 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+}
+
+.datepicker-nav-btn {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(183, 167, 216, 0.35) !important;
+  background: #FAF8F5 !important;
+  color: #24344D !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+  padding: 0 !important;
+}
+
+.datepicker-nav-btn svg,
+.datepicker-nav-btn i {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.datepicker-nav-btn:hover {
+  background-color: #EDE8F5 !important;
+  border-color: #9373C8 !important;
+  color: #6941C6 !important;
+}
+
+.datepicker-weekdays-row {
+  display: grid !important;
+  grid-template-columns: repeat(7, 1fr) !important;
+  text-align: center !important;
+  gap: 2px !important;
+  padding-bottom: 8px !important;
+  border-bottom: 1px solid rgba(183, 167, 216, 0.25) !important;
+  margin-bottom: 6px !important;
+}
+
+.datepicker-weekday {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  color: #66758A !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  padding: 2px 0 !important;
+}
+
+.datepicker-days-grid {
+  display: grid !important;
+  grid-template-columns: repeat(7, 1fr) !important;
+  gap: 3px !important;
+  outline: none !important;
+}
+
+.datepicker-day-cell {
+  height: 36px !important;
+  border-radius: 8px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.84rem !important;
+  font-weight: 500 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  cursor: pointer !important;
+  transition: all 0.12s ease !important;
+  outline: none !important;
+  border: 1.5px solid transparent !important;
+  background: transparent !important;
+  padding: 0 !important;
+  user-select: none !important;
+}
+
+.datepicker-day-cell:hover,
+.datepicker-day-cell:focus-visible {
+  background-color: #F6F3FB !important;
+  color: #7E57C2 !important;
+}
+
+.datepicker-day-cell.other-month {
+  color: #B8C2CC !important;
+  opacity: 0.55 !important;
+}
+
+.datepicker-day-cell.is-today {
+  border-color: #9373C8 !important;
+  font-weight: 700 !important;
+  color: #6941C6 !important;
+}
+
+.datepicker-day-cell.is-selected {
+  background-color: #7E57C2 !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  border-color: #7E57C2 !important;
+}
+
+.datepicker-day-cell.is-selected.is-today {
+  box-shadow: 0 0 0 2px #ffffff inset !important;
+}
+
+.datepicker-footer {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  margin-top: 12px !important;
+  padding-top: 10px !important;
+  border-top: 1px solid rgba(183, 167, 216, 0.25) !important;
+}
+
+.datepicker-footer-btn {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+}
+
+.datepicker-footer-btn.clear-action {
+  color: #66758A !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 5px 8px !important;
+  border-radius: 6px !important;
+}
+
+.datepicker-footer-btn.clear-action:hover {
+  color: #DC2626 !important;
+  background-color: rgba(220, 38, 38, 0.08) !important;
+}
+
+.datepicker-footer-btn.today-action {
+  color: #6941C6 !important;
+  background-color: #FAF8F5 !important;
+  border: 1px solid rgba(147, 115, 200, 0.4) !important;
+  padding: 5px 14px !important;
+  border-radius: 8px !important;
+}
+
+.datepicker-footer-btn.today-action:hover {
+  background-color: #EDE8F5 !important;
+  border-color: #7E57C2 !important;
+}
+
+/* ==========================================================================
+   WAYLO JOURNEY STEP UI REFINEMENTS (No Category Icons, Perfect Horizontal Alignment)
+   ========================================================================== */
+.journey-card .category-icon-box,
+.journey-steps-container .category-icon-box,
+.task-item .category-icon-box {
+  display: none !important;
+}
+
+.journey-card .task-item-left,
+.task-item-left {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+.journey-card .task-check-circle-btn,
+.task-check-circle-btn {
+  margin-top: 1px !important;
+  flex-shrink: 0 !important;
+}
+
+.journey-card .task-info,
+.task-info {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+}
+
+.journey-card .task-text,
+.task-text {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  line-height: 1.3 !important;
+  word-break: break-word !important;
+}
+
+.journey-card .task-meta-group,
+.task-meta-group {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  margin-top: 1px !important;
+}

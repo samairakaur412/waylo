@@ -399,9 +399,8 @@ def generate_journey(request: JourneyGenerateRequest):
 # ----------------------------------
 
 SUPPORTED_HABIT_CATEGORIES = {
-    "wellness", "focus", "health", "learning", "study", "work", "coding",
-    "fitness", "reading", "planning", "self-care", "personal", "finance",
-    "creative", "social", "household", "other"
+    "wellness", "focus", "health", "learning", "fitness", "productivity",
+    "sleep", "finance", "creativity", "social", "digital-balance", "personal-growth"
 }
 
 CATEGORY_SYNONYMS = {
@@ -410,15 +409,43 @@ CATEGORY_SYNONYMS = {
     "gym": "fitness",
     "mindfulness": "wellness",
     "meditation": "wellness",
-    "sleep": "health",
+    "self-care": "wellness",
     "nutrition": "health",
     "diet": "health",
     "hydration": "health",
-    "productivity": "focus",
+    "medical": "health",
     "deep work": "focus",
-    "organization": "planning",
+    "work": "productivity",
+    "coding": "productivity",
+    "organization": "productivity",
+    "planning": "productivity",
+    "study": "learning",
+    "reading": "learning",
     "education": "learning",
-    "programming": "coding"
+    "programming": "productivity",
+    "creative": "creativity",
+    "art": "creativity",
+    "writing": "creativity",
+    "music": "creativity",
+    "money": "finance",
+    "budget": "finance",
+    "investing": "finance",
+    "friends": "social",
+    "family": "social",
+    "community": "social",
+    "screen-time": "digital-balance",
+    "digital balance": "digital-balance",
+    "digital_balance": "digital-balance",
+    "screen time": "digital-balance",
+    "phone": "digital-balance",
+    "personal growth": "personal-growth",
+    "personal_growth": "personal-growth",
+    "growth": "personal-growth",
+    "habits": "personal-growth",
+    "reflection": "personal-growth",
+    "journaling": "personal-growth",
+    "bedtime": "sleep",
+    "rest": "sleep"
 }
 
 def normalize_habit_category(cat: str) -> str:
@@ -506,7 +533,7 @@ def generate_habits(request: HabitGenerateRequest):
                         f"sustainable, atomic daily habits that can easily be integrated into a daily routine. "
                         f"Each habit name should be concise, specific, and actionable (e.g. 'Read 15 pages of a book', "
                         f"'Review class lecture notes for 10 minutes', 'Drink a glass of water upon waking'). "
-                        f"Set category to the most appropriate of: wellness, focus, health, learning, study, work, coding, fitness, reading, planning, self-care. "
+                        f"Set category to the most appropriate of: wellness, focus, health, learning, fitness, productivity, sleep, finance, creativity, social, digital-balance, personal-growth. "
                         f"Set frequency to: daily, weekdays, or weekends. "
                         f"Strictly tailor all habits to the user's specific goal."
                     ),

@@ -1000,23 +1000,41 @@
 
               <input type="text" id="quickHabitInput" placeholder="New daily habit..." autocomplete="off">
 
-              <select id="quickHabitCategory" aria-label="Habit Category">
+              <div class="custom-category-dropdown" id="quickHabitDropdownWrap">
+                <button type="button" class="category-dropdown-trigger" id="quickHabitCategoryBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="quickHabitCategoryMenu" aria-label="Select habit category">
+                  <span class="category-trigger-content">
+                    <span class="category-trigger-icon cat-wellness-theme"><i data-lucide="sparkles"></i></span>
+                    <span class="category-trigger-label">Wellness</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="category-trigger-chevron"></i>
+                </button>
+                <div class="category-dropdown-menu" id="quickHabitCategoryMenu" role="listbox" aria-label="Habit Categories" hidden>
+                  <div class="category-search-box">
+                    <i data-lucide="search" class="category-search-icon"></i>
+                    <input type="text" class="category-search-input" id="quickHabitCategorySearch" placeholder="Search categories..." aria-label="Search habit categories" autocomplete="off" spellcheck="false">
+                    <button type="button" class="category-search-clear" id="quickHabitCategoryClear" aria-label="Clear category search" hidden>&times;</button>
+                  </div>
+                  <div class="category-options-list" id="quickHabitCategoryOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="quickHabitCategory" aria-label="Habit Category" class="hidden-accessible-select" tabindex="-1">
+                  <option value="wellness">Wellness</option>
+                  <option value="focus">Focus</option>
+                  <option value="health">Health</option>
+                  <option value="learning">Learning</option>
+                  <option value="fitness">Fitness</option>
+                  <option value="productivity">Productivity</option>
+                  <option value="sleep">Sleep</option>
+                  <option value="finance">Finance</option>
+                  <option value="creativity">Creativity</option>
+                  <option value="social">Social</option>
+                  <option value="digital-balance">Digital Balance</option>
+                  <option value="personal-growth">Personal Growth</option>
+                </select>
+              </div>
 
-                <option value="wellness">Wellness</option>
 
-                <option value="focus">Focus</option>
-
-                <option value="health">Health</option>
-
-                <option value="learning">Learning</option>
-
-              </select>
-
-              <button type="submit" class="inline-submit-btn" aria-label="Add habit">
-
-                <i data-lucide="corner-down-left"></i>
-
-              </button>
 
             </form>
 
@@ -1158,7 +1176,7 @@
 
     <div class="modal-backdrop" id="editProfileModal" aria-hidden="true" role="dialog" aria-modal="true">
 
-      <div class="modal-card">
+      <div class="modal-card modal-card-edit-profile">
 
         <div class="modal-header">
 
@@ -1202,7 +1220,7 @@
           <button type="button" class="modal-close-btn" id="closeAvatarCropModalBtn" aria-label="Close modal">&times;</button>
         </div>
         <div class="avatar-crop-body">
-          <div class="avatar-crop-stage-container">
+          <div class="avatar-crop-stage-container" id="avatarCropStageContainer">
             <div class="avatar-crop-viewport" id="avatarCropViewport">
               <img id="avatarCropImage" src="" alt="Avatar to adjust" draggable="false">
               <div class="avatar-crop-mask-circle" aria-hidden="true"></div>
@@ -1226,47 +1244,39 @@
     </div>
 
     <!-- Create Journey Modal -->
-
-    <div class="modal-backdrop" id="createJourneyModal" aria-hidden="true" role="dialog" aria-modal="true">
-
-      <div class="modal-card">
-
+    <div class="modal-backdrop" id="createJourneyModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="createJourneyModalTitle">
+      <div class="modal-card create-journey-modal-card">
         <div class="modal-header">
-
-          <h3 class="modal-title">Start a New Journey</h3>
-
+          <div class="modal-title-group">
+            <h3 class="modal-title" id="createJourneyModalTitle">Create New Journey</h3>
+            <p class="modal-subtitle-note">Build your expedition step by step.</p>
+          </div>
           <button class="modal-close-btn" id="closeCreateJourneyModal" aria-label="Close modal">&times;</button>
-
         </div>
-
-        <form id="createJourneyForm">
-
+        <form id="createJourneyForm" class="create-journey-modal-form">
           <div class="form-group">
-
-            <label for="newJourneyTitleInput">Journey Title</label>
-
-            <input type="text" id="newJourneyTitleInput" placeholder="e.g. Peak Expedition" required>
-
+            <label for="newJourneyTitleInput" class="modal-field-label">Journey Name</label>
+            <input type="text" id="newJourneyTitleInput" class="modal-field-input" placeholder="e.g. Software Engineering Revision" required autocomplete="off">
           </div>
-
           <div class="form-group">
-
-            <label for="newJourneyFirstStepInput">First Step</label>
-
-            <input type="text" id="newJourneyFirstStepInput" placeholder="e.g. Review requirements">
-
+            <div class="journey-steps-header-row">
+              <label class="modal-field-label" style="margin-bottom: 0;">Journey Steps</label>
+              <span class="journey-steps-count-badge" id="createJourneyStepCount">1 step</span>
+            </div>
+            <div class="create-journey-steps-container" id="createJourneyStepsList">
+              <!-- Dynamically populated step rows -->
+            </div>
+            <button type="button" class="create-journey-add-step-btn" id="createJourneyAddStepBtn">
+              <i data-lucide="plus"></i>
+              <span>Add another step</span>
+            </button>
           </div>
-
           <div class="modal-actions">
-
-            <button type="submit" class="btn btn-primary">Create Journey</button>
-
+            <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelCreateJourneyBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary modal-btn-primary" id="confirmCreateJourneySaveBtn">Create Journey</button>
           </div>
-
         </form>
-
       </div>
-
     </div>
 
 
@@ -1420,131 +1430,231 @@
 
 
     <!-- Rename Journey Modal -->
-
-    <div class="modal-backdrop" id="renameJourneyModal" aria-hidden="true" role="dialog" aria-modal="true">
-
-      <div class="modal-card">
-
+    <div class="modal-backdrop" id="renameJourneyModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="renameJourneyModalTitle">
+      <div class="modal-card rename-journey-modal-card">
         <div class="modal-header">
-
-          <h3 class="modal-title">Rename Journey</h3>
-
+          <h3 class="modal-title" id="renameJourneyModalTitle">Rename Journey</h3>
           <button class="modal-close-btn" id="closeRenameJourneyModal" aria-label="Close modal">&times;</button>
-
         </div>
-
-        <form id="renameJourneyForm">
-
+        <form id="renameJourneyForm" class="rename-journey-form">
           <input type="hidden" id="renameJourneyId">
-
           <div class="form-group">
-
-            <label for="renameJourneyInput">Title</label>
-
-            <input type="text" id="renameJourneyInput" required>
-
+            <label for="renameJourneyInput" class="modal-field-label">Journey Name</label>
+            <input type="text" id="renameJourneyInput" class="modal-field-input" placeholder="e.g. Software Engineering Revision" required autocomplete="off">
           </div>
-
           <div class="modal-actions">
-
-            <button type="button" class="btn btn-secondary" id="cancelRenameJourneyBtn">Cancel</button>
-
-            <button type="submit" class="btn btn-primary">Rename</button>
-
+            <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelRenameJourneyBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary modal-btn-primary" id="confirmRenameJourneyBtn">Rename</button>
           </div>
-
         </form>
-
       </div>
-
     </div>
 
-
+    <!-- Add Task Modal -->
+    <div class="modal-backdrop" id="addTaskModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="addTaskModalTitle">
+      <div class="modal-card task-editor-modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title" id="addTaskModalTitle">Add New Task</h3>
+          <button class="modal-close-btn" id="closeAddTaskModal" aria-label="Close modal">&times;</button>
+        </div>
+        <form id="addTaskForm" class="task-modal-form">
+          <div class="form-group">
+            <label for="addTaskInput" class="modal-field-label">Task Description</label>
+            <input type="text" id="addTaskInput" class="modal-field-input" placeholder="e.g. Revise Software Engineering" required autocomplete="off">
+          </div>
+          <div class="form-row">
+            <div class="form-group task-dropdown-col">
+              <label for="addTaskCategoryBtn" class="modal-field-label">Category</label>
+              <div class="custom-task-dropdown" id="addTaskCategoryWrap">
+                <button type="button" class="task-dropdown-trigger" id="addTaskCategoryBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="addTaskCategoryMenu" aria-label="Select task category">
+                  <span class="task-trigger-content">
+                    <span class="task-trigger-icon cat-learning-theme"><i data-lucide="book-open"></i></span>
+                    <span class="task-trigger-label">Learning</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="task-trigger-chevron"></i>
+                </button>
+                <div class="task-dropdown-menu" id="addTaskCategoryMenu" role="listbox" aria-label="Task Categories" hidden>
+                  <div class="task-options-list" id="addTaskCategoryOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="addTaskCategory" aria-label="Category" class="hidden-accessible-select" tabindex="-1">
+                  <option value="learning">Learning</option>
+                  <option value="coding">Coding</option>
+                  <option value="work">Work</option>
+                  <option value="personal">Personal</option>
+                  <option value="health">Health</option>
+                  <option value="fitness">Fitness</option>
+                  <option value="reading">Reading</option>
+                  <option value="planning">Planning</option>
+                  <option value="creativity">Creativity</option>
+                  <option value="finance">Finance</option>
+                  <option value="wellness">Wellness</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group task-dropdown-col">
+              <label for="addTaskPriorityBtn" class="modal-field-label">Priority</label>
+              <div class="custom-task-dropdown" id="addTaskPriorityWrap">
+                <button type="button" class="task-dropdown-trigger" id="addTaskPriorityBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="addTaskPriorityMenu" aria-label="Select task priority">
+                  <span class="task-trigger-content">
+                    <span class="task-priority-dot-wrap">
+                      <span class="priority-dot priority-dot-medium" aria-hidden="true"></span>
+                    </span>
+                    <span class="task-trigger-label">Medium</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="task-trigger-chevron"></i>
+                </button>
+                <div class="task-dropdown-menu" id="addTaskPriorityMenu" role="listbox" aria-label="Task Priorities" hidden>
+                  <div class="task-options-list" id="addTaskPriorityOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="addTaskPriority" aria-label="Priority" class="hidden-accessible-select" tabindex="-1">
+                  <option value="low">Low</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="addTaskTime" class="modal-field-label">Time / Duration <span class="optional-hint">(optional)</span></label>
+              <input type="text" id="addTaskTime" class="modal-field-input" placeholder="e.g. 30m, 2:00 PM">
+            </div>
+            <div class="form-group task-dropdown-col">
+              <label for="addTaskDeadlineBtn" class="modal-field-label">Deadline <span class="optional-hint">(optional)</span></label>
+              <div class="custom-datepicker-wrap" id="addTaskDatePickerWrap">
+                <button type="button" class="datepicker-trigger-btn" id="addTaskDeadlineBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="addTaskDatePickerPopover" aria-label="Select deadline date">
+                  <span class="datepicker-trigger-content">
+                    <span class="datepicker-trigger-icon-wrap">
+                      <i data-lucide="calendar" class="datepicker-trigger-icon"></i>
+                    </span>
+                    <span class="datepicker-trigger-label" id="addTaskDeadlineDisplay">Select deadline...</span>
+                  </span>
+                  <span class="datepicker-trigger-actions">
+                    <span class="datepicker-inline-clear" id="addTaskDeadlineClear" title="Clear deadline" aria-label="Clear deadline" hidden tabindex="-1">&times;</span>
+                    <i data-lucide="chevron-down" class="datepicker-trigger-chevron"></i>
+                  </span>
+                </button>
+                <div class="datepicker-popover" id="addTaskDatePickerPopover" role="dialog" aria-modal="false" aria-label="Deadline date picker" hidden>
+                  <!-- Populated dynamically -->
+                </div>
+                <input type="hidden" id="addTaskDeadline" value="">
+              </div>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelAddTaskBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary modal-btn-primary" id="confirmAddTaskBtn">Add Task</button>
+          </div>
+        </form>
+      </div>
+    </div>
 
     <!-- Edit Task Modal -->
-
-    <div class="modal-backdrop" id="editTaskModal" aria-hidden="true" role="dialog" aria-modal="true">
-
-      <div class="modal-card">
-
+    <div class="modal-backdrop" id="editTaskModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="editTaskModalTitle">
+      <div class="modal-card task-editor-modal-card">
         <div class="modal-header">
-
-          <h3 class="modal-title">Edit Task</h3>
-
+          <h3 class="modal-title" id="editTaskModalTitle">Edit Task</h3>
           <button class="modal-close-btn" id="closeEditTaskModal" aria-label="Close modal">&times;</button>
-
         </div>
-
-        <form id="editTaskForm">
-
+        <form id="editTaskForm" class="task-modal-form">
           <input type="hidden" id="editTaskId">
-
           <div class="form-group">
-
-            <label for="editTaskInput">Task Description</label>
-
-            <input type="text" id="editTaskInput" required>
-
+            <label for="editTaskInput" class="modal-field-label">Task Description</label>
+            <input type="text" id="editTaskInput" class="modal-field-input" required autocomplete="off">
           </div>
-
           <div class="form-row">
-
-            <div class="form-group">
-
-              <label for="editTaskCategory">Category</label>
-
-              <select id="editTaskCategory">
-
-                <option value="work">Work</option>
-
-                <option value="personal">Personal</option>
-
-                <option value="health">Health</option>
-
-                <option value="learning">Learning</option>
-
-              </select>
-
+            <div class="form-group task-dropdown-col">
+              <label for="editTaskCategoryBtn" class="modal-field-label">Category</label>
+              <div class="custom-task-dropdown" id="editTaskCategoryWrap">
+                <button type="button" class="task-dropdown-trigger" id="editTaskCategoryBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="editTaskCategoryMenu" aria-label="Select task category">
+                  <span class="task-trigger-content">
+                    <span class="task-trigger-icon cat-learning-theme"><i data-lucide="book-open"></i></span>
+                    <span class="task-trigger-label">Learning</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="task-trigger-chevron"></i>
+                </button>
+                <div class="task-dropdown-menu" id="editTaskCategoryMenu" role="listbox" aria-label="Task Categories" hidden>
+                  <div class="task-options-list" id="editTaskCategoryOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="editTaskCategory" aria-label="Category" class="hidden-accessible-select" tabindex="-1">
+                  <option value="learning">Learning</option>
+                  <option value="coding">Coding</option>
+                  <option value="work">Work</option>
+                  <option value="personal">Personal</option>
+                  <option value="health">Health</option>
+                  <option value="fitness">Fitness</option>
+                  <option value="reading">Reading</option>
+                  <option value="planning">Planning</option>
+                  <option value="creativity">Creativity</option>
+                  <option value="finance">Finance</option>
+                  <option value="wellness">Wellness</option>
+                </select>
+              </div>
             </div>
-
-            <div class="form-group">
-
-              <label for="editTaskPriority">Priority</label>
-
-              <select id="editTaskPriority">
-
-                <option value="high">High</option>
-
-                <option value="med">Medium</option>
-
-                <option value="low">Low</option>
-
-              </select>
-
+            <div class="form-group task-dropdown-col">
+              <label for="editTaskPriorityBtn" class="modal-field-label">Priority</label>
+              <div class="custom-task-dropdown" id="editTaskPriorityWrap">
+                <button type="button" class="task-dropdown-trigger" id="editTaskPriorityBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="editTaskPriorityMenu" aria-label="Select task priority">
+                  <span class="task-trigger-content">
+                    <span class="task-priority-dot-wrap">
+                      <span class="priority-dot priority-dot-medium" aria-hidden="true"></span>
+                    </span>
+                    <span class="task-trigger-label">Medium</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="task-trigger-chevron"></i>
+                </button>
+                <div class="task-dropdown-menu" id="editTaskPriorityMenu" role="listbox" aria-label="Task Priorities" hidden>
+                  <div class="task-options-list" id="editTaskPriorityOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="editTaskPriority" aria-label="Priority" class="hidden-accessible-select" tabindex="-1">
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
             </div>
-
           </div>
-
-          <div class="form-group">
-
-            <label for="editTaskTime">Time / Duration</label>
-
-            <input type="text" id="editTaskTime" placeholder="e.g. 30m">
-
+          <div class="form-row">
+            <div class="form-group">
+              <label for="editTaskTime" class="modal-field-label">Time / Duration <span class="optional-hint">(optional)</span></label>
+              <input type="text" id="editTaskTime" class="modal-field-input" placeholder="e.g. 30m">
+            </div>
+            <div class="form-group task-dropdown-col">
+              <label for="editTaskDeadlineBtn" class="modal-field-label">Deadline <span class="optional-hint">(optional)</span></label>
+              <div class="custom-datepicker-wrap" id="editTaskDatePickerWrap">
+                <button type="button" class="datepicker-trigger-btn" id="editTaskDeadlineBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="editTaskDatePickerPopover" aria-label="Select deadline date">
+                  <span class="datepicker-trigger-content">
+                    <span class="datepicker-trigger-icon-wrap">
+                      <i data-lucide="calendar" class="datepicker-trigger-icon"></i>
+                    </span>
+                    <span class="datepicker-trigger-label" id="editTaskDeadlineDisplay">Select deadline...</span>
+                  </span>
+                  <span class="datepicker-trigger-actions">
+                    <span class="datepicker-inline-clear" id="editTaskDeadlineClear" title="Clear deadline" aria-label="Clear deadline" hidden tabindex="-1">&times;</span>
+                    <i data-lucide="chevron-down" class="datepicker-trigger-chevron"></i>
+                  </span>
+                </button>
+                <div class="datepicker-popover" id="editTaskDatePickerPopover" role="dialog" aria-modal="false" aria-label="Deadline date picker" hidden>
+                  <!-- Populated dynamically -->
+                </div>
+                <input type="hidden" id="editTaskDeadline" value="">
+              </div>
+            </div>
           </div>
-
           <div class="modal-actions">
-
-            <button type="button" class="btn btn-secondary" id="cancelEditTaskBtn">Cancel</button>
-
-            <button type="submit" class="btn btn-primary">Save Changes</button>
-
+            <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelEditTaskBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary modal-btn-primary" id="confirmEditTaskBtn">Save Changes</button>
           </div>
-
         </form>
-
       </div>
-
     </div>
 
 
@@ -1553,7 +1663,7 @@
 
     <div class="modal-backdrop" id="habitModal" aria-hidden="true" role="dialog" aria-modal="true">
 
-      <div class="modal-card">
+      <div class="modal-card habit-modal-card">
 
         <div class="modal-header">
 
@@ -1569,45 +1679,77 @@
 
           <div class="form-group">
 
-            <label for="modalHabitName">Habit Name</label>
+            <label for="modalHabitName" class="modal-field-label">Habit Name</label>
 
-            <input type="text" id="modalHabitName" placeholder="e.g. Read 15 pages" required>
+            <input type="text" id="modalHabitName" class="modal-field-input" placeholder="e.g. Read 15 pages" required>
 
           </div>
 
           <div class="form-row">
 
-            <div class="form-group">
+            <div class="form-group task-dropdown-col">
 
-              <label for="modalHabitCategory">Category</label>
+              <label for="modalHabitCategoryBtn" class="modal-field-label">Category</label>
 
-              <select id="modalHabitCategory">
-
-                <option value="wellness">Wellness</option>
-
-                <option value="focus">Focus</option>
-
-                <option value="health">Health</option>
-
-                <option value="learning">Learning</option>
-
-              </select>
+              <div class="custom-category-dropdown modal-category-dropdown" id="modalHabitDropdownWrap">
+                <button type="button" class="category-dropdown-trigger" id="modalHabitCategoryBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="modalHabitCategoryMenu" aria-label="Select habit category">
+                  <span class="category-trigger-content">
+                    <span class="category-trigger-icon cat-wellness-theme"><i data-lucide="sparkles"></i></span>
+                    <span class="category-trigger-label">Wellness</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="category-trigger-chevron"></i>
+                </button>
+                <div class="category-dropdown-menu" id="modalHabitCategoryMenu" role="listbox" aria-label="Habit Categories" hidden>
+                  <div class="category-search-box">
+                    <i data-lucide="search" class="category-search-icon"></i>
+                    <input type="text" class="category-search-input" id="modalHabitCategorySearch" placeholder="Search categories..." aria-label="Search habit categories" autocomplete="off" spellcheck="false">
+                    <button type="button" class="category-search-clear" id="modalHabitCategoryClear" aria-label="Clear category search" hidden>&times;</button>
+                  </div>
+                  <div class="category-options-list" id="modalHabitCategoryOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="modalHabitCategory" aria-label="Habit Category" class="hidden-accessible-select" tabindex="-1">
+                  <option value="wellness">Wellness</option>
+                  <option value="focus">Focus</option>
+                  <option value="health">Health</option>
+                  <option value="learning">Learning</option>
+                  <option value="fitness">Fitness</option>
+                  <option value="productivity">Productivity</option>
+                  <option value="sleep">Sleep</option>
+                  <option value="finance">Finance</option>
+                  <option value="creativity">Creativity</option>
+                  <option value="social">Social</option>
+                  <option value="digital-balance">Digital Balance</option>
+                  <option value="personal-growth">Personal Growth</option>
+                </select>
+              </div>
 
             </div>
 
-            <div class="form-group">
+            <div class="form-group task-dropdown-col">
 
-              <label for="modalHabitFrequency">Frequency</label>
+              <label for="modalHabitFrequencyBtn" class="modal-field-label">Frequency</label>
 
-              <select id="modalHabitFrequency">
-
-                <option value="daily">Every Day</option>
-
-                <option value="weekdays">Weekdays</option>
-
-                <option value="weekends">Weekends</option>
-
-              </select>
+              <div class="custom-task-dropdown" id="modalHabitFrequencyWrap">
+                <button type="button" class="task-dropdown-trigger" id="modalHabitFrequencyBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="modalHabitFrequencyMenu" aria-label="Select habit frequency">
+                  <span class="task-trigger-content">
+                    <span class="task-trigger-icon cat-wellness-theme"><i data-lucide="calendar"></i></span>
+                    <span class="task-trigger-label">Every Day</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="task-trigger-chevron"></i>
+                </button>
+                <div class="task-dropdown-menu" id="modalHabitFrequencyMenu" role="listbox" aria-label="Habit Frequency" hidden>
+                  <div class="task-options-list" id="modalHabitFrequencyOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="modalHabitFrequency" aria-label="Habit Frequency" class="hidden-accessible-select" tabindex="-1">
+                  <option value="daily" selected>Every Day</option>
+                  <option value="weekdays">Weekdays</option>
+                  <option value="weekends">Weekends</option>
+                </select>
+              </div>
 
             </div>
 
@@ -1615,9 +1757,9 @@
 
           <div class="modal-actions">
 
-            <button type="button" class="btn btn-secondary" id="cancelHabitModalBtn">Cancel</button>
+            <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelHabitModalBtn">Cancel</button>
 
-            <button type="submit" class="btn btn-primary">Save Habit</button>
+            <button type="submit" class="btn btn-primary modal-btn-primary" id="saveHabitModalBtn">Save Habit</button>
 
           </div>
 
