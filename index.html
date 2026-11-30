@@ -552,13 +552,29 @@
 
             <h3 id="focusCardTitle" class="card-title">Focus Timer</h3>
 
-            <div class="focus-modes" role="tablist" aria-label="Timer Modes">
+            <div class="focus-modes-wrapper">
 
-              <button class="mode-pill active" id="modePomo" data-mode="pomodoro" role="tab" aria-selected="true">Pomodoro</button>
+              <div class="focus-modes" role="tablist" aria-label="Timer Modes">
 
-              <button class="mode-pill" id="modeDeep" data-mode="deepwork" role="tab" aria-selected="false">Deep Work</button>
+                <button class="mode-pill active" id="modePomo" data-mode="pomodoro" role="tab" aria-selected="true">Pomodoro</button>
 
-              <button class="mode-pill" id="modeCustom" data-mode="custom" role="tab" aria-selected="false">Custom</button>
+                <button class="mode-pill" id="modeDeep" data-mode="deepwork" role="tab" aria-selected="false">Deep Work</button>
+
+                <button class="mode-pill" id="modeCustom" data-mode="custom" role="tab" aria-selected="false">Custom</button>
+
+              </div>
+
+              <!-- Custom Minutes Input Bar (Compact row directly below mode selector) -->
+
+              <div class="custom-timer-bar" id="customTimerBar" style="display: none;">
+
+                <label for="customMinutesInput">Minutes:</label>
+
+                <input type="number" id="customMinutesInput" min="1" max="180" value="45" aria-label="Custom focus minutes">
+
+                <button type="button" class="btn btn-sm btn-secondary" id="applyCustomTimerBtn">Apply</button>
+
+              </div>
 
             </div>
 
@@ -567,20 +583,6 @@
 
 
           <div class="focus-content">
-
-            <!-- Custom Minutes Input Bar -->
-
-            <div class="custom-timer-bar" id="customTimerBar" style="display: none;">
-
-              <label for="customMinutesInput">Minutes:</label>
-
-              <input type="number" id="customMinutesInput" min="1" max="180" value="45" aria-label="Custom focus minutes">
-
-              <button class="btn btn-sm btn-secondary" id="applyCustomTimerBtn">Apply</button>
-
-            </div>
-
-
 
             <!-- Soft Lavender Circular Dial -->
 

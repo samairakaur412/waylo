@@ -51160,3 +51160,219 @@ input[type="date"].modal-field-input::-webkit-calendar-picker-indicator:hover {
   gap: 6px !important;
   margin-top: 1px !important;
 }
+
+/* ==========================================================================
+   WAYLO FOCUS TIMER CENTERING & COMPACT CUSTOM MODE LAYOUT
+   ========================================================================== */
+
+.card-focus {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+}
+
+.card-focus .card-header {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: flex-start !important;
+  gap: 12px !important;
+  margin-bottom: 8px !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+
+.focus-modes-wrapper {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+}
+
+.focus-modes {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+/* Compact Custom Timer Row directly below mode selector */
+.custom-timer-bar {
+  display: flex;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  padding: 3px 8px !important;
+  border-radius: 8px !important;
+  background-color: #EDE8F5 !important;
+  border: 1px solid rgba(183, 167, 216, 0.45) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  animation: timerFadeIn 0.15s ease-out !important;
+}
+
+@keyframes timerFadeIn {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.custom-timer-bar label {
+  font-size: 0.76rem !important;
+  font-weight: 600 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+}
+
+.custom-timer-bar input {
+  width: 48px !important;
+  height: 25px !important;
+  padding: 2px 4px !important;
+  border-radius: 6px !important;
+  border: 1px solid rgba(183, 167, 216, 0.5) !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  text-align: center !important;
+  background: #ffffff !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  outline: none !important;
+  box-sizing: border-box !important;
+  transition: all 0.15s ease !important;
+}
+
+.custom-timer-bar input:focus {
+  border-color: var(--color-primary-lavender, #9373C8) !important;
+  box-shadow: 0 0 0 2px rgba(147, 115, 200, 0.25) !important;
+}
+
+.custom-timer-bar #applyCustomTimerBtn,
+.custom-timer-bar .btn {
+  height: 25px !important;
+  padding: 0 10px !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  border-radius: 6px !important;
+  background-color: var(--color-primary-lavender, #9373C8) !important;
+  color: #ffffff !important;
+  border: none !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: all 0.15s ease !important;
+}
+
+.custom-timer-bar #applyCustomTimerBtn:hover,
+.custom-timer-bar .btn:hover {
+  background-color: var(--color-primary-lavender-hover, #7E5EB6) !important;
+}
+
+/* Perfect Centering for Dial and Inner Elements within entire Card */
+.card-focus .focus-content {
+  width: 100% !important;
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 auto !important;
+  gap: 12px !important;
+  box-sizing: border-box !important;
+}
+
+.card-focus .timer-dial-container {
+  position: relative !important;
+  width: 185px !important;
+  height: 185px !important;
+  margin: 0 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.card-focus .timer-display-wrap {
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  width: 100% !important;
+  pointer-events: none !important;
+  box-sizing: border-box !important;
+}
+
+.card-focus .timer-display {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 2.85rem !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+  font-feature-settings: "tnum" 1 !important;
+  color: var(--color-deep-navy, #24344D) !important;
+  line-height: 1 !important;
+  letter-spacing: -0.02em !important;
+  text-align: center !important;
+  display: block !important;
+  width: 100% !important;
+}
+
+.card-focus .timer-sublabel {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.12em !important;
+  color: var(--color-primary-lavender, #9373C8) !important;
+  text-transform: uppercase !important;
+  margin-top: 6px !important;
+  text-align: center !important;
+  display: block !important;
+  width: 100% !important;
+}
+
+.card-focus .focus-actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  width: 100% !important;
+  margin: 0 auto !important;
+  box-sizing: border-box !important;
+}
+
+.card-focus .focus-ambient-toolbar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 12px !important;
+  width: 100% !important;
+  margin: 0 auto !important;
+  box-sizing: border-box !important;
+}
+
+/* Responsive adjustments */
+@media (max-width: 600px) {
+  .card-focus .card-header {
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+  .focus-modes-wrapper {
+    align-items: center !important;
+    width: 100% !important;
+  }
+  .custom-timer-bar {
+    justify-content: center !important;
+  }
+}
