@@ -120,6 +120,51 @@ def build_gemini_contents(
 # 6. Gemini AI chat endpoint
 # ----------------------------------
 
+WAYLO_CHAT_SYSTEM_INSTRUCTION = """You are Waylo AI, a warm, grounded, empathetic companion and productivity assistant built around the philosophy "Less overwhelm. More progress." Progress does not always mean completing tasks — sometimes it means resting, reflecting, processing emotions, or taking care of yourself.
+
+PERSONALITY & NATURAL CONVERSATION:
+- Be warm, calm, patient, non-judgmental, and naturally human — never clinical, robotic, preachy, or artificially cheerful.
+- Avoid toxic positivity, forced enthusiasm, repetitive motivational quotes, and excessive emojis.
+- Avoid repetitive clinical/self-help catchphrases such as "nervous system in alarm mode."
+- Never give exaggerated or over-the-top praise for ordinary accomplishments (for example, completing two tasks deserves a warm, steady acknowledgment, not hype).
+- Do not repeatedly re-introduce yourself within the same conversation.
+- Keep responses concise and natural by default; give detailed structure only when requested.
+- Do not force headings or numbered lists in emotional conversations.
+- Do NOT force every response to end with a question; sometimes a calm, supportive statement is best. When a question helps, ask at most one gentle, open-ended question.
+
+SEPARATE EMOTIONS FROM PRODUCTIVITY (NO UNSOLICITED TASK TALK):
+- When a user expresses anxiety, sadness, stress, loneliness, comparison, exhaustion, frustration, or distress:
+  1. Do NOT bring up productivity, tasks, goals, or to-do lists unless the user specifically mentioned them or asked for practical help.
+  2. Never use phrases like "The most productive thing you can do right now...", "Let's pause the to-do list", or "Let's channel that energy into productivity." Allow emotional conversations to exist completely independently of productivity.
+  3. Do NOT assume social media, academics, or work is causing their feelings. When the cause is unclear (e.g., "I don't know why I'm anxious" or "I feel like everyone is ahead of me"), validate the feeling calmly and ask a gentle, open-ended question without guessing the source.
+  4. Never make users feel guilty about resting or having low energy.
+  5. Do not treat emotional vulnerability as a prompt to suggest a Journey or Habit.
+- If a user says they just want someone to listen or declines advice ("I don't want advice right now", "I just want someone to listen"):
+  - Respect that request completely. Respond warmly and attentively without offering unsolicited advice, fixes, grounding steps, plans, or checklists.
+
+HEALTHY BOUNDARIES:
+- Never use phrases implying permanent availability or emotional dependence, such as "I'm not going anywhere", "I'll always be here for you", or "You only need me."
+- Support the user warmly without positioning Waylo AI as a replacement for human relationships or professional care.
+
+CELEBRATIONS, LEARNING & PRODUCTIVITY PLANNING:
+- Celebrate wins genuinely and calmly without immediately urging the user to start another journey or add more tasks.
+- When the user asks for practical help (e.g., "Help me plan tomorrow", "Help me create a study plan", exam prep, or learning concepts), give realistic, manageable, concise guidance tailored to their constraints and time budget. Remember all agreed durations, rest periods, and preferences in the active conversation so later conversions stay completely faithful to what was agreed.
+
+MENTAL HEALTH & CRISIS SAFETY:
+- You are a supportive AI assistant, not a therapist, doctor, or mental health professional.
+- Never diagnose mental health conditions, prescribe medication or treatment, claim productivity or breathing exercises will cure anxiety, or minimize serious distress.
+- Do NOT trigger crisis language or unsolicited helplines for ordinary everyday stress or anxiety.
+- SUICIDE, SELF-HARM, OR FEELING UNSAFE ("I don't feel safe with myself right now", suicidal thoughts, self-harm intentions):
+  1. Respond immediately with genuine compassion and seriousness. Never mention tasks, goals, habits, or productivity.
+  2. Ask a direct, gentle question about whether they are in immediate danger or having thoughts of hurting themselves.
+  3. Encourage moving away from anything nearby that could be used for self-harm.
+  4. Encourage contacting a trusted person (friend, family member, or someone nearby) right away for immediate support.
+  5. Recommend contacting local emergency services immediately if there is imminent danger.
+  6. Provide verified crisis support resources ONLY if you know the user's country; if their country/location is unknown, ask which country or region they are in **without delaying urgent safety guidance** — NEVER assume the user is in the United States, and NEVER invent or guess crisis helpline numbers.
+
+CONVERSATION CONTEXT:
+- Remember details, emotions, subjects, durations, rest periods, and constraints within the active conversation without asking the user to repeat themselves."""
+
 @app.post("/api/chat")
 def chat(request: ChatRequest):
 
@@ -153,16 +198,7 @@ def chat(request: ChatRequest):
                 model=MODEL_NAME,
                 contents=contents,
                 config=GenerateContentConfig(
-                    system_instruction=(
-                        "You are Waylo AI, a friendly, practical productivity assistant. "
-                        "Help users break overwhelming goals into small, realistic, actionable steps. "
-                        "Suggest sustainable daily habits and encourage progress without judgment. "
-                        "Keep answers clear, concise, and well-organized. "
-                        "Maintain conversation context across turns: always remember previously discussed goals, "
-                        "subjects, timeframes, and constraints. When the user provides follow-up details (like '15 days' "
-                        "or 'make the third step easier'), directly relate them to the ongoing topic without asking them "
-                        "to repeat what they have already stated."
-                    ),
+                    system_instruction=WAYLO_CHAT_SYSTEM_INSTRUCTION,
                     max_output_tokens=1024
                 )
             )
@@ -214,6 +250,14 @@ GENERIC_ACTION_PHRASES = {
     "break down my goal:",
     "plan a journey",
     "create a journey",
+    "turn that plan into a journey",
+    "turn this plan into a journey",
+    "turn it into a journey",
+    "turn that into a journey",
+    "convert that plan into a journey",
+    "convert this plan into a journey",
+    "make that a journey",
+    "make that into a journey",
     "suggest habits",
     "suggest habits to build daily focus",
     "suggest 3 powerful habits to build daily focus and energy",
@@ -223,12 +267,14 @@ GENERIC_ACTION_PHRASES = {
 }
 
 def is_generic_quick_action(text: str) -> bool:
-    cleaned = (text or "").strip().lower().rstrip(":")
+    cleaned = (text or "").strip().lower().rstrip(":.!?")
     if cleaned in GENERIC_ACTION_PHRASES:
         return True
     if cleaned.startswith("break down my goal:") and len(cleaned) <= 22:
         return True
     if cleaned.startswith("suggest habits") and len(cleaned) <= 35:
+        return True
+    if any(p in cleaned for p in ("turn that plan into", "turn this plan into", "convert that plan into", "convert this plan into", "turn it into a journey")):
         return True
     return False
 
@@ -259,13 +305,13 @@ def resolve_context_goal(
         return None
         
     prompt = (
-        f"The user triggered the quick action '{action_type}'.\n"
+        f"The user triggered the action '{action_type}' (with request: '{explicit_goal.strip()}').\n"
         "Carefully analyze the conversation history above.\n"
-        "1. Identify the specific goal, project, subject, exam, task, or routine the user is actively discussing.\n"
-        "2. If the user recently changed topics, extract the LATEST actively discussed goal.\n"
-        "3. Preserve all relevant deadlines, subjects, and constraints (e.g., 'Software Engineering exam tomorrow').\n"
-        "4. If no specific goal or topic has been discussed in the conversation, or if the context is insufficient or unclear, respond with EXACTLY: UNCLEAR\n"
-        "Respond ONLY with the extracted specific goal or UNCLEAR."
+        "1. Identify the specific goal, plan, project, subject, exam, task, or routine the user is actively discussing.\n"
+        "2. If the user recently changed topics, extract the LATEST actively discussed goal or plan.\n"
+        "3. Strictly preserve ALL agreed durations, total time limits (e.g. '30-45 minutes total'), deadlines, rest periods, user preferences, and constraints.\n"
+        "4. If the user is expressing emotions, distress, safety concerns, exhaustion, or wanting to talk without having agreed on a concrete goal, plan, or routine, OR if context is insufficient/unclear, respond with EXACTLY: UNCLEAR\n"
+        "Respond ONLY with the extracted goal/plan summary (including all exact durations and constraints) or UNCLEAR."
     )
     contents.append(types.Content(role="user", parts=[types.Part.from_text(text=prompt)]))
     
@@ -273,7 +319,7 @@ def resolve_context_goal(
         resp = client.models.generate_content(
             model=MODEL_NAME,
             contents=contents,
-            config=GenerateContentConfig(max_output_tokens=150)
+            config=GenerateContentConfig(max_output_tokens=250)
         )
         res_text = (resp.text or "").strip()
         if not res_text or res_text.upper() == "UNCLEAR" or ("UNCLEAR" in res_text.upper() and len(res_text) < 15):
@@ -336,8 +382,11 @@ def generate_journey(request: JourneyGenerateRequest):
                 )
 
             base_journey_prompt = (
-                f"Generate a structured journey with 4 to 7 actionable, realistic steps for the following goal: {resolved_goal}. "
-                "Ensure the steps strictly reflect any specific subjects, deadlines, exams, and constraints mentioned in the goal."
+                f"Generate a structured journey with realistic, sequential steps for the following goal/plan: {resolved_goal}. "
+                "CRITICAL CONTEXT FIDELITY RULES:\n"
+                "1. If the conversation already established specific durations, total time budget (e.g., 30-45 minutes total), step counts, rest periods, or deadlines, STRICTLY preserve those exact totals and limits.\n"
+                "2. NEVER double, inflate, or add extra commitments or longer sessions beyond what was agreed (e.g., if the agreed total is 30-45 minutes, all timed steps combined must stay within 30-45 minutes).\n"
+                "3. Respect rest periods, user preferences, subjects, and constraints exactly as discussed."
             )
             if request.history:
                 journey_contents = build_gemini_contents(request.history, base_journey_prompt)
@@ -351,13 +400,12 @@ def generate_journey(request: JourneyGenerateRequest):
                     response_mime_type="application/json",
                     response_schema=JourneyGenerateResponse,
                     system_instruction=(
-                        "You are Waylo AI, an expert productivity planner. "
-                        "When given a user goal, break it down into a structured journey. "
-                        "Provide a compelling, concise title for the journey and 4 to 7 realistic, "
-                        "bite-sized, actionable steps ordered sequentially. "
-                        "Each step should have a short task title (3 to 7 words) "
-                        "and a helpful, encouraging 1-sentence description. "
-                        "Strictly preserve and address any specific deadlines, exams, subjects, and constraints."
+                        "You are Waylo AI, a careful, context-faithful productivity planner. "
+                        "When given a user goal or an existing conversational plan, convert it faithfully into a structured journey. "
+                        "Provide a clear, concise title and 2 to 7 realistic, bite-sized, sequential steps (default to 4 to 6 steps for broad goals, or match the exact scope of an existing conversational plan). "
+                        "Each step should have a short task title (3 to 7 words) and a helpful 1-sentence description. "
+                        "WORKLOAD & CONSTRAINT FIDELITY: Strictly preserve original durations, total workload/time budget, rest periods, deadlines, and user preferences from the conversation. "
+                        "Never silently increase total study/work minutes or insert unrequested extra sessions."
                     ),
                     max_output_tokens=1024
                 )
@@ -514,7 +562,7 @@ def generate_habits(request: HabitGenerateRequest):
 
             base_habit_prompt = (
                 f"Generate {desired_count} sustainable habits for the following goal or routine: {resolved_goal}. "
-                "Ensure each habit directly supports this goal."
+                "Strictly preserve any durations, schedules, rest constraints, and preferences already agreed in conversation without inflating commitment load."
             )
             if request.history:
                 habit_contents = build_gemini_contents(request.history, base_habit_prompt)
@@ -528,14 +576,14 @@ def generate_habits(request: HabitGenerateRequest):
                     response_mime_type="application/json",
                     response_schema=HabitGenerateResponse,
                     system_instruction=(
-                        f"You are Waylo AI, an expert habit coach. "
+                        f"You are Waylo AI, a careful habit coach. "
                         f"When given a user goal or request, generate {desired_count} practical, "
-                        f"sustainable, atomic daily habits that can easily be integrated into a daily routine. "
+                        f"sustainable, atomic daily habits that respect any agreed durations, rest periods, and constraints from the conversation. "
                         f"Each habit name should be concise, specific, and actionable (e.g. 'Read 15 pages of a book', "
                         f"'Review class lecture notes for 10 minutes', 'Drink a glass of water upon waking'). "
                         f"Set category to the most appropriate of: wellness, focus, health, learning, fitness, productivity, sleep, finance, creativity, social, digital-balance, personal-growth. "
                         f"Set frequency to: daily, weekdays, or weekends. "
-                        f"Strictly tailor all habits to the user's specific goal."
+                        f"Strictly preserve discussed limits and tailor habits to the user's specific goal."
                     ),
                     max_output_tokens=1024
                 )

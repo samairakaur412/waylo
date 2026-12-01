@@ -1549,7 +1549,6 @@
 
     renderCurrentChatTitle();
 
-    showToast('Conversation deleted', 'info');
 
   }
 
@@ -1579,7 +1578,6 @@
 
       renderMyChatsList();
 
-      showToast('Chat history cleared', 'info');
 
     }
 
@@ -1961,6 +1959,8 @@
 
       mode: 'pomodoro', // 'pomodoro' | 'deepwork' | 'custom'
 
+      phase: 'focus', // 'focus' | 'break'
+
 
 
       duration: 1500,
@@ -1973,7 +1973,7 @@
 
       customMinutes: 45,
 
-
+      isCustomBarOpen: false,
 
       isRunning: false,
 
@@ -2027,7 +2027,9 @@
 
 
 
-    selectedWeeklyDay: todayDateString
+    selectedWeeklyDay: todayDateString,
+
+    completedJourneysCollapsed: true
 
 
 
@@ -2323,6 +2325,8 @@
 
     timerSublabel: document.getElementById('timerSublabel'),
 
+    timerBreakLabel: document.getElementById('timerBreakLabel'),
+
 
 
     timerRingProgress: document.getElementById('timerRingProgress'),
@@ -2482,6 +2486,26 @@
     weeklyDetailHabitsCount: document.getElementById('weeklyDetailHabitsCount'),
 
     weeklyDetailTaskChips: document.getElementById('weeklyDetailTaskChips'),
+
+    viewDailyActivityBtn: document.getElementById('viewDailyActivityBtn'),
+
+    dailyActivityModal: document.getElementById('dailyActivityModal'),
+
+    closeDailyActivityModalBtn: document.getElementById('closeDailyActivityModal'),
+
+    closeDailyActivityBtn: document.getElementById('closeDailyActivityBtn'),
+
+    dailyActivityDateText: document.getElementById('dailyActivityDateText'),
+
+    dailyActivityTodayBadge: document.getElementById('dailyActivityTodayBadge'),
+
+    dailyActivityTaskCount: document.getElementById('dailyActivityTaskCount'),
+
+    dailyActivityFocusTime: document.getElementById('dailyActivityFocusTime'),
+
+    dailyActivityHabitCount: document.getElementById('dailyActivityHabitCount'),
+
+    dailyActivityBody: document.getElementById('dailyActivityBody'),
 
     tabMetricTasks: document.getElementById('tabMetricTasks'),
 
@@ -2941,86 +2965,56 @@
 
 
 
-  function showToast(message, type = 'info') {
+  function showToast(message, type = 'error') {
+    if (!dom.toastContainer || !message) return;
 
-
-
-    if (!dom.toastContainer) return;
-
-
+    // Centralized policy: Routine successes and informational messages update the UI silently
+    if (type === 'success' || type === 'info') {
+      return;
+    }
 
     const toast = document.createElement('div');
+    const isError = type === 'error';
+    toast.className = `toast toast-item toast-${type}`;
+    toast.setAttribute('role', isError ? 'alert' : 'status');
+    toast.setAttribute('aria-live', isError ? 'assertive' : 'polite');
 
-
-
-    toast.className = `toast-item ${type}`;
-
-
-
-    let iconName = 'info';
-
-
-
-    if (type === 'success') iconName = 'check-circle';
-
-
-
-    if (type === 'warning') iconName = 'alert-triangle';
-
-
-
-    if (type === 'error') iconName = 'alert-circle';
-
-
-
-
-
-
+    const iconName = isError ? 'alert-circle' : 'alert-triangle';
 
     toast.innerHTML = `
-
-
-
-      <i data-lucide="${iconName}" class="toast-icon"></i>
-
-
-
+      <span class="toast-icon-wrap" aria-hidden="true">
+        <i data-lucide="${iconName}" class="toast-icon"></i>
+      </span>
       <span class="toast-text">${escapeHtml(message)}</span>
-
-
-
+      <button type="button" class="toast-dismiss-btn" aria-label="Dismiss notification">
+        <i data-lucide="x" class="toast-dismiss-icon"></i>
+      </button>
     `;
 
+    const dismissBtn = toast.querySelector('.toast-dismiss-btn');
+    let removeTimeout = null;
 
+    const removeToast = () => {
+      if (removeTimeout) clearTimeout(removeTimeout);
+      toast.classList.add('toast-out');
+      toast.classList.add('fade-out');
+      setTimeout(() => {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      }, 250);
+    };
+
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeToast();
+      });
+    }
 
     dom.toastContainer.appendChild(toast);
-
-
-
     refreshIcons();
 
-
-
-
-
-
-
-    setTimeout(() => {
-
-
-
-      toast.classList.add('fade-out');
-
-
-
-      setTimeout(() => toast.remove(), 300);
-
-
-
-    }, 3200);
-
-
-
+    // Auto-dismiss after 4.5 seconds
+    removeTimeout = setTimeout(removeToast, 4500);
   }
 
 
@@ -3423,7 +3417,6 @@
 
     updateUserAvatar();
 
-    showToast(`Welcome, ${clean}!`, 'success');
 
   }
 
@@ -4409,7 +4402,6 @@
 
       closeAvatarCropModal();
 
-      showToast('Profile picture updated!', 'success');
 
     } catch (err) {
 
@@ -4437,7 +4429,6 @@
 
     closeProfileDropdown();
 
-    showToast('Profile picture removed. Initials restored.', 'info');
 
   }
 
@@ -4687,7 +4678,6 @@
 
 
 
-      showToast(`Active journey: ${journey.title}`, 'info');
 
     }
 
@@ -4744,7 +4734,6 @@
     if (FloatingIslandsEngine.renderJourneyScene) {
       FloatingIslandsEngine.renderJourneyScene(newJourney.id);
     }
-    showToast(`Journey "${newJourney.title}" created!`, 'success');
   }
 
 
@@ -4817,7 +4806,6 @@
 
     renderTasks();
 
-    showToast('Journey renamed', 'success');
 
   }
 
@@ -4871,7 +4859,6 @@
 
     renderTasks();
 
-    showToast('Journey deleted', 'info');
 
   }
 
@@ -7127,14 +7114,18 @@
   window.sortQuickTasks = sortQuickTasks;
 
   function renderTaskRowHtml(task, isNextStep = false) {
-    const isQuickTask = !task.journeyId;
-    const catMeta = CATEGORIES[task.category] || CATEGORIES.other;
     const cleanPrio = normalizePriority(task.priority);
     const priorityClass = `priority-${cleanPrio}`;
     const dlInfo = getDeadlineInfo(task.deadline, !!task.completed);
+    const prioLabels = {
+      high: 'High priority',
+      medium: 'Medium priority',
+      low: 'Low priority'
+    };
+    const prioLabel = prioLabels[cleanPrio] || 'Medium priority';
 
     return `
-      <li class="task-item ${task.completed ? 'completed' : ''} ${isNextStep ? 'is-next-step' : ''}" data-id="${task.id}">
+      <li class="task-item ${priorityClass} ${task.completed ? 'completed' : ''} ${isNextStep ? 'is-next-step' : ''}" data-id="${task.id}">
         <div class="task-item-left">
           <button type="button" class="task-check-circle-btn ${task.completed ? 'checked' : ''}" data-id="${task.id}" aria-label="${task.completed ? 'Mark step incomplete (Completed)' : (isNextStep ? 'Mark step complete (Next Up)' : 'Mark step complete (Pending)')}">
             <i data-lucide="check" class="check-tick-icon"></i>
@@ -7142,10 +7133,7 @@
           <div class="task-info" data-id="${task.id}" title="${escapeHtml(task.title)}">
             <span class="task-text" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</span>
             <div class="task-meta-group">
-              ${isNextStep ? `<span class="priority-pill priority-next-up" style="background: rgba(185, 106, 8, 0.12); color: #B96A08; border: 1px solid rgba(185, 106, 8, 0.35); font-weight: 700;">&rarr; Next Up</span>` : ''}
-              ${task.priority && task.priority !== 'none' ? `<span class="priority-pill ${priorityClass}">${escapeHtml(task.priority)}</span>` : ''}
-              ${dlInfo ? `<span class="task-deadline-pill ${dlInfo.className}"><i data-lucide="calendar"></i> ${escapeHtml(dlInfo.label)}</span>` : ''}
-              <span class="task-time-pill"><i data-lucide="clock"></i> ${escapeHtml(task.time || 'Today')}</span>
+              <span class="task-meta-priority priority-text-${cleanPrio}">${prioLabel}</span>${dlInfo ? `<span class="task-meta-deadline-wrap"><span class="task-meta-dot" aria-hidden="true">&middot;</span><span class="task-meta-deadline ${dlInfo.className}">${escapeHtml(dlInfo.label)}</span></span>` : ''}
             </div>
           </div>
         </div>
@@ -7163,144 +7151,142 @@
 
 
 
+  function isJourneyCompleted(journey) {
+    if (!journey) return false;
+    const steps = state.tasks.filter(t => t.journeyId === journey.id);
+    if (steps.length === 0) return false;
+    return steps.every(t => !!t.completed);
+  }
+  window.isJourneyCompleted = isJourneyCompleted;
+
+  function createJourneyCardElement(journey, isCompletedSection = false) {
+    const isActive = (journey.id === state.activeJourneyId);
+    const steps = state.tasks.filter(t => t.journeyId === journey.id);
+    const firstIncompleteIdx = steps.findIndex(t => !t.completed);
+    const completedCount = steps.filter(t => t.completed).length;
+    const pct = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;
+
+    const card = document.createElement('div');
+    card.className = `journey-card ${isCompletedSection ? 'journey-card-completed' : ''} ${isActive ? 'is-active' : ''}`.trim();
+    card.dataset.journeyId = journey.id;
+
+    const stepsHtml = steps.length === 0
+      ? `<div class="journey-empty-steps">No steps yet. Add your first step below.</div>`
+      : steps.map((s, sIdx) => renderTaskRowHtml(s, !isCompletedSection && isActive && sIdx === firstIncompleteIdx)).join('');
+
+    const titlePrefixHtml = isCompletedSection
+      ? `<span class="journey-completed-check" aria-hidden="true"><i data-lucide="check-circle"></i></span>`
+      : '';
+
+    const statusHtml = isCompletedSection
+      ? `<div class="journey-completed-meta" data-journey-id="${journey.id}">
+           <span class="journey-completed-status">${completedCount}/${steps.length} completed</span>
+         </div>`
+      : `<div class="journey-progress-row" data-journey-id="${journey.id}">
+           <div class="journey-progress-bar-track">
+             <div class="journey-progress-bar-fill" style="width: ${pct}%;"></div>
+           </div>
+           <span class="journey-progress-label">${completedCount} of ${steps.length} completed</span>
+         </div>`;
+
+    card.innerHTML = `
+      <div class="journey-header" data-journey-id="${journey.id}" role="button" tabindex="0" aria-expanded="${!journey.isCollapsed}">
+        <div class="journey-header-top">
+          <div class="journey-title-wrap">
+            ${titlePrefixHtml}
+            <span class="journey-title" data-journey-id="${journey.id}" title="${escapeHtml(journey.title)}">${escapeHtml(journey.title)}</span>
+          </div>
+          <div class="journey-header-actions">
+            <button type="button" class="journey-action-btn rename-journey-btn" data-journey-id="${journey.id}" title="Rename journey" aria-label="Rename journey">
+              <i data-lucide="pencil"></i>
+            </button>
+            <button type="button" class="journey-action-btn add-step-btn" data-journey-id="${journey.id}" title="Add step" aria-label="Add step">
+              <i data-lucide="plus"></i>
+            </button>
+            <button type="button" class="journey-action-btn delete delete-journey-btn" data-journey-id="${journey.id}" title="Delete journey" aria-label="Delete journey">
+              <i data-lucide="trash-2"></i>
+            </button>
+            <button type="button" class="journey-action-btn toggle-journey-btn" data-journey-id="${journey.id}" aria-label="${journey.isCollapsed ? 'Expand steps' : 'Collapse steps'}">
+              <i data-lucide="${journey.isCollapsed ? 'chevron-right' : 'chevron-down'}"></i>
+            </button>
+          </div>
+        </div>
+        ${statusHtml}
+      </div>
+      <div class="journey-steps-container ${journey.isCollapsed ? 'collapsed' : ''}" data-journey-id="${journey.id}">
+        <ul class="journey-step-list" data-journey-id="${journey.id}">
+          ${stepsHtml}
+        </ul>
+        <form class="step-inline-form" data-journey-id="${journey.id}">
+          <input type="text" class="step-inline-input" placeholder="+ Add step to ${escapeHtml(journey.title)}..." required autocomplete="off">
+          <button type="submit" class="step-inline-submit-btn">Add</button>
+        </form>
+      </div>
+    `;
+
+    return card;
+  }
+
   function renderTasks(skipProgress = false) {
 
-    // 1. Render My Journeys
+    // 1. Render My Journeys (Ongoing prominently + Completed collapsible)
 
     if (dom.journeysList) {
 
       dom.journeysList.innerHTML = '';
 
-      if (!state.journeys || state.journeys.length === 0) {
+      const allJourneys = Array.isArray(state.journeys) ? state.journeys : [];
+      const ongoingJourneys = allJourneys.filter(j => !isJourneyCompleted(j));
+      const completedJourneys = allJourneys.filter(j => isJourneyCompleted(j));
 
-        dom.journeysList.innerHTML = `
+      if (ongoingJourneys.length === 0) {
+        const emptyBox = document.createElement('div');
+        emptyBox.className = 'journey-empty-state';
+        emptyBox.innerHTML = `
+          <p>Ready for your next adventure?</p>
+          <button type="button" class="btn-sub-action" id="emptyJourneysCreateBtn">
+            <i data-lucide="plus"></i>
+            <span>Create Journey</span>
+          </button>
+        `;
+        dom.journeysList.appendChild(emptyBox);
+      } else {
+        ongoingJourneys.forEach(journey => {
+          dom.journeysList.appendChild(createJourneyCardElement(journey, false));
+        });
+      }
 
-          <div class="journey-empty-state">
+      if (completedJourneys.length > 0) {
+        const isCompCollapsed = state.completedJourneysCollapsed !== false;
+        const completedSection = document.createElement('div');
+        completedSection.className = 'completed-journeys-section';
+        completedSection.id = 'completedJourneysSection';
 
-            <p>No journeys yet. Create a journey to climb the floating islands!</p>
-
-            <button type="button" class="btn-sub-action" id="emptyJourneysCreateBtn">
-
-              <i data-lucide="plus"></i>
-
-              <span>Create Journey</span>
-
-            </button>
-
-          </div>
-
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'completed-journeys-toggle';
+        toggleBtn.id = 'completedJourneysToggle';
+        toggleBtn.setAttribute('aria-expanded', isCompCollapsed ? 'false' : 'true');
+        toggleBtn.setAttribute('aria-controls', 'completedJourneysList');
+        toggleBtn.innerHTML = `
+          <span class="completed-journeys-toggle-left">
+            <i data-lucide="check-circle" class="completed-journeys-icon" aria-hidden="true"></i>
+            <span>Completed journeys (${completedJourneys.length})</span>
+          </span>
+          <i data-lucide="${isCompCollapsed ? 'chevron-right' : 'chevron-down'}" class="completed-journeys-chevron" aria-hidden="true"></i>
         `;
 
-      } else {
+        const listEl = document.createElement('div');
+        listEl.className = `completed-journeys-list ${isCompCollapsed ? 'collapsed' : ''}`.trim();
+        listEl.id = 'completedJourneysList';
 
-        state.journeys.forEach(journey => {
-
-          const isActive = (journey.id === state.activeJourneyId);
-
-          const steps = state.tasks.filter(t => t.journeyId === journey.id);
-
-          const firstIncompleteIdx = steps.findIndex(t => !t.completed);
-
-          const completedCount = steps.filter(t => t.completed).length;
-
-          const pct = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;
-
-
-
-          const card = document.createElement('div');
-
-          card.className = `journey-card ${isActive ? 'is-active' : ''}`;
-
-          card.dataset.journeyId = journey.id;
-
-
-
-          const stepsHtml = steps.length === 0
-
-            ? `<div class="journey-empty-steps">No steps yet. Add your first step below.</div>`
-
-            : steps.map((s, sIdx) => renderTaskRowHtml(s, isActive && sIdx === firstIncompleteIdx)).join('');
-
-
-
-          card.innerHTML = `
-
-            <div class="journey-header" data-journey-id="${journey.id}" role="button" tabindex="0" aria-expanded="${!journey.isCollapsed}">
-
-              <div class="journey-header-top">
-
-                <span class="journey-title" data-journey-id="${journey.id}" title="${escapeHtml(journey.title)}">${escapeHtml(journey.title)}</span>
-
-                <div class="journey-header-actions">
-
-                  <button type="button" class="journey-action-btn rename-journey-btn" data-journey-id="${journey.id}" title="Rename journey" aria-label="Rename journey">
-
-                    <i data-lucide="pencil"></i>
-
-                  </button>
-
-                  <button type="button" class="journey-action-btn add-step-btn" data-journey-id="${journey.id}" title="Add step" aria-label="Add step">
-
-                    <i data-lucide="plus"></i>
-
-                  </button>
-
-                  <button type="button" class="journey-action-btn delete delete-journey-btn" data-journey-id="${journey.id}" title="Delete journey" aria-label="Delete journey">
-
-                    <i data-lucide="trash-2"></i>
-
-                  </button>
-
-                  <button type="button" class="journey-action-btn toggle-journey-btn" data-journey-id="${journey.id}" aria-label="${journey.isCollapsed ? 'Expand steps' : 'Collapse steps'}">
-
-                    <i data-lucide="${journey.isCollapsed ? 'chevron-right' : 'chevron-down'}"></i>
-
-                  </button>
-
-                </div>
-
-              </div>
-
-              <div class="journey-progress-row" data-journey-id="${journey.id}">
-
-                <div class="journey-progress-bar-track">
-
-                  <div class="journey-progress-bar-fill" style="width: ${pct}%;"></div>
-
-                </div>
-
-                <span class="journey-progress-label">${completedCount} of ${steps.length} completed</span>
-
-              </div>
-
-            </div>
-
-            <div class="journey-steps-container ${journey.isCollapsed ? 'collapsed' : ''}" data-journey-id="${journey.id}">
-
-              <ul class="journey-step-list" data-journey-id="${journey.id}">
-
-                ${stepsHtml}
-
-              </ul>
-
-              <form class="step-inline-form" data-journey-id="${journey.id}">
-
-                <input type="text" class="step-inline-input" placeholder="+ Add step to ${escapeHtml(journey.title)}..." required autocomplete="off">
-
-                <button type="submit" class="step-inline-submit-btn">Add</button>
-
-              </form>
-
-            </div>
-
-          `;
-
-
-
-          dom.journeysList.appendChild(card);
-
+        completedJourneys.forEach(journey => {
+          listEl.appendChild(createJourneyCardElement(journey, true));
         });
 
+        completedSection.appendChild(toggleBtn);
+        completedSection.appendChild(listEl);
+        dom.journeysList.appendChild(completedSection);
       }
 
     }
@@ -7593,7 +7579,6 @@
 
     renderTasks();
 
-    showToast(journeyId ? 'Step added to journey' : 'Quick task added', 'success');
 
   }
 
@@ -7627,7 +7612,6 @@
 
     renderTasks();
 
-    showToast('Task deleted', 'info');
 
   }
 
@@ -7813,7 +7797,6 @@
 
 
 
-    showToast('Task updated successfully', 'success');
 
 
 
@@ -7893,170 +7876,74 @@
 
 
 
+  function setCustomBarOpen(isOpen) {
+    state.timer.isCustomBarOpen = !!isOpen;
+    if (dom.customTimerBar) {
+      dom.customTimerBar.style.display = state.timer.isCustomBarOpen ? 'flex' : 'none';
+    }
+    if (state.timer.isCustomBarOpen && dom.customMinutesInput) {
+      dom.customMinutesInput.value = state.timer.customMinutes;
+    }
+    const customPill = document.getElementById('modeCustom');
+    if (customPill) {
+      customPill.setAttribute('aria-expanded', state.timer.isCustomBarOpen ? 'true' : 'false');
+    }
+  }
+
   function setTimerMode(mode) {
-
-
+    // Clicking Custom when already active opens the duration controls without resetting or interrupting a running timer
+    if (mode === 'custom' && state.timer.mode === 'custom') {
+      setCustomBarOpen(true);
+      if (dom.customMinutesInput) {
+        dom.customMinutesInput.focus();
+        dom.customMinutesInput.select();
+      }
+      return;
+    }
 
     state.timer.mode = mode;
 
-
-
     const newDur = getDurationForMode(mode);
-
-
 
     state.timer.duration = newDur;
 
-
-
     state.timer.remaining = newDur;
 
-
-
-
-
-
-
     if (state.timer.isRunning) {
-
-
-
       clearInterval(state.timer.intervalId);
-
-
-
       state.timer.isRunning = false;
-
-
-
       if (dom.timerStartBtn) dom.timerStartBtn.textContent = 'Start';
-
-
-
     }
 
-
-
-
-
-
-
-    // Toggle custom timer input bar
-
-
-
-    if (dom.customTimerBar) {
-
-
-
-      dom.customTimerBar.style.display = mode === 'custom' ? 'flex' : 'none';
-
-
-
-      if (mode === 'custom' && dom.customMinutesInput) {
-
-
-
-        dom.customMinutesInput.value = state.timer.customMinutes;
-
-
-
-      }
-
-
-
-    }
-
-
-
-
-
-
+    // Open custom input bar when switching into Custom mode; hide automatically for Pomodoro/Deep Work
+    setCustomBarOpen(mode === 'custom');
 
     dom.modePills.forEach(pill => {
-
-
-
       pill.classList.toggle('active', pill.dataset.mode === mode);
-
-
-
       pill.setAttribute('aria-selected', pill.dataset.mode === mode ? 'true' : 'false');
-
-
-
     });
 
-
-
-
-
-
-
     updateTimerDisplay();
-
-
-
   }
 
-
-
-
-
-
-
   function setCustomTimerDuration(minutes) {
-
-
-
     const parsed = parseInt(minutes, 10);
 
-
-
     if (isNaN(parsed) || parsed < 1 || parsed > 180) {
-
-
-
       showToast('Please enter focus duration between 1 and 180 minutes', 'warning');
-
-
-
       return;
-
-
-
     }
-
-
 
     state.timer.customMinutes = parsed;
 
-
-
     if (state.timer.mode === 'custom' && !state.timer.isRunning) {
-
-
-
       state.timer.duration = parsed * 60;
-
-
-
       state.timer.remaining = parsed * 60;
-
-
-
       updateTimerDisplay();
-
-
-
-      showToast(`Custom timer set to ${parsed} minutes`, 'success');
-
-
-
     }
 
-
-
+    // Hide the Minutes bar only after a valid duration is applied
+    setCustomBarOpen(false);
   }
 
 
@@ -8107,38 +7994,11 @@
 
 
 
-    if (dom.timerSublabel) {
-
-
-
-      if (!state.timer.isRunning && state.timer.remaining === state.timer.duration) {
-
-
-
-        dom.timerSublabel.textContent = 'Focus';
-
-
-
-      } else if (state.timer.isRunning) {
-
-
-
-        dom.timerSublabel.textContent = 'Focusing...';
-
-
-
-      } else {
-
-
-
-        dom.timerSublabel.textContent = 'Paused';
-
-
-
-      }
-
-
-
+    // Preserve underlying focus/break session state; show "Break time" outside circle only during Pomodoro break
+    if (dom.timerBreakLabel) {
+      const isBreakSession = (state.timer.mode === 'pomodoro' && (state.timer.phase === 'break' || state.timer.isBreak === true));
+      dom.timerBreakLabel.textContent = 'Break time';
+      dom.timerBreakLabel.style.display = isBreakSession ? 'inline-block' : 'none';
     }
 
 
@@ -8659,7 +8519,6 @@
 
 
 
-    showToast(`Session complete! Logged ${focusedMinutes} focus minutes.`, 'success');
 
 
 
@@ -8744,6 +8603,61 @@
         taskTitles: taskTitles,
         focusMinutes: focusMinutes,
         habits: habitsCount
+      };
+    },
+
+    // Returns detailed recorded activity items for a specific date (YYYY-MM-DD)
+    getDailyDetails(dateStr) {
+      if (!dateStr) {
+        return { tasks: [], habits: [], focusSessions: [], focusMinutes: 0 };
+      }
+
+      const dayTasksList = [];
+      const seenTaskIds = new Set();
+      const completions = (state.analytics && Array.isArray(state.analytics.taskCompletions))
+        ? state.analytics.taskCompletions
+        : [];
+
+      completions.forEach(tc => {
+        if (tc && tc.date === dateStr) {
+          const key = tc.id || tc.title;
+          if (key && seenTaskIds.has(key)) return;
+          if (key) seenTaskIds.add(key);
+          dayTasksList.push({
+            id: tc.id || '',
+            title: tc.title || 'Untitled Task',
+            timestamp: tc.timestamp || null
+          });
+        }
+      });
+
+      const habits = Array.isArray(state.habits) ? state.habits : [];
+      const completedHabits = habits.filter(h =>
+        h && Array.isArray(h.completionHistory) && h.completionHistory.includes(dateStr)
+      ).map(h => ({
+        id: h.id || '',
+        name: h.name || 'Unnamed Habit',
+        category: h.category || 'wellness',
+        frequency: h.frequency || 'daily'
+      }));
+
+      const allSessions = (state.analytics && Array.isArray(state.analytics.focusSessions))
+        ? state.analytics.focusSessions
+        : [];
+      const daySessions = allSessions
+        .filter(fs => fs && fs.date === dateStr && Number(fs.minutes) > 0)
+        .map(fs => ({
+          date: fs.date,
+          minutes: Math.round(Number(fs.minutes) || 0)
+        }));
+
+      const focusMinutes = daySessions.reduce((sum, fs) => sum + fs.minutes, 0);
+
+      return {
+        tasks: dayTasksList,
+        habits: completedHabits,
+        focusSessions: daySessions,
+        focusMinutes: focusMinutes
       };
     },
 
@@ -9128,46 +9042,183 @@
 
 
 
-    // Completed Task Names List
-
-    if (dom.weeklyDetailTaskChips) {
-
-      dom.weeklyDetailTaskChips.innerHTML = '';
-
-      if (day.taskTitles && day.taskTitles.length > 0) {
-
-        day.taskTitles.forEach(title => {
-
-          const chip = document.createElement('span');
-
-          chip.className = 'detail-task-chip';
-
-          chip.innerHTML = `<i data-lucide="check"></i><span>${escapeHtml(title)}</span>`;
-
-          dom.weeklyDetailTaskChips.appendChild(chip);
-
-        });
-
-        if (window.lucide && typeof window.lucide.createIcons === 'function') {
-
-          window.lucide.createIcons();
-
-        }
-
-      } else {
-
-        const empty = document.createElement('span');
-
-        empty.className = 'detail-empty-text';
-
-        empty.textContent = day.isFuture ? 'Future day — no recorded activity' : 'No recorded tasks for this day';
-
-        dom.weeklyDetailTaskChips.appendChild(empty);
-
-      }
-
+    // If Daily Activity modal is open, keep it synced to selected day
+    if (dom.dailyActivityModal && dom.dailyActivityModal.classList.contains('show')) {
+      renderDailyActivityModal(day.dateString);
     }
 
+  }
+
+  let lastDailyActivityOpener = null;
+
+  function renderDailyActivityModal(dateStr) {
+    if (!dateStr) return;
+
+    const todayStr = DateUtils.getLocalDateString();
+    const parts = dateStr.split('-').map(Number);
+    const dateObj = (parts.length === 3 && !parts.some(isNaN)) ? new Date(parts[0], parts[1] - 1, parts[2]) : null;
+    const formattedDate = dateObj ? dateObj.toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    }) : dateStr;
+    const isToday = dateStr === todayStr;
+
+    if (dom.dailyActivityDateText) {
+      dom.dailyActivityDateText.textContent = formattedDate;
+    }
+    if (dom.dailyActivityTodayBadge) {
+      dom.dailyActivityTodayBadge.classList.toggle('visible', isToday);
+    }
+
+    const details = AnalyticsService.getDailyDetails(dateStr);
+
+    if (dom.dailyActivityTaskCount) {
+      dom.dailyActivityTaskCount.textContent = String(details.tasks.length);
+    }
+    if (dom.dailyActivityFocusTime) {
+      dom.dailyActivityFocusTime.textContent = AnalyticsService.formatFocusTime(details.focusMinutes);
+    }
+    if (dom.dailyActivityHabitCount) {
+      dom.dailyActivityHabitCount.textContent = String(details.habits.length);
+    }
+
+    if (!dom.dailyActivityBody) return;
+    dom.dailyActivityBody.innerHTML = '';
+
+    const hasTasks = details.tasks.length > 0;
+    const hasHabits = details.habits.length > 0;
+    const hasFocus = details.focusSessions.length > 0;
+
+    if (!hasTasks && !hasHabits && !hasFocus) {
+      const emptyBox = document.createElement('div');
+      emptyBox.className = 'daily-activity-empty';
+      emptyBox.innerHTML = `
+        <div class="daily-activity-empty-icon"><i data-lucide="calendar-off"></i></div>
+        <p class="daily-activity-empty-title">No recorded activity</p>
+        <p class="daily-activity-empty-desc">${dateStr > todayStr ? 'This is a future date.' : 'Completed tasks, habits, and focus sessions for this day will appear here.'}</p>
+      `;
+      dom.dailyActivityBody.appendChild(emptyBox);
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons({ root: dom.dailyActivityModal });
+      }
+      return;
+    }
+
+    // 1. Completed Tasks Section (Clean vertical rows with small teal checkmarks)
+    const tasksSection = document.createElement('section');
+    tasksSection.className = 'daily-activity-section';
+    tasksSection.innerHTML = `
+      <div class="daily-section-header">
+        <h4 class="daily-section-title">Completed Tasks</h4>
+        <span class="daily-section-count">${details.tasks.length}</span>
+      </div>
+    `;
+    const tasksList = document.createElement('ul');
+    tasksList.className = 'daily-activity-list';
+    if (hasTasks) {
+      details.tasks.forEach(tc => {
+        const li = document.createElement('li');
+        li.className = 'activity-row activity-task-row';
+        let timeHtml = '';
+        if (tc.timestamp && !isNaN(tc.timestamp)) {
+          const tStr = new Date(tc.timestamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+          timeHtml = `<span class="activity-row-meta">${escapeHtml(tStr)}</span>`;
+        }
+        li.innerHTML = `
+          <span class="activity-teal-check" aria-hidden="true"><i data-lucide="check"></i></span>
+          <span class="activity-row-title">${escapeHtml(tc.title)}</span>
+          ${timeHtml}
+        `;
+        tasksList.appendChild(li);
+      });
+    } else {
+      const emptyLi = document.createElement('li');
+      emptyLi.className = 'activity-row-empty';
+      emptyLi.textContent = 'No completed tasks recorded for this day.';
+      tasksList.appendChild(emptyLi);
+    }
+    tasksSection.appendChild(tasksList);
+    dom.dailyActivityBody.appendChild(tasksSection);
+
+    // 2. Completed Habits Section (where recorded)
+    if (hasHabits) {
+      const habitsSection = document.createElement('section');
+      habitsSection.className = 'daily-activity-section';
+      habitsSection.innerHTML = `
+        <div class="daily-section-header">
+          <h4 class="daily-section-title">Completed Habits</h4>
+          <span class="daily-section-count">${details.habits.length}</span>
+        </div>
+      `;
+      const habitsList = document.createElement('ul');
+      habitsList.className = 'daily-activity-list';
+      details.habits.forEach(h => {
+        const li = document.createElement('li');
+        li.className = 'activity-row activity-habit-row';
+        li.innerHTML = `
+          <span class="activity-teal-check" aria-hidden="true"><i data-lucide="check"></i></span>
+          <span class="activity-row-title">${escapeHtml(h.name)}</span>
+          <span class="activity-row-pill">${escapeHtml(h.category)}</span>
+        `;
+        habitsList.appendChild(li);
+      });
+      habitsSection.appendChild(habitsList);
+      dom.dailyActivityBody.appendChild(habitsSection);
+    }
+
+    // 3. Focus Sessions Section (where recorded)
+    if (hasFocus) {
+      const focusSection = document.createElement('section');
+      focusSection.className = 'daily-activity-section';
+      focusSection.innerHTML = `
+        <div class="daily-section-header">
+          <h4 class="daily-section-title">Focus Sessions</h4>
+          <span class="daily-section-count">${AnalyticsService.formatFocusTime(details.focusMinutes)}</span>
+        </div>
+      `;
+      const focusList = document.createElement('ul');
+      focusList.className = 'daily-activity-list';
+      details.focusSessions.forEach((fs, idx) => {
+        const li = document.createElement('li');
+        li.className = 'activity-row activity-focus-row';
+        li.innerHTML = `
+          <span class="activity-focus-icon" aria-hidden="true"><i data-lucide="clock"></i></span>
+          <span class="activity-row-title">Focus Session ${details.focusSessions.length > 1 ? idx + 1 : ''}</span>
+          <span class="activity-row-meta">${escapeHtml(AnalyticsService.formatFocusTime(fs.minutes))}</span>
+        `;
+        focusList.appendChild(li);
+      });
+      focusSection.appendChild(focusList);
+      dom.dailyActivityBody.appendChild(focusSection);
+    }
+
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons({ root: dom.dailyActivityModal });
+    }
+  }
+
+  function openDailyActivityModal(dateStr = null) {
+    if (!dom.dailyActivityModal) return;
+    lastDailyActivityOpener = document.activeElement;
+    const targetDate = dateStr || state.selectedWeeklyDay || DateUtils.getLocalDateString();
+    renderDailyActivityModal(targetDate);
+    dom.dailyActivityModal.classList.add('show');
+    dom.dailyActivityModal.setAttribute('aria-hidden', 'false');
+    if (dom.closeDailyActivityBtn) {
+      setTimeout(() => dom.closeDailyActivityBtn.focus(), 40);
+    }
+  }
+
+  function closeDailyActivityModal() {
+    if (!dom.dailyActivityModal) return;
+    dom.dailyActivityModal.classList.remove('show');
+    dom.dailyActivityModal.setAttribute('aria-hidden', 'true');
+    if (lastDailyActivityOpener && typeof lastDailyActivityOpener.focus === 'function' && document.body.contains(lastDailyActivityOpener)) {
+      lastDailyActivityOpener.focus();
+    }
+    lastDailyActivityOpener = null;
   }
 
 
@@ -9213,6 +9264,10 @@
   window.updateWeeklyDayDetail = updateWeeklyDayDetail;
 
   window.initWeeklyMetricSelector = initWeeklyMetricSelector;
+
+  window.openDailyActivityModal = openDailyActivityModal;
+
+  window.closeDailyActivityModal = closeDailyActivityModal;
 
 
 
@@ -9731,7 +9786,6 @@
 
     renderWeeklyAnalytics();
 
-    showToast(`Habit "${newHabit.name}" created`, 'success');
 
   }
 
@@ -9800,7 +9854,6 @@
         renderHabits();
         renderWeeklyAnalytics();
         closeHabitModal();
-        showToast('Habit updated', 'success');
         return;
       }
     }
@@ -9835,7 +9888,6 @@
 
 
 
-    showToast('Habit deleted', 'info');
 
 
 
@@ -10793,11 +10845,32 @@
 
 
 
+  function isNonGenerationConversationalIntent(p) {
+    if (!p) return false;
+    if (/\\b(suicid|self[- ]?harm|hurt\\s+myself|kill\\s+myself|end\\s+(my\\s+life|it\\s+all)|not\\s+safe\\s+with\\s+myself|don'?t\\s+feel\\s+safe|unsafe\\s+with\\s+myself)\\b/i.test(p)) {
+      return true;
+    }
+    if (/\b(don'?t|do\s+not|stop|not\s+looking\s+for|skip|never)\b.{0,30}\b(advice|plan|plans|journey|journeys|habit|habits|routine|routines|steps)\b/i.test(p)) {
+      return true;
+    }
+    if (/\b(just\s+want\s+(someone\s+to\s+listen|to\s+talk|to\s+vent)|don'?t\s+want\s+advice)\b/i.test(p)) {
+      return true;
+    }
+    if (/\b(completed|finished|done\s+with|celebrat(?:e|ing))\b.{0,20}\bjourney\b/i.test(p)) {
+      return true;
+    }
+    return false;
+  }
+
   function isHabitIntent(prompt) {
 
     if (!prompt) return false;
 
     const p = prompt.trim().toLowerCase();
+
+    if (isNonGenerationConversationalIntent(p)) {
+      return false;
+    }
 
 
 
@@ -11234,7 +11307,6 @@
 
       closeAiHabitPreviewModal();
 
-      showToast(`Added ${validHabits.length} habit${validHabits.length > 1 ? 's' : ''} to Daily Habits!`, 'success');
 
 
 
@@ -11286,11 +11358,15 @@
 
     const p = prompt.trim().toLowerCase();
 
+    if (isNonGenerationConversationalIntent(p)) {
+      return false;
+    }
+
 
 
     // Explicit requests with journey/steps
 
-    if (/\b(create|make|build|plan|generate|start|design|set\s*up|new|add|turn)\b.*\bjourney\b/i.test(p)) {
+    if (/\b(create|make|build|plan|generate|start|design|set\s*up|new|add|turn|convert)\b.*\bjourney\b/i.test(p)) {
 
       return true;
 
@@ -11666,7 +11742,6 @@
 
       closeAiJourneyPreviewModal();
 
-      showToast(`Journey "${newJourney.title}" created with ${validSteps.length} steps!`, 'success');
 
 
 
@@ -12617,7 +12692,7 @@
 
         if (selectedHabits.length === 0) {
 
-          showToast('Select at least one habit first', 'info');
+          showToast('Select at least one habit first', 'warning');
 
           return;
 
@@ -12727,7 +12802,7 @@
 
         if (selectedSteps.length === 0) {
 
-          showToast('Select at least one step first', 'info');
+          showToast('Select at least one step first', 'warning');
 
           return;
 
@@ -14275,8 +14350,13 @@
     } else if (type === 'journey') {
       const journey = (state.journeys || []).find(j => j && j.id === id);
       if (journey) {
+        if (isJourneyCompleted(journey) && state.completedJourneysCollapsed !== false) {
+          state.completedJourneysCollapsed = false;
+        }
         if (state.activeJourneyId !== id || journey.isCollapsed) {
           handleJourneyHeaderClick(id);
+        } else {
+          renderTasks(true);
         }
       }
 
@@ -14478,6 +14558,22 @@
         }
 
 
+
+        // Completed Journeys Collapsible Toggle
+
+        const completedToggle = e.target.closest('#completedJourneysToggle');
+
+        if (completedToggle) {
+
+          e.stopPropagation();
+
+          state.completedJourneysCollapsed = (state.completedJourneysCollapsed === false);
+
+          renderTasks(true);
+
+          return;
+
+        }
 
         // Empty journeys create button
 
@@ -15392,7 +15488,6 @@
 
 
 
-        showToast('New inspiration loaded', 'info');
 
 
 
@@ -16652,6 +16747,30 @@
 
 
 
+    if (dom.viewDailyActivityBtn) {
+
+      dom.viewDailyActivityBtn.addEventListener('click', () => {
+
+        openDailyActivityModal(state.selectedWeeklyDay);
+
+      });
+
+    }
+
+    if (dom.closeDailyActivityModalBtn) {
+
+      dom.closeDailyActivityModalBtn.addEventListener('click', closeDailyActivityModal);
+
+    }
+
+    if (dom.closeDailyActivityBtn) {
+
+      dom.closeDailyActivityBtn.addEventListener('click', closeDailyActivityModal);
+
+    }
+
+
+
     if (dom.editProfileForm) {
 
 
@@ -17018,6 +17137,10 @@
 
             closeAiChatModalFunc();
 
+          } else if (modal === dom.dailyActivityModal) {
+
+            closeDailyActivityModal();
+
           } else {
 
             modal.classList.remove('show');
@@ -17147,6 +17270,16 @@
         if (isAiChatOpen) {
 
           closeAiChatModalFunc();
+
+          return;
+
+        }
+
+        const isDailyActivityOpen = dom.dailyActivityModal && dom.dailyActivityModal.classList.contains('show');
+
+        if (isDailyActivityOpen) {
+
+          closeDailyActivityModal();
 
           return;
 
@@ -17284,7 +17417,6 @@
 
 
 
-          showToast('Notes module is in quiet development. Your mountain progress is active! ⛰️', 'info');
 
 
 
@@ -17665,6 +17797,9 @@
     window.closeEditProfileModal = closeEditProfileModal;
     window.openAiHabitPreviewModal = openAiHabitPreviewModal;
     window.addNewHabit = addNewHabit;
+    window.isHabitIntent = isHabitIntent;
+    window.isJourneyIntent = isJourneyIntent;
+    window.showToast = showToast;
 
     console.log('UNSTUCK Functional Dashboard upgraded & initialized successfully.');
 

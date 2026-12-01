@@ -600,11 +600,11 @@
 
                 <span class="timer-display" id="timerDisplay">25:00</span>
 
-                <span class="timer-sublabel" id="timerSublabel">FOCUS</span>
-
               </div>
 
             </div>
+
+            <div class="timer-break-label" id="timerBreakLabel" style="display: none;">Break time</div>
 
 
 
@@ -866,11 +866,11 @@
 
 
 
-            <!-- Selected Day Detail Card -->
+            <!-- Selected Day Bar (Date + View Activity Button) -->
 
-            <div class="weekly-day-detail-card" id="weeklyDayDetailCard">
+            <div class="weekly-selected-day-bar" id="weeklyDayDetailCard">
 
-              <div class="detail-top-row">
+              <div class="selected-day-info">
 
                 <span class="detail-date" id="weeklyDetailDate">Thursday, Oct 29</span>
 
@@ -878,35 +878,13 @@
 
               </div>
 
-              <div class="detail-metrics-row">
+              <button type="button" class="btn-view-activity" id="viewDailyActivityBtn" aria-haspopup="dialog" aria-controls="dailyActivityModal">
 
-                <div class="detail-metric-item">
+                <i data-lucide="history" aria-hidden="true"></i>
 
-                  <span class="detail-val" id="weeklyDetailTasksCount">0</span>
+                <span>View Activity</span>
 
-                  <span class="detail-lbl">Tasks Done</span>
-
-                </div>
-
-                <div class="detail-metric-item">
-
-                  <span class="detail-val" id="weeklyDetailFocusCount">0m</span>
-
-                  <span class="detail-lbl">Focus Time</span>
-
-                </div>
-
-                <div class="detail-metric-item">
-
-                  <span class="detail-val" id="weeklyDetailHabitsCount">0</span>
-
-                  <span class="detail-lbl">Habits Met</span>
-
-                </div>
-
-              </div>
-
-              <div class="weekly-detail-chips" id="weeklyDetailTaskChips"></div>
+              </button>
 
             </div>
 
@@ -1995,6 +1973,45 @@
     </div>
 
 
+
+    <!-- Daily Activity Modal -->
+    <div class="modal-backdrop" id="dailyActivityModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="dailyActivityModalTitle">
+      <div class="modal-card daily-activity-modal-card">
+        <div class="modal-header">
+          <div class="daily-activity-header-info">
+            <h3 class="modal-title" id="dailyActivityModalTitle">Daily Activity</h3>
+            <div class="daily-activity-date-row">
+              <span class="daily-activity-date" id="dailyActivityDateText">Today</span>
+              <span class="detail-today-pill" id="dailyActivityTodayBadge">Today</span>
+            </div>
+          </div>
+          <button type="button" class="modal-close-btn" id="closeDailyActivityModal" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="daily-activity-summary-strip" id="dailyActivitySummaryStrip">
+          <div class="daily-summary-pill">
+            <span class="daily-summary-val" id="dailyActivityTaskCount">0</span>
+            <span class="daily-summary-lbl">Tasks Completed</span>
+          </div>
+          <div class="daily-summary-pill">
+            <span class="daily-summary-val" id="dailyActivityFocusTime">0m</span>
+            <span class="daily-summary-lbl">Deep Focus</span>
+          </div>
+          <div class="daily-summary-pill">
+            <span class="daily-summary-val" id="dailyActivityHabitCount">0</span>
+            <span class="daily-summary-lbl">Habits Kept</span>
+          </div>
+        </div>
+
+        <div class="daily-activity-body" id="dailyActivityBody">
+          <!-- Dynamically populated by script.js -->
+        </div>
+
+        <div class="modal-actions daily-activity-footer">
+          <button type="button" class="btn btn-secondary modal-btn-secondary" id="closeDailyActivityBtn">Close</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Toast Notification Container -->
 
