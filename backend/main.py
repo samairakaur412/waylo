@@ -18,6 +18,8 @@ from google import genai
 from google.genai import errors, types
 from google.genai.types import HttpOptions, HttpRetryOptions, GenerateContentConfig
 
+from supabase_config import check_supabase_connectivity, get_public_supabase_config
+
 # ----------------------------------
 # 1. Load environment variables
 # ----------------------------------
@@ -73,6 +75,19 @@ app.add_middleware(
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+@app.get("/api/supabase/config")
+def supabase_public_config():
+    cfg = get_public_supabase_config()
+    return {
+        "configured": bool(cfg.get("configured")),
+        "url": cfg.get("url"),
+        "publishable_key": cfg.get("publishable_key"),
+    }
+
+@app.get("/api/supabase/health")
+def supabase_health():
+    return check_supabase_connectivity()
 
 # ----------------------------------
 # 5. Chat request model & history helper
