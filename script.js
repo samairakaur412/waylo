@@ -110,7 +110,9 @@
 
 
 
-    USER_AVATAR: 'waylo_user_avatar_v1'
+    USER_AVATAR: 'waylo_user_avatar_v1',
+
+    AI_PERSONALIZATION_ENABLED: 'waylo_ai_personalization_v1'
 
 
 
@@ -1219,7 +1221,7 @@
 
     return {
 
-      id: 'conv_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+      id: 'conv_' + Date.now() + '_' + (window.__wayloConvSeq = (window.__wayloConvSeq || 0) + 1) + '_' + Math.random().toString(36).substring(2, 7),
 
       title: title,
 
@@ -1535,7 +1537,12 @@
 
       state.activeConversationId = state.conversations[0].id;
 
+      if (!Array.isArray(state.conversations[0].messages)) state.conversations[0].messages = [];
       state.chatMessages = state.conversations[0].messages;
+      state.chatMessages.forEach(msg => {
+        if (msg.planId && msg.journeyPlan) state.aiGeneratedPlans[msg.planId] = msg.journeyPlan;
+        if (msg.habitPlanId && msg.habitPlan) state.aiGeneratedHabitPlans[msg.habitPlanId] = msg.habitPlan;
+      });
 
     }
 
@@ -1566,6 +1573,7 @@
 
       if (!window.confirm('Clear all messages in this conversation?')) return;
 
+      active._resetEpoch = (active._resetEpoch || 0) + 1;
       active.messages = [];
 
       active.updatedAt = Date.now();
@@ -2012,6 +2020,8 @@
     chatMessages: [],
 
     aiSearchQuery: '',
+
+    aiPersonalizationEnabled: loadData(STORAGE_KEYS.AI_PERSONALIZATION_ENABLED, false) === true,
 
     isAiSidebarCollapsed: false,
 
@@ -3272,6 +3282,8 @@
 
 
     dom.editProfileModal.setAttribute('aria-hidden', 'false');
+
+    syncPersonalizedAiToggles();
 
 
 
@@ -10847,7 +10859,7 @@
 
   function isNonGenerationConversationalIntent(p) {
     if (!p) return false;
-    if (/\\b(suicid|self[- ]?harm|hurt\\s+myself|kill\\s+myself|end\\s+(my\\s+life|it\\s+all)|not\\s+safe\\s+with\\s+myself|don'?t\\s+feel\\s+safe|unsafe\\s+with\\s+myself)\\b/i.test(p)) {
+    if (/\b(suicid|self[- ]?harm|hurt\s+myself|kill\s+myself|end\s+(my\s+life|it\s+all)|not\s+safe\s+with\s+myself|don'?t\s+feel\s+safe|unsafe\s+with\s+myself)\b/i.test(p) || (/^(do\s+you\s+remember|what(?:'s|\s+is|\s+are)\s+my\b|what\s+should\s+i\s+prioritize|what\s+did\s+i\s+accomplish|which\b.*\b(pending|completed|active|current|habit|habits|journey|task|tasks|deadlines?)\b|how\s+many\b|how\s+much\s+focus|help\s+me\s+finish\s+my\s+current\s+journey)/i.test(p) && !/\b(create|make|build|generate|suggest|recommend|turn|convert)\b/i.test(p))) {
       return true;
     }
     if (/\b(don'?t|do\s+not|stop|not\s+looking\s+for|skip|never)\b.{0,30}\b(advice|plan|plans|journey|journeys|habit|habits|routine|routines|steps)\b/i.test(p)) {
@@ -11781,6 +11793,268 @@
 
 
 
+  function syncPersonalizedAiToggles() {
+    const enabled = !!(state && state.aiPersonalizationEnabled);
+    ['dropdownPersonalizedAiToggle', 'modalPersonalizedAiToggle'].forEach(elId => {
+      const el = document.getElementById(elId);
+      if (el) {
+        el.checked = enabled;
+        el.setAttribute('aria-checked', enabled ? 'true' : 'false');
+      }
+    });
+  }
+
+  function setPersonalizedAiEnabled(enabled) {
+    state.aiPersonalizationEnabled = !!enabled;
+    saveData(STORAGE_KEYS.AI_PERSONALIZATION_ENABLED, state.aiPersonalizationEnabled);
+    syncPersonalizedAiToggles();
+  }
+
+  function isPersonalizedAiEnabled() {
+    return !!(state && state.aiPersonalizationEnabled === true);
+  }
+
+  function selectDashboardContextScope(promptText) {
+    if (!isPersonalizedAiEnabled() || !promptText) {
+      return { include: false, scopes: [] };
+    }
+    const p = promptText.trim().toLowerCase();
+    // Never automatically attach dashboard records to crisis, listen-only, or pure emotional distress messages
+    if (/\b(suicid|self[- ]?harm|hurt\s+myself|kill\s+myself|end\s+(my\s+life|it\s+all)|not\s+safe\s+with\s+myself|don'?t\s+feel\s+safe|unsafe\s+with\s+myself)\b/i.test(p)) {
+      return { include: false, scopes: [] };
+    }
+    if (/\b(just\s+want\s+(someone\s+to\s+listen|to\s+talk|to\s+vent)|don'?t\s+want\s+advice)\b/i.test(p)) {
+      return { include: false, scopes: [] };
+    }
+
+    const scopes = [];
+    const wantsTasks = /\b(task|tasks|to[- ]?do|todo|overdue|deadline|deadlines|due|priorit(?:y|ize|ies)|backlog|tasks?\s+completed|completed\s+today)\b/i.test(p);
+    const wantsJourneys = /\b(journey|journeys|milestone|remaining\s+steps|finish\s+my\s+current|current\s+step)\b/i.test(p);
+    const wantsHabits = /\b(habit|habits|routine|routines|streak|streaks|consistent|consistency|pending\s+habits?)\b/i.test(p);
+    const wantsFocus = /\b(focus|timer|pomodoro|deep\s*work|focus\s+time|focus\s+session|focus\s+duration|recorded\s+this\s+week)\b/i.test(p);
+    const wantsWeekly = /\b(week|weekly|yesterday|accomplish|did\s+i|daily\s+activity)\b/i.test(p);
+    const wantsDayPlanning = /\b(prioritize\s+today|what\s+should\s+i\s+(?:focus\s+on|do|work\s+on)\s+today|help\s+me\s+finish\s+my\s+current)\b/i.test(p);
+
+    const hasExplicitDashboardSignal = wantsTasks || wantsJourneys || wantsHabits || wantsFocus || wantsWeekly || wantsDayPlanning;
+    if (!hasExplicitDashboardSignal) {
+      return { include: false, scopes: [] };
+    }
+
+    if (wantsTasks || wantsDayPlanning) scopes.push('tasks');
+    if (wantsJourneys || wantsDayPlanning) scopes.push('journeys');
+    if (wantsHabits || wantsDayPlanning) scopes.push('habits');
+    if (wantsFocus) scopes.push('focus');
+    if (wantsWeekly) scopes.push('weekly');
+
+    return { include: scopes.length > 0, scopes: Array.from(new Set(scopes)) };
+  }
+
+  function buildRelevantDashboardContext(promptText) {
+    const selection = selectDashboardContextScope(promptText);
+    if (!selection.include) return null;
+
+    const now = new Date();
+    const todayStr = DateUtils.getLocalDateString(now);
+    const yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const yesterdayStr = DateUtils.getLocalDateString(yesterdayDate);
+    const allTasks = Array.isArray(state.tasks) ? state.tasks : [];
+    const allJourneys = Array.isArray(state.journeys) ? state.journeys : [];
+    const allHabits = Array.isArray(state.habits) ? state.habits : [];
+    const analytics = state.analytics || {};
+    const focusSessions = Array.isArray(analytics.focusSessions) ? analytics.focusSessions : [];
+    const taskCompletions = Array.isArray(analytics.taskCompletions) ? analytics.taskCompletions : [];
+
+    // Compute oldest recorded date across history without scanning sensitive fields
+    const recordedDates = [];
+    focusSessions.forEach(fs => { if (fs && fs.date) recordedDates.push(String(fs.date).slice(0, 10)); });
+    taskCompletions.forEach(tc => { if (tc && tc.date) recordedDates.push(String(tc.date).slice(0, 10)); });
+    allHabits.forEach(h => {
+      if (h && Array.isArray(h.completionHistory)) {
+        h.completionHistory.forEach(d => { if (d) recordedDates.push(String(d).slice(0, 10)); });
+      }
+    });
+    recordedDates.sort();
+
+    const snapshot = {
+      local_date: todayStr,
+      requested_scopes: selection.scopes,
+      availability: {
+        has_tasks: allTasks.length > 0,
+        has_journeys: allJourneys.length > 0,
+        has_habits: allHabits.length > 0,
+        has_focus_history: focusSessions.length > 0,
+        has_task_completion_history: taskCompletions.length > 0,
+        oldest_recorded_date: recordedDates.length > 0 ? recordedDates[0] : null
+      }
+    };
+
+    if (selection.scopes.includes('tasks')) {
+      const todayDetails = AnalyticsService.getDailyDetails(todayStr);
+      const completedMap = new Map();
+      todayDetails.tasks.forEach(tc => {
+        const k = tc.id || tc.title;
+        if (k) completedMap.set(k, String(tc.title || 'Untitled Task').slice(0, 200));
+      });
+      allTasks.forEach(t => {
+        if (t && t.completed && t.completedAt && String(t.completedAt).startsWith(todayStr)) {
+          const k = t.id || t.title;
+          if (k && !completedMap.has(k)) completedMap.set(k, String(t.title || 'Untitled Task').slice(0, 200));
+        }
+      });
+
+      const pendingQuick = allTasks
+        .filter(t => t && !t.completed && !t.journeyId)
+        .map(t => {
+          const dlInfo = t.deadline ? getDeadlineInfo(t.deadline, false) : null;
+          const durVal = typeof t.durationMinutes === 'number' ? t.durationMinutes : (typeof t.duration === 'number' ? t.duration : null);
+          return {
+            title: String(t.title || 'Untitled Task').slice(0, 200),
+            priority: normalizePriority(t.priority),
+            deadline: t.deadline ? String(t.deadline).slice(0, 32) : null,
+            time: t.time ? String(t.time).slice(0, 40) : null,
+            duration_minutes: durVal !== null && durVal >= 0 ? Math.round(durVal) : null,
+            overdue: !!(dlInfo && dlInfo.type === 'overdue'),
+            deadline_status: dlInfo ? String(dlInfo.label).slice(0, 60) : null,
+            completed: false
+          };
+        });
+
+      const completedTitles = Array.from(completedMap.values());
+      snapshot.tasks = {
+        pending_quick_tasks: pendingQuick.slice(0, 25),
+        completed_today_count: completedTitles.length,
+        completed_today_titles: completedTitles.slice(0, 25),
+        pending_quick_count: pendingQuick.length,
+        overdue_count: pendingQuick.filter(t => t.overdue).length
+      };
+    }
+
+    if (selection.scopes.includes('journeys')) {
+      const activeJ = getActiveJourney();
+      const summarizeJourney = (j) => {
+        const steps = allTasks.filter(t => t && t.journeyId === j.id);
+        const total = steps.length;
+        const done = steps.filter(s => s.completed).length;
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        return { journey: j, steps, total, done, pct };
+      };
+
+      const summaries = allJourneys.map(summarizeJourney);
+      const activeSummary = activeJ ? summaries.find(s => s.journey.id === activeJ.id) : null;
+      snapshot.journeys = {
+        active_journey: activeSummary ? {
+          title: String(activeSummary.journey.title || 'Untitled Journey').slice(0, 150),
+          completion_percent: activeSummary.pct,
+          completed_steps_count: activeSummary.done,
+          total_steps_count: activeSummary.total,
+          completed_steps: activeSummary.steps.filter(s => s.completed).map(s => String(s.title || '').slice(0, 200)).filter(Boolean).slice(0, 30),
+          remaining_steps: activeSummary.steps.filter(s => !s.completed).map(s => {
+            const dlInfo = s.deadline ? getDeadlineInfo(s.deadline, false) : null;
+            return {
+              title: String(s.title || 'Untitled Step').slice(0, 200),
+              priority: normalizePriority(s.priority),
+              deadline: s.deadline ? String(s.deadline).slice(0, 32) : null,
+              overdue: !!(dlInfo && dlInfo.type === 'overdue'),
+              completed: false
+            };
+          }).slice(0, 30)
+        } : null,
+        ongoing_journeys: summaries
+          .filter(s => s.total === 0 || s.done < s.total)
+          .slice(0, 20)
+          .map(s => ({
+            title: String(s.journey.title || 'Untitled Journey').slice(0, 150),
+            completion_percent: s.pct,
+            completed_steps_count: s.done,
+            total_steps_count: s.total
+          })),
+        completed_journeys: summaries
+          .filter(s => s.total > 0 && s.done === s.total)
+          .slice(0, 20)
+          .map(s => ({
+            title: String(s.journey.title || 'Untitled Journey').slice(0, 150),
+            completion_percent: 100,
+            completed_steps_count: s.done,
+            total_steps_count: s.total
+          }))
+      };
+    }
+
+    if (selection.scopes.includes('habits')) {
+      const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const toHabitItem = (h, scheduledToday) => {
+        const hist = Array.isArray(h.completionHistory) ? h.completionHistory : [];
+        return {
+          name: String(h.name || 'Unnamed Habit').slice(0, 200),
+          category: String(h.category || 'wellness').slice(0, 50),
+          frequency: String(h.frequency || 'daily').slice(0, 30),
+          streak_days: calculateHabitStreak(h, now),
+          longest_streak_days: typeof calculateLongestStreak === 'function' ? calculateLongestStreak(h) : 0,
+          total_logged_days: hist.length,
+          completed_today: hist.includes(todayStr),
+          scheduled_today: scheduledToday
+        };
+      };
+
+      const scheduledTodayItems = allHabits.filter(h => h && isHabitScheduledOnDate(h, todayMidnight)).map(h => toHabitItem(h, true));
+      const completedTodayItems = scheduledTodayItems.filter(h => h.completed_today);
+      const pendingTodayItems = scheduledTodayItems.filter(h => !h.completed_today);
+      const otherItems = allHabits.filter(h => h && !isHabitScheduledOnDate(h, todayMidnight)).map(h => toHabitItem(h, false));
+
+      snapshot.habits = {
+        scheduled_today_count: scheduledTodayItems.length,
+        completed_today_count: completedTodayItems.length,
+        pending_today_count: pendingTodayItems.length,
+        completed_today: completedTodayItems.slice(0, 30),
+        pending_today: pendingTodayItems.slice(0, 30),
+        other_habits: otherItems.slice(0, 20)
+      };
+    }
+
+    if (selection.scopes.includes('focus')) {
+      const weekDays = DateUtils.getCurrentWeekDays(now);
+      const weekDateSet = new Set(weekDays.map(d => d.dateString));
+      const todaySessions = focusSessions.filter(fs => fs && fs.date === todayStr && Number(fs.minutes) > 0);
+      const weekSessions = focusSessions.filter(fs => fs && weekDateSet.has(fs.date) && Number(fs.minutes) > 0);
+      snapshot.focus = {
+        today_minutes: AnalyticsService.getDailyStats(todayStr).focusMinutes,
+        week_minutes: weekDays.reduce((acc, d) => acc + AnalyticsService.getDailyStats(d.dateString).focusMinutes, 0),
+        today_sessions_count: todaySessions.length,
+        week_sessions_count: weekSessions.length,
+        has_recorded_sessions: focusSessions.some(fs => fs && Number(fs.minutes) > 0)
+      };
+    }
+
+    if (selection.scopes.includes('weekly')) {
+      const weekDays = DateUtils.getCurrentWeekDays(now);
+      const buildDayEntry = (dateStr) => {
+        const d = AnalyticsService.getDailyDetails(dateStr);
+        const hasRecorded = d.tasks.length > 0 || d.habits.length > 0 || d.focusSessions.length > 0;
+        return {
+          date: dateStr,
+          tasks_completed: d.tasks.length,
+          task_titles: d.tasks.map(t => String(t.title || '').slice(0, 200)).filter(Boolean).slice(0, 30),
+          focus_minutes: d.focusMinutes,
+          habits_completed: d.habits.length,
+          habit_names: d.habits.map(h => String(h.name || '').slice(0, 200)).filter(Boolean).slice(0, 30),
+          has_recorded_activity: hasRecorded
+        };
+      };
+      const dayEntries = weekDays.map(d => buildDayEntry(d.dateString));
+      snapshot.weekly = {
+        week_range: `${weekDays[0].dateString} to ${weekDays[6].dateString}`,
+        total_tasks_completed: dayEntries.reduce((s, x) => s + x.tasks_completed, 0),
+        total_focus_minutes: dayEntries.reduce((s, x) => s + x.focus_minutes, 0),
+        total_habits_completed: dayEntries.reduce((s, x) => s + x.habits_completed, 0),
+        today: buildDayEntry(todayStr),
+        yesterday: buildDayEntry(yesterdayStr),
+        days: dayEntries
+      };
+    }
+
+    return snapshot;
+  }
+
   function handleAiPrompt(promptText, displayText = null) {
 
     if (!promptText || !promptText.trim()) return;
@@ -11802,6 +12076,8 @@
     if (!activeConv) return;
 
     const requestConvId = activeConv.id;
+
+    const requestResetEpoch = activeConv._resetEpoch || 0;
 
 
 
@@ -11847,9 +12123,16 @@
 
 
 
+    const dashboardContext = (!isHabit && !isJourney) ? buildRelevantDashboardContext(clean) : null;
+
     let endpoint = 'http://127.0.0.1:8000/api/chat';
 
     let payload = { message: clean, history: chatHistory };
+
+    if (dashboardContext) {
+      payload = Object.assign(payload, { dashboard_context: dashboardContext });
+    }
+
 
 
 
@@ -11915,7 +12198,7 @@
 
         const targetConv = state.conversations.find(c => c.id === requestConvId);
 
-        if (!targetConv) return; // Conversation was deleted while request was in-flight
+        if (!targetConv || (targetConv._resetEpoch || 0) !== requestResetEpoch) return; // Conversation was deleted or cleared while request was in-flight
 
 
 
@@ -12078,7 +12361,7 @@
 
         const targetConv = state.conversations.find(c => c.id === requestConvId);
 
-        if (targetConv) {
+        if (targetConv && (targetConv._resetEpoch || 0) === requestResetEpoch) {
 
           const errMsg = {
 
@@ -16745,6 +17028,16 @@
 
     if (dom.cancelEditProfileBtn) dom.cancelEditProfileBtn.addEventListener('click', closeEditProfileModal);
 
+    syncPersonalizedAiToggles();
+    ['dropdownPersonalizedAiToggle', 'modalPersonalizedAiToggle'].forEach(elId => {
+      const el = document.getElementById(elId);
+      if (el) {
+        el.addEventListener('change', (e) => {
+          setPersonalizedAiEnabled(!!e.target.checked);
+        });
+      }
+    });
+
 
 
     if (dom.viewDailyActivityBtn) {
@@ -17504,7 +17797,28 @@
 
 
 
+    let wayloResizeTimer = null;
+    let lastHeroWidth = 0;
     window.addEventListener('resize', () => {
+      if (wayloResizeTimer) clearTimeout(wayloResizeTimer);
+      wayloResizeTimer = setTimeout(() => {
+        const container = dom.floatingIslandsContainer || document.getElementById('floatingIslandsContainer') || dom.mountainHeroCard;
+        const w = container ? container.clientWidth : 0;
+        if (container && Math.abs(w - lastHeroWidth) > 8) {
+          lastHeroWidth = w;
+          const stepCount = typeof FloatingIslandsEngine.currentStepCount === 'number' ? FloatingIslandsEngine.currentStepCount : 6;
+          const targetStep = typeof FloatingIslandsEngine.currentStep === 'number' ? FloatingIslandsEngine.currentStep : 0;
+          FloatingIslandsEngine.renderScene(stepCount);
+          FloatingIslandsEngine.updatePlatformStates();
+          FloatingIslandsEngine.placeExplorerOnPlatform(targetStep);
+          FloatingIslandsEngine.updateCameraForStep(targetStep);
+        } else {
+          const targetStep = typeof FloatingIslandsEngine.currentStep === 'number' ? FloatingIslandsEngine.currentStep : 0;
+          FloatingIslandsEngine.placeExplorerOnPlatform(targetStep);
+        }
+      }, 100);
+    });
+    if (false) window.addEventListener('resize', () => {
 
 
 
@@ -17799,6 +18113,9 @@
     window.addNewHabit = addNewHabit;
     window.isHabitIntent = isHabitIntent;
     window.isJourneyIntent = isJourneyIntent;
+    window.isPersonalizedAiEnabled = isPersonalizedAiEnabled;
+    window.setPersonalizedAiEnabled = setPersonalizedAiEnabled;
+    window.buildRelevantDashboardContext = buildRelevantDashboardContext;
     window.showToast = showToast;
 
     console.log('UNSTUCK Functional Dashboard upgraded & initialized successfully.');

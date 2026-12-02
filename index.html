@@ -178,6 +178,18 @@
 
             <div class="profile-dropdown-divider"></div>
 
+            <div class="profile-ai-privacy-section" id="profileAiPrivacySection">
+              <div class="profile-ai-privacy-row">
+                <label class="profile-ai-privacy-label" for="dropdownPersonalizedAiToggle">Personalized AI assistance</label>
+                <label class="waylo-switch" title="Toggle Personalized AI assistance">
+                  <input type="checkbox" id="dropdownPersonalizedAiToggle" role="switch" aria-checked="false" aria-describedby="dropdownPersonalizedAiDesc">
+                  <span class="waylo-switch-slider"></span>
+                </label>
+              </div>
+              <p class="profile-ai-privacy-desc" id="dropdownPersonalizedAiDesc">Allow Waylo to use relevant dashboard activity to personalize AI responses. Relevant information will be shared with Google Gemini when needed.</p>
+              <p class="profile-ai-privacy-note">Disabling stops future sharing immediately and does not undo previous API requests.</p>
+            </div>
+            <div class="profile-dropdown-divider"></div>
             <div class="profile-dropdown-actions">
 
               <button type="button" class="profile-menu-item" id="menuChangePictureBtn" role="menuitem">
@@ -1173,6 +1185,17 @@
             <label for="editProfileNameInput">Display Name</label>
 
             <input type="text" id="editProfileNameInput" required autocomplete="name">
+            <div class="ai-privacy-setting-card" id="modalAiPrivacyCard">
+              <div class="ai-privacy-setting-header">
+                <label class="ai-privacy-setting-title" for="modalPersonalizedAiToggle">Personalized AI assistance</label>
+                <label class="waylo-switch" title="Toggle Personalized AI assistance">
+                  <input type="checkbox" id="modalPersonalizedAiToggle" role="switch" aria-checked="false" aria-describedby="modalPersonalizedAiDesc modalPersonalizedAiNote">
+                  <span class="waylo-switch-slider"></span>
+                </label>
+              </div>
+              <p class="ai-privacy-setting-desc" id="modalPersonalizedAiDesc">Allow Waylo to use relevant dashboard activity to personalize AI responses. Relevant information will be shared with Google Gemini when needed.</p>
+              <p class="ai-privacy-setting-note" id="modalPersonalizedAiNote">Disabled by default. Turning this off stops future sharing immediately, though it does not undo previous API requests.</p>
+            </div>
 
           </div>
 

@@ -52541,3 +52541,576 @@ input[type="date"].modal-field-input::-webkit-calendar-picker-indicator:hover {
   margin: -8px auto -6px auto !important;
   line-height: 1.25 !important;
 }
+
+
+/* ==========================================================================
+   Personalized AI Assistance Privacy Toggle Styling
+   ========================================================================== */
+
+.profile-ai-privacy-section {
+  padding: 6px 4px 10px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.profile-ai-privacy-row,
+.ai-privacy-setting-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-ai-privacy-label {
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #24344D;
+  cursor: pointer;
+}
+
+.profile-ai-privacy-desc {
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-size: 0.72rem;
+  line-height: 1.38;
+  color: #5A6B82;
+  margin: 0;
+}
+
+.profile-ai-privacy-note {
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-size: 0.68rem;
+  line-height: 1.32;
+  color: #7D8DA1;
+  margin: 0;
+}
+
+.ai-privacy-setting-card {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #FAF8F5;
+  border: 1px solid rgba(183, 167, 216, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#editProfileModal .ai-privacy-setting-card .ai-privacy-setting-title {
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.88rem !important;
+  font-weight: 600 !important;
+  color: #24344D !important;
+  margin: 0 !important;
+  cursor: pointer !important;
+}
+
+.ai-privacy-setting-desc {
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: #5A6B82;
+  margin: 0;
+}
+
+.ai-privacy-setting-note {
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-size: 0.72rem;
+  line-height: 1.36;
+  color: #7D8DA1;
+  margin: 0;
+}
+
+.waylo-switch {
+  position: relative;
+  display: inline-block;
+  width: 38px;
+  height: 22px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.waylo-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.waylo-switch-slider {
+  position: absolute;
+  inset: 0;
+  background-color: #D5DCE6;
+  border-radius: 999px;
+  transition: background-color 0.2s ease;
+}
+
+.waylo-switch-slider::before {
+  content: "";
+  position: absolute;
+  height: 16px;
+  width: 16px;
+  left: 3px;
+  top: 3px;
+  background-color: #FFFFFF;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(36, 52, 77, 0.2);
+  transition: transform 0.2s ease;
+}
+
+.waylo-switch input:checked + .waylo-switch-slider {
+  background-color: #9373C8;
+}
+
+.waylo-switch input:checked + .waylo-switch-slider::before {
+  transform: translateX(16px);
+}
+
+.waylo-switch input:focus-visible + .waylo-switch-slider {
+  outline: 2px solid #9373C8;
+  outline-offset: 2px;
+}
+
+
+/* ==========================================================================
+   WAYLO RESPONSIVE LAYOUT FIXES (Desktop >1080px Preserved; Narrow/Tablet/Mobile)
+   ========================================================================== */
+
+/* Text-wrapping & flex-shrink safeguards at every width */
+.card-habits .habit-name {
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+}
+
+.card-habits .habit-row,
+.task-item {
+  flex-shrink: 0 !important;
+  height: auto !important;
+}
+
+.card-ai-chatbox .ai-card-messages,
+.card-ai-chatbox .ai-msg,
+.card-ai-chatbox .ai-msg-bubble,
+#aiChatModal .ai-msg,
+#aiChatModal .ai-msg-bubble {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
+.card-ai-chatbox .ai-msg {
+  max-width: 92% !important;
+}
+
+/* Breakpoint 1: Narrow Desktop Windows, Docked DevTools & Tablets (<= 1080px) */
+@media (max-width: 1080px) {
+  .top-navbar-inner {
+    padding: 12px 20px !important;
+    gap: 14px !important;
+  }
+
+  .top-navbar-inner .header-right {
+    width: auto !important;
+    justify-content: flex-end !important;
+    padding-top: 0 !important;
+    flex-shrink: 0 !important;
+  }
+
+  .main-content {
+    padding: 22px 20px 36px !important;
+    gap: 20px !important;
+    box-sizing: border-box !important;
+  }
+
+  .tasks-game-workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    gap: 20px !important;
+  }
+
+  .tasks-game-workspace .tasks-panel {
+    height: auto !important;
+    min-height: 280px !important;
+    max-height: 500px !important;
+  }
+
+  .tasks-game-workspace .mountain-hero-card,
+  .mountain-hero-card {
+    width: 100% !important;
+    height: clamp(320px, 46vw, 440px) !important;
+    min-height: 300px !important;
+    max-height: 440px !important;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 20px !important;
+    align-items: stretch !important;
+  }
+
+  .dashboard-grid .card-focus,
+  .dashboard-grid .card-weekly,
+  .dashboard-grid .card-habits,
+  .dashboard-grid .card-ai-chatbox {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .dashboard-grid .card-habits {
+    overflow: visible !important;
+  }
+
+  .card-habits .habits-list {
+    overflow-y: visible !important;
+    max-height: none !important;
+  }
+
+  .dashboard-grid .card-ai-chatbox {
+    min-height: 340px !important;
+  }
+
+  .card-ai-chatbox .ai-card-messages {
+    max-height: 240px !important;
+  }
+
+  .card-habits .card-header {
+    flex-wrap: wrap !important;
+  }
+}
+
+/* Breakpoint 2: Compact Navigation & Cards (<= 860px) */
+@media (max-width: 860px) {
+  .header-brand-container .brand-divider,
+  .header-brand-container .brand-tagline {
+    display: none !important;
+  }
+
+  .header-brand-container {
+    min-width: 0 !important;
+    flex: 0 1 auto !important;
+  }
+
+  .header-right {
+    gap: 10px !important;
+    flex-shrink: 0 !important;
+  }
+}
+
+/* Breakpoint 3: Tablet Portrait & Mobile (<= 640px) */
+@media (max-width: 640px) {
+  .top-navbar-inner {
+    padding: 10px 16px !important;
+    gap: 10px !important;
+  }
+
+  .main-content {
+    padding: 16px 14px 28px !important;
+    gap: 16px !important;
+  }
+
+  .top-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+
+  .greeting-headline {
+    font-size: clamp(1.4rem, 5.2vw, 1.85rem) !important;
+  }
+
+  /* Tasks & Journeys header and rows */
+  .tasks-panel .card-header {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .tasks-actions,
+  .tasks-panel .header-actions {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+
+  .journey-header-top {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+
+  .task-item,
+  .journey-card .task-item {
+    align-items: flex-start !important;
+  }
+
+  .task-actions,
+  .habit-actions {
+    flex-shrink: 0 !important;
+  }
+
+  /* Daily Habits: prevent single-letter wrapping & allow streak below name */
+  .card-habits .card-header {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .card-habits .habits-header-actions {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+
+  .card-habits .quick-habit-inline-form {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .card-habits #quickHabitInput {
+    flex: 1 1 180px !important;
+    width: 100% !important;
+  }
+
+  .card-habits #quickHabitDropdownWrap {
+    flex: 1 1 140px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .card-habits .category-dropdown-menu {
+    left: 0 !important;
+    right: auto !important;
+    width: min(240px, calc(100vw - 44px)) !important;
+    max-width: calc(100vw - 44px) !important;
+  }
+
+  .card-habits .habit-row {
+    align-items: flex-start !important;
+    padding: 9px 10px !important;
+    min-height: 44px !important;
+  }
+
+  .card-habits .habit-left {
+    flex-wrap: wrap !important;
+    row-gap: 5px !important;
+    column-gap: 7px !important;
+    align-items: center !important;
+  }
+
+  .card-habits .habit-name {
+    flex: 1 1 calc(100% - 30px) !important;
+    min-width: 100px !important;
+  }
+
+  .card-habits .habit-streak-badge {
+    margin-left: 26px !important;
+  }
+
+  .card-habits .habit-right {
+    flex-shrink: 0 !important;
+    align-self: flex-start !important;
+  }
+
+  /* Focus Timer: circular dial & wrapped controls */
+  .card-focus .card-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+
+  .focus-modes-wrapper {
+    align-items: stretch !important;
+    width: 100% !important;
+  }
+
+  .focus-modes {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex-wrap: wrap !important;
+  }
+
+  .custom-timer-bar {
+    justify-content: flex-start !important;
+    flex-wrap: wrap !important;
+    max-width: 100% !important;
+  }
+
+  .timer-dial-container {
+    width: 185px !important;
+    height: 185px !important;
+    aspect-ratio: 1 / 1 !important;
+    flex-shrink: 0 !important;
+    margin: 4px auto !important;
+  }
+
+  /* This Week Card: bars, date row, counters */
+  .card-weekly {
+    padding: 16px 14px !important;
+  }
+
+  .card-weekly .card-header {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .card-weekly .weekly-barchart {
+    padding: 10px 8px 6px !important;
+    gap: 2px !important;
+  }
+
+  .barchart-col {
+    min-width: 0 !important;
+  }
+
+  .bar-track {
+    width: clamp(12px, 4vw, 20px) !important;
+  }
+
+  .weekly-selected-day-bar {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .weekly-selected-day-bar .detail-date {
+    white-space: normal !important;
+  }
+
+  .card-weekly .weekly-summary-wrap {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    padding: 10px 8px !important;
+  }
+
+  .summary-stat-box {
+    min-width: 72px !important;
+  }
+
+  /* Floating Islands */
+  .tasks-game-workspace .mountain-hero-card,
+  .mountain-hero-card {
+    height: clamp(280px, 58vw, 360px) !important;
+    min-height: 270px !important;
+  }
+
+  .islands-progress-hud {
+    max-width: calc(100% - 24px) !important;
+    padding: 8px 12px !important;
+  }
+
+  /* Waylo AI Card & Modal */
+  .card-ai-chatbox {
+    padding: 14px 14px !important;
+  }
+
+  .card-ai-chatbox .card-header {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .ai-chat-input-form {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .ai-chat-input-form input {
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+  }
+
+  .ai-chat-card {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    height: 90vh !important;
+    max-height: 90vh !important;
+    padding: 12px 14px !important;
+    border-radius: 18px !important;
+  }
+
+  #aiChatModal .ai-modal-header {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  /* Modals & Dropdowns within viewport */
+  .modal-backdrop {
+    padding: 12px !important;
+  }
+
+  .modal-card {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: 90vh !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 20px 16px !important;
+    box-sizing: border-box !important;
+  }
+
+  .modal-card .form-row {
+    grid-template-columns: 1fr !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+
+  .modal-actions {
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+    gap: 8px !important;
+  }
+
+  .datepicker-popover {
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    right: auto !important;
+    width: min(300px, calc(100vw - 32px)) !important;
+    max-width: calc(100vw - 32px) !important;
+  }
+}
+
+/* Breakpoint 4: Small Phones (<= 480px) */
+@media (max-width: 480px) {
+  .header-date {
+    display: none !important;
+  }
+
+  .main-content {
+    padding: 12px 10px 24px !important;
+    gap: 14px !important;
+  }
+
+  .tasks-game-workspace .tasks-panel,
+  .card-focus,
+  .card-weekly,
+  .card-habits,
+  .card-ai-chatbox {
+    padding: 14px 12px !important;
+    border-radius: 16px !important;
+  }
+
+  .focus-modes .mode-pill {
+    font-size: 0.74rem !important;
+    padding: 5px 4px !important;
+  }
+}
+
+/* Breakpoint 5: Narrowest Mobile (<= 360px) */
+@media (max-width: 360px) {
+  .timer-dial-container {
+    width: 164px !important;
+    height: 164px !important;
+  }
+
+  .card-weekly .weekly-summary-wrap {
+    justify-content: space-between !important;
+    gap: 4px !important;
+    padding: 8px 6px !important;
+  }
+
+  .card-weekly .stat-label {
+    font-size: 0.62rem !important;
+  }
+}
