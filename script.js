@@ -895,77 +895,75 @@
 
 
 
-  function loadData(key, fallback) {
+  function resolveScopedStorageKey(key) {
 
+    const uid = (typeof window !== 'undefined' && window.__wayloActiveUserId)
 
+      ? String(window.__wayloActiveUserId).trim()
 
-    try {
+      : '';
 
+    if (!uid || !key) return null;
 
-
-      const data = localStorage.getItem(key);
-
-
-
-      if (!data) return fallback;
-
-
-
-      const parsed = JSON.parse(data);
-
-
-
-      return parsed !== null && parsed !== undefined ? parsed : fallback;
-
-
-
-    } catch (e) {
-
-
-
-      console.warn('LocalStorage read error for key', key, e);
-
-
-
-      return fallback;
-
-
-
-    }
-
-
+    return `waylo_u_${uid}_${key}`;
 
   }
 
+  function loadData(key, fallback) {
 
+    const scopedKey = resolveScopedStorageKey(key);
 
-
-
-
-
-  function saveData(key, value) {
-
-
+    if (!scopedKey) return fallback;
 
     try {
 
+      const data = localStorage.getItem(scopedKey);
 
+      if (!data) return fallback;
 
-      localStorage.setItem(key, JSON.stringify(value));
+      const parsed = JSON.parse(data);
 
-
+      return parsed !== null && parsed !== undefined ? parsed : fallback;
 
     } catch (e) {
 
+      console.warn('LocalStorage read error for key', key, e);
 
-
-      console.warn('LocalStorage save error for key', key, e);
-
-
+      return fallback;
 
     }
 
+  }
 
+  function saveData(key, value) {
+
+    const scopedKey = resolveScopedStorageKey(key);
+
+    if (!scopedKey) return;
+
+    try {
+
+      localStorage.setItem(scopedKey, JSON.stringify(value));
+
+    } catch (e) {
+
+      console.warn('LocalStorage save error for key', key, e);
+
+    }
+
+  }
+
+  function removeData(key) {
+
+    const scopedKey = resolveScopedStorageKey(key);
+
+    if (!scopedKey) return;
+
+    try {
+
+      localStorage.removeItem(scopedKey);
+
+    } catch (e) {}
 
   }
 
@@ -995,127 +993,27 @@
 
 
 
-  // Load and migrate tasks
+  // Default Seed Steps & Deferred Per-User Workspace Containers
 
-  const rawTasks = loadData(STORAGE_KEYS.TASKS, DEFAULT_TASKS);
+  const DEFAULT_JOURNEY_SEED_STEPS = [
 
-  let tasks = rawTasks.map(t => ({
+    { id: 'step-1', title: 'Basecamp preparations', category: 'planning', time: '8:00 AM', priority: 'high', completed: true, completedAt: '2026-10-28T08:30:00', journeyId: 'journey-1' },
 
-    ...t,
+    { id: 'step-2', title: 'Ascend the misty crag', category: 'work', time: '11:00 AM', priority: 'medium', completed: true, completedAt: '2026-10-28T11:00:00', journeyId: 'journey-1' },
 
-    category: normalizeCategory(t.category),
+    { id: 'step-3', title: 'Summit sky castle', category: 'coding', time: '2:00 PM', priority: 'high', completed: false, journeyId: 'journey-1' }
 
-    priority: normalizePriority(t.priority),
+  ];
 
-    time: t.time || 'Anytime',
+  let tasks = [];
 
-    journeyId: t.journeyId !== undefined ? t.journeyId : null,
+  let journeys = [];
 
-    deadline: t.deadline !== undefined ? t.deadline : null
+  let activeJourneyId = null;
 
-  }));
+  let habits = [];
 
-
-
-  // Load and normalize journeys
-
-  const rawJourneys = loadData(STORAGE_KEYS.JOURNEYS, null);
-
-  let journeys;
-
-  if (!rawJourneys || !Array.isArray(rawJourneys) || rawJourneys.length === 0) {
-
-    journeys = DEFAULT_JOURNEYS;
-
-    saveData(STORAGE_KEYS.JOURNEYS, journeys);
-
-
-
-    // If fresh journeys and no task has journeyId, seed initial steps for journey-1
-
-    if (!tasks.some(t => t.journeyId === 'journey-1')) {
-
-      tasks.push(
-
-        { id: 'step-1', title: 'Basecamp preparations', category: 'planning', time: '8:00 AM', priority: 'high', completed: true, completedAt: '2026-10-28T08:30:00', journeyId: 'journey-1' },
-
-        { id: 'step-2', title: 'Ascend the misty crag', category: 'work', time: '11:00 AM', priority: 'medium', completed: true, completedAt: '2026-10-28T11:00:00', journeyId: 'journey-1' },
-
-        { id: 'step-3', title: 'Summit sky castle', category: 'coding', time: '2:00 PM', priority: 'high', completed: false, journeyId: 'journey-1' }
-
-      );
-
-    }
-
-  } else {
-
-    journeys = rawJourneys;
-
-  }
-
-  saveData(STORAGE_KEYS.TASKS, tasks);
-
-
-
-  const rawActiveJourneyId = loadData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, null);
-
-  const activeJourneyId = (rawActiveJourneyId && journeys.some(j => j.id === rawActiveJourneyId))
-
-    ? rawActiveJourneyId
-
-    : (journeys[0] ? journeys[0].id : null);
-
-
-
-
-
-
-
-  // Load and normalize habits
-
-
-
-  const rawHabits = loadData(STORAGE_KEYS.HABITS, DEFAULT_HABITS);
-
-
-
-  const habits = rawHabits.map(h => ({
-
-
-
-    ...h,
-
-
-
-    category: normalizeCategory(h.category),
-
-
-
-    frequency: h.frequency || 'daily',
-
-
-
-    completionHistory: Array.isArray(h.completionHistory) ? h.completionHistory : []
-
-
-
-  }));
-
-
-
-  saveData(STORAGE_KEYS.HABITS, habits);
-
-
-
-
-
-
-
-  // Load analytics
-
-
-
-  const analytics = loadData(STORAGE_KEYS.ANALYTICS, DEFAULT_ANALYTICS);
+  let analytics = { focusSessions: [], taskCompletions: [] };
 
 
 
@@ -1887,19 +1785,19 @@
 
 
 
-    userName: loadData(STORAGE_KEYS.USER_NAME, null),
+    userName: null,
 
 
 
-    userAvatar: loadData(STORAGE_KEYS.USER_AVATAR, null),
+    userAvatar: null,
 
 
 
-    notifications: loadData(STORAGE_KEYS.NOTIFICATIONS, []),
+    notifications: [],
 
 
 
-    dismissedNotifs: loadData(STORAGE_KEYS.DISMISSED_NOTIFS, []),
+    dismissedNotifs: [],
 
 
 
@@ -1943,7 +1841,7 @@
 
 
 
-    quickTasksCollapsed: loadData(STORAGE_KEYS.QUICK_TASKS_COLLAPSED, false),
+    quickTasksCollapsed: false,
 
 
 
@@ -2031,7 +1929,7 @@
 
 
 
-    conversations: loadConversations(),
+    conversations: [],
 
     activeConversationId: null,
 
@@ -2039,7 +1937,7 @@
 
     aiSearchQuery: '',
 
-    aiPersonalizationEnabled: loadData(STORAGE_KEYS.AI_PERSONALIZATION_ENABLED, false) === true,
+    aiPersonalizationEnabled: false,
 
     isAiSidebarCollapsed: false,
 
@@ -2064,25 +1962,7 @@
 
   };
 
-  // Initialize Active Conversation State
-
-  if (state.conversations && state.conversations.length > 0) {
-
-    state.activeConversationId = state.conversations[0].id;
-
-    state.chatMessages = state.conversations[0].messages || [];
-
-  } else {
-
-    const initConv = createNewConversationObj('New Conversation');
-
-    state.conversations = [initConv];
-
-    state.activeConversationId = initConv.id;
-
-    state.chatMessages = initConv.messages;
-
-  }
+  // Conversations hydrate per authenticated user inside hydrateWorkspaceFromScopedStorage()
 
 
 
@@ -3527,6 +3407,8 @@
 
   function evaluateNotifications() {
 
+    if (!window.__wayloActiveUserId) return;
+
     if (!Array.isArray(state.notifications)) state.notifications = [];
 
     if (!Array.isArray(state.dismissedNotifs)) state.dismissedNotifs = [];
@@ -4452,11 +4334,7 @@
 
     state.userAvatar = null;
 
-    try {
-
-      localStorage.removeItem(STORAGE_KEYS.USER_AVATAR);
-
-    } catch (e) {}
+    removeData(STORAGE_KEYS.USER_AVATAR);
 
     updateUserAvatar();
 
@@ -17874,49 +17752,228 @@
 
 
 
+  let dashboardDomWired = false;
+  let periodicNotifIntervalId = null;
+
+  function resetTransientUiOnSessionChange() {
+    if (state.timer && state.timer.intervalId) {
+      clearInterval(state.timer.intervalId);
+      state.timer.intervalId = null;
+    }
+    if (state.timer) {
+      state.timer.isRunning = false;
+      state.timer.targetEndTime = null;
+      state.timer.mode = 'pomodoro';
+      state.timer.phase = 'focus';
+      state.timer.duration = 1500;
+      state.timer.remaining = 1500;
+      state.timer.isCustomBarOpen = false;
+    }
+    if (typeof breatheIntervalId !== 'undefined' && breatheIntervalId) {
+      clearInterval(breatheIntervalId);
+      breatheIntervalId = null;
+    }
+    if (state.ambientSound && state.ambientSound.audioElement) {
+      try {
+        state.ambientSound.audioElement.pause();
+        state.ambientSound.audioElement.currentTime = 0;
+      } catch (_e) {}
+    }
+    if (state.ambientSound) {
+      state.ambientSound.isPlaying = false;
+    }
+    if (typeof closeProfileDropdown === 'function') closeProfileDropdown();
+    if (typeof closeNotificationDropdown === 'function') closeNotificationDropdown();
+    if (typeof closeEditProfileModal === 'function') closeEditProfileModal();
+    if (dom.welcomeModal) {
+      dom.welcomeModal.classList.remove('show');
+      dom.welcomeModal.setAttribute('aria-hidden', 'true');
+    }
+    if (dom.aiChatModal) {
+      dom.aiChatModal.classList.remove('show');
+      dom.aiChatModal.setAttribute('aria-hidden', 'true');
+    }
+    document.querySelectorAll('.modal-backdrop.show').forEach(el => {
+      el.classList.remove('show');
+      el.setAttribute('aria-hidden', 'true');
+    });
+    if (typeof clearAndResetChatInputs === 'function') clearAndResetChatInputs();
+    state.isAiLoading = false;
+    state.aiRetryingRequestId = null;
+    state.aiGeneratedPlans = {};
+    state.aiGeneratedHabitPlans = {};
+    currentPreviewHabitPlan = null;
+    currentPreviewJourneyPlan = null;
+  }
+
+  function hydrateWorkspaceFromScopedStorage(defaultDisplayName = null, dbAiPersonalizationEnabled = false) {
+    const rawTasks = loadData(STORAGE_KEYS.TASKS, JSON.parse(JSON.stringify(DEFAULT_TASKS)));
+    const nextTasks = (Array.isArray(rawTasks) ? rawTasks : []).map(t => ({
+      ...t,
+      category: normalizeCategory(t.category),
+      priority: normalizePriority(t.priority),
+      time: t.time || 'Anytime',
+      journeyId: t.journeyId !== undefined ? t.journeyId : null,
+      deadline: t.deadline !== undefined ? t.deadline : null
+    }));
+
+    const rawJourneys = loadData(STORAGE_KEYS.JOURNEYS, null);
+    let nextJourneys;
+    if (!rawJourneys || !Array.isArray(rawJourneys) || rawJourneys.length === 0) {
+      nextJourneys = JSON.parse(JSON.stringify(DEFAULT_JOURNEYS));
+      saveData(STORAGE_KEYS.JOURNEYS, nextJourneys);
+      if (!nextTasks.some(t => t.journeyId === 'journey-1')) {
+        DEFAULT_JOURNEY_SEED_STEPS.forEach(s => nextTasks.push(JSON.parse(JSON.stringify(s))));
+      }
+    } else {
+      nextJourneys = rawJourneys;
+    }
+    saveData(STORAGE_KEYS.TASKS, nextTasks);
+
+    const rawActiveJourneyId = loadData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, null);
+    const nextActiveJourneyId = (rawActiveJourneyId && nextJourneys.some(j => j.id === rawActiveJourneyId))
+      ? rawActiveJourneyId
+      : (nextJourneys[0] ? nextJourneys[0].id : null);
+
+    const rawHabits = loadData(STORAGE_KEYS.HABITS, JSON.parse(JSON.stringify(DEFAULT_HABITS)));
+    const nextHabits = (Array.isArray(rawHabits) ? rawHabits : []).map(h => ({
+      ...h,
+      category: normalizeCategory(h.category),
+      frequency: h.frequency || 'daily',
+      completionHistory: Array.isArray(h.completionHistory) ? h.completionHistory : []
+    }));
+    saveData(STORAGE_KEYS.HABITS, nextHabits);
+
+    const nextAnalytics = loadData(STORAGE_KEYS.ANALYTICS, JSON.parse(JSON.stringify(DEFAULT_ANALYTICS)));
+    if (!Array.isArray(nextAnalytics.focusSessions)) nextAnalytics.focusSessions = [];
+    if (!Array.isArray(nextAnalytics.taskCompletions)) nextAnalytics.taskCompletions = [];
+
+    const storedName = loadData(STORAGE_KEYS.USER_NAME, null);
+    const resolvedName = storedName || (defaultDisplayName && String(defaultDisplayName).trim()) || null;
+    if (!storedName && resolvedName) {
+      saveData(STORAGE_KEYS.USER_NAME, resolvedName);
+    }
+
+    const storedPersonalization = loadData(STORAGE_KEYS.AI_PERSONALIZATION_ENABLED, null);
+    const resolvedPersonalization = storedPersonalization !== null
+      ? (storedPersonalization === true)
+      : (dbAiPersonalizationEnabled === true);
+
+    tasks = nextTasks;
+    journeys = nextJourneys;
+    activeJourneyId = nextActiveJourneyId;
+    habits = nextHabits;
+    analytics = nextAnalytics;
+
+    state.tasks = nextTasks;
+    state.journeys = nextJourneys;
+    state.activeJourneyId = nextActiveJourneyId;
+    state.habits = nextHabits;
+    state.analytics = nextAnalytics;
+    state.userName = resolvedName;
+    state.userAvatar = loadData(STORAGE_KEYS.USER_AVATAR, null);
+    state.notifications = loadData(STORAGE_KEYS.NOTIFICATIONS, []);
+    state.dismissedNotifs = loadData(STORAGE_KEYS.DISMISSED_NOTIFS, []);
+    state.quickTasksCollapsed = loadData(STORAGE_KEYS.QUICK_TASKS_COLLAPSED, false) === true;
+    state.aiPersonalizationEnabled = resolvedPersonalization;
+    state.aiSearchQuery = '';
+    state.selectedWeeklyDay = DateUtils.getLocalDateString();
+    state.completedJourneysCollapsed = true;
+
+    state.conversations = loadConversations();
+    if (state.conversations && state.conversations.length > 0) {
+      state.activeConversationId = state.conversations[0].id;
+      state.chatMessages = state.conversations[0].messages || [];
+    } else {
+      const initConv = createNewConversationObj('New Conversation');
+      state.conversations = [initConv];
+      state.activeConversationId = initConv.id;
+      state.chatMessages = initConv.messages;
+    }
+  }
+
+  function renderAuthenticatedDashboard() {
+    refreshIcons();
+    syncDateTimeAndGreeting();
+    updateUserAvatar();
+    syncPersonalizedAiToggles();
+    evaluateNotifications();
+    renderDailyQuote();
+    renderTasks();
+    renderHabits();
+    renderWeeklyAnalytics();
+    renderAiChatbox();
+    renderMyChatsList();
+    renderCurrentChatTitle();
+    updateTimerDisplay();
+    FloatingIslandsEngine.renderScene(6);
+    updateJourneyProgress(false);
+    checkFirstVisitWelcome();
+    refreshIcons();
+  }
+
+  function activateUserSession(sessionInfo = {}) {
+    const userId = sessionInfo && sessionInfo.userId ? String(sessionInfo.userId).trim() : '';
+    if (!userId) return;
+
+    init();
+    resetTransientUiOnSessionChange();
+    window.__wayloActiveUserId = userId;
+    hydrateWorkspaceFromScopedStorage(
+      sessionInfo.displayName || null,
+      sessionInfo.aiPersonalizationEnabled === true
+    );
+    renderAuthenticatedDashboard();
+  }
+
+  function clearUserSession() {
+    resetTransientUiOnSessionChange();
+    window.__wayloActiveUserId = null;
+
+    tasks = [];
+    journeys = [];
+    activeJourneyId = null;
+    habits = [];
+    analytics = { focusSessions: [], taskCompletions: [] };
+
+    state.tasks = [];
+    state.journeys = [];
+    state.activeJourneyId = null;
+    state.habits = [];
+    state.analytics = { focusSessions: [], taskCompletions: [] };
+    state.userName = null;
+    state.userAvatar = null;
+    state.notifications = [];
+    state.dismissedNotifs = [];
+    state.quickTasksCollapsed = false;
+    state.aiPersonalizationEnabled = false;
+    state.conversations = [];
+    state.activeConversationId = null;
+    state.chatMessages = [];
+    state.aiSearchQuery = '';
+
+    if (dom.cardAiChatMessages) dom.cardAiChatMessages.innerHTML = '';
+    if (dom.aiChatMessages) dom.aiChatMessages.innerHTML = '';
+    if (dom.aiChatsList) dom.aiChatsList.innerHTML = '';
+    if (dom.notifList) dom.notifList.innerHTML = '';
+    updateUserAvatar();
+    syncPersonalizedAiToggles();
+  }
+
+  window.WayloAppSession = {
+    activateUserSession,
+    clearUserSession
+  };
+
   function init() {
+
+    if (dashboardDomWired) {
+      return;
+    }
+    dashboardDomWired = true;
 
     refreshIcons();
 
-
-
-    // 1. Sync Date, Time, Greeting, and User Avatar
-
-
-
-    syncDateTimeAndGreeting();
-
-
-
-    updateUserAvatar();
-
-
-
-    evaluateNotifications();
-
-
-
-    setInterval(evaluateNotifications, 60000);
-
-
-
-
-
-
-
-    // 2. Render all dashboard components
-
-
-
-    renderDailyQuote();
-
-
-
-    renderTasks();
-
-
-
-    renderHabits();
     window.quickHabitCategoryDropdown = setupCategoryDropdown({
       wrapId: 'quickHabitDropdownWrap',
       triggerBtnId: 'quickHabitCategoryBtn',
@@ -18003,96 +18060,11 @@
     bindInputAutoSync(document.getElementById('addTaskDeadline'), window.addTaskDatePicker);
     bindInputAutoSync(document.getElementById('editTaskDeadline'), window.editTaskDatePicker);
 
-
-
-
-    renderWeeklyAnalytics();
-
-
-
-    renderAiChatbox();
-
-    renderMyChatsList();
-
-    renderCurrentChatTitle();
-
-
-
-    updateTimerDisplay();
-
-
-
-
-
-
-
-    // 3. Render Floating Islands Scene and align explorer to starting island
-
-
-
-    FloatingIslandsEngine.renderScene(6);
-
-
-
-    updateJourneyProgress(false);
-
-
-
-
-
-
-
-    // 4. Setup event listeners
-
-
-
     setupEventListeners();
 
-
-
-
-
-
-
-    // 5. Check if first visit for personalized name modal
-
-
-
-    checkFirstVisitWelcome();
-
-
-
-
-
-
-
-    // 6. Request Notification permission unobtrusively
-
-
-
-    if ('Notification' in window && Notification.permission === 'default') {
-
-
-
-      setTimeout(() => {
-
-
-
-        try { Notification.requestPermission(); } catch (e) {}
-
-
-
-      }, 5000);
-
-
-
+    if (!periodicNotifIntervalId) {
+      periodicNotifIntervalId = setInterval(evaluateNotifications, 60000);
     }
-
-
-
-
-
-
 
     refreshIcons();
 

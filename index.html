@@ -42,7 +42,153 @@
 
 </head>
 
-<body>
+<body class="waylo-auth-pending">
+
+  <!-- Minimal Centered Authentication Screen (Visible until Supabase Auth session active) -->
+  <section class="auth-screen" id="authScreen" aria-label="Waylo Sign In" hidden>
+    <main class="auth-card" id="authCard" role="region" aria-labelledby="authBrandTitle">
+      <div class="auth-brand">
+        <h1 class="auth-wordmark" id="authBrandTitle">waylo.</h1>
+      </div>
+
+      <div class="auth-alert" id="authAlert" role="alert" aria-live="polite" hidden></div>
+
+      <!-- View 1: Login -->
+      <form class="auth-view" id="authViewLogin" data-auth-view="login" novalidate>
+        <h2 class="auth-title">Welcome back</h2>
+        <p class="auth-subtitle">Sign in to continue to your workspace.</p>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authLoginEmail">Email address</label>
+          <input type="email" id="authLoginEmail" class="auth-input" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="auth-field">
+          <div class="auth-label-row">
+            <label class="auth-label" for="authLoginPassword">Password</label>
+            <button type="button" class="auth-text-link" id="authGoForgotBtn">Forgot password?</button>
+          </div>
+          <div class="auth-password-wrap">
+            <input type="password" id="authLoginPassword" class="auth-input auth-password-input" placeholder="Enter your password" autocomplete="current-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="authLoginPassword" aria-label="Show password" aria-pressed="false" title="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="auth-submit-btn" id="authLoginSubmitBtn">Sign in</button>
+
+        <p class="auth-switch-row">
+          New to Waylo?
+          <button type="button" class="auth-text-link auth-switch-link" id="authGoSignupBtn">Create an account</button>
+        </p>
+      </form>
+
+      <!-- View 2: Signup -->
+      <form class="auth-view" id="authViewSignup" data-auth-view="signup" novalidate hidden>
+        <h2 class="auth-title">Create your account</h2>
+        <p class="auth-subtitle">Start organizing your goals at your own pace.</p>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authSignupName">Name</label>
+          <input type="text" id="authSignupName" class="auth-input" placeholder="Your name" autocomplete="name" required>
+        </div>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authSignupEmail">Email address</label>
+          <input type="email" id="authSignupEmail" class="auth-input" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authSignupPassword">Password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="authSignupPassword" class="auth-input auth-password-input" placeholder="At least 6 characters" autocomplete="new-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="authSignupPassword" aria-label="Show password" aria-pressed="false" title="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authSignupConfirmPassword">Confirm password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="authSignupConfirmPassword" class="auth-input auth-password-input" placeholder="Re-enter your password" autocomplete="new-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="authSignupConfirmPassword" aria-label="Show confirm password" aria-pressed="false" title="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="auth-submit-btn" id="authSignupSubmitBtn">Create account</button>
+
+        <p class="auth-switch-row">
+          Already have an account?
+          <button type="button" class="auth-text-link auth-switch-link" id="authGoLoginFromSignupBtn">Sign in</button>
+        </p>
+      </form>
+
+      <!-- View 3: Password Recovery (Request Reset Link) -->
+      <form class="auth-view" id="authViewForgot" data-auth-view="forgot" novalidate hidden>
+        <h2 class="auth-title">Reset your password</h2>
+        <p class="auth-subtitle">Enter your email address and we'll send you a reset link.</p>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authForgotEmail">Email address</label>
+          <input type="email" id="authForgotEmail" class="auth-input" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+
+        <button type="submit" class="auth-submit-btn" id="authForgotSubmitBtn">Send reset link</button>
+
+        <p class="auth-switch-row">
+          <button type="button" class="auth-text-link auth-switch-link" id="authGoLoginFromForgotBtn">Back to Sign in</button>
+        </p>
+      </form>
+
+      <!-- View 4: Password Recovery (Set New Password) -->
+      <form class="auth-view" id="authViewUpdatePassword" data-auth-view="update-password" novalidate hidden>
+        <h2 class="auth-title">Set a new password</h2>
+        <p class="auth-subtitle">Enter and confirm your new Waylo password.</p>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authNewPassword">New password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="authNewPassword" class="auth-input auth-password-input" placeholder="At least 6 characters" autocomplete="new-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="authNewPassword" aria-label="Show new password" aria-pressed="false" title="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authConfirmNewPassword">Confirm new password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="authConfirmNewPassword" class="auth-input auth-password-input" placeholder="Re-enter your new password" autocomplete="new-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="authConfirmNewPassword" aria-label="Show confirm password" aria-pressed="false" title="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="auth-submit-btn" id="authUpdatePwSubmitBtn">Update password</button>
+
+        <p class="auth-switch-row">
+          <button type="button" class="auth-text-link auth-switch-link" id="authCancelRecoveryBtn">Back to Sign in</button>
+        </p>
+      </form>
+
+      <!-- View 5: Email Verification -->
+      <div class="auth-view" id="authViewVerify" data-auth-view="verify" hidden>
+        <h2 class="auth-title">Verify your email</h2>
+        <p class="auth-subtitle" id="authVerifyDesc">We sent a verification link to your email address. Please open that link to activate your account before signing in.</p>
+
+        <button type="button" class="auth-submit-btn" id="authResendVerifyBtn">Resend verification email</button>
+
+        <p class="auth-switch-row">
+          <button type="button" class="auth-text-link auth-switch-link" id="authGoLoginFromVerifyBtn">Back to Sign in</button>
+        </p>
+      </div>
+    </main>
+  </section>
 
   <!-- Full-Viewport Dark Charcoal Navigation Bar (#15191A) -->
 
@@ -214,6 +360,12 @@
 
                 <span>Remove Picture (Use Initials)</span>
 
+              </button>
+
+              <div class="profile-dropdown-divider"></div>
+              <button type="button" class="profile-menu-item text-danger" id="menuLogoutBtn" role="menuitem">
+                <i data-lucide="log-out"></i>
+                <span>Sign Out</span>
               </button>
 
             </div>
@@ -2045,6 +2197,8 @@
   <script src="supabase-client.js"></script>
 
   <script src="script.js"></script>
+
+  <script src="auth.js"></script>
 
 <script>if (window.lucide) { lucide.createIcons(); }</script>
 
