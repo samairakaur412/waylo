@@ -1255,25 +1255,28 @@
 
           updatedAt: conv.updatedAt || Date.now(),
 
-          messages: Array.isArray(conv.messages) ? conv.messages.map(m => ({
-
-            sender: m.sender || 'user',
-
-            html: m.html || '',
-
-            text: m.text || stripHtmlToText(m.html || ''),
-
-            timestamp: m.timestamp || Date.now(),
-
-            planId: m.planId,
-
-            journeyPlan: m.journeyPlan,
-
-            habitPlanId: m.habitPlanId,
-
-            habitPlan: m.habitPlan
-
-          })) : []
+          messages: Array.isArray(conv.messages) ? conv.messages
+            .filter(m => m && !m.isTyping && !(m.html && m.html.includes('ai-typing-indicator')))
+            .map(m => {
+              const hydrated = {
+                sender: m.sender || 'user',
+                html: m.html || '',
+                text: m.text || stripHtmlToText(m.html || ''),
+                timestamp: m.timestamp || Date.now(),
+                planId: m.planId,
+                journeyPlan: m.journeyPlan,
+                habitPlanId: m.habitPlanId,
+                habitPlan: m.habitPlan
+              };
+              if (m.msgId) hydrated.msgId = m.msgId;
+              if (m.failed) hydrated.failed = true;
+              if (m.isError) hydrated.isError = true;
+              if (m.retryRequestId) hydrated.retryRequestId = m.retryRequestId;
+              if (m.failedPrompt) hydrated.failedPrompt = m.failedPrompt;
+              if (m.failedUserMsgId) hydrated.failedUserMsgId = m.failedUserMsgId;
+              if (m.convId) hydrated.convId = m.convId;
+              return hydrated;
+            }) : []
 
         })).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
@@ -1793,7 +1796,7 @@
 
 
 
-  function getAiChatHistoryForApi(convId = null) {
+  function getAiChatHistoryForApi(convId = null, options = {}) {
 
     const activeId = convId || state.activeConversationId;
 
@@ -1801,7 +1804,7 @@
 
     const messages = conv ? conv.messages : (state.chatMessages || []);
 
-
+    const beforeMsgId = options && options.beforeMsgId ? options.beforeMsgId : null;
 
     const history = [];
 
@@ -1809,13 +1812,26 @@
 
       if (!msg) continue;
 
-      if (msg.html && (msg.html.includes('ai-typing-indicator') || msg.html.includes('ai-error-text'))) {
-
-        continue;
-
+      if (beforeMsgId && msg.msgId === beforeMsgId) {
+        break;
       }
 
+      if (msg.isTyping || (msg.html && msg.html.includes('ai-typing-indicator'))) {
+        continue;
+      }
 
+      const isErr = !!(msg.isError || (msg.html && msg.html.includes('ai-error-text')));
+      if (isErr) {
+        // Defensively drop an unanswered trailing user prompt immediately preceding a legacy error row
+        if (history.length > 0 && history[history.length - 1].role === 'user') {
+          history.pop();
+        }
+        continue;
+      }
+
+      if (msg.failed === true) {
+        continue;
+      }
 
       let role = 'user';
 
@@ -1833,8 +1849,6 @@
 
       }
 
-
-
       let content = msg.text;
 
       if (!content && msg.html) {
@@ -1847,13 +1861,15 @@
 
       if (!content) continue;
 
-
+      if (history.length > 0 && history[history.length - 1].role === role) {
+        if (history[history.length - 1].content === content) {
+          continue;
+        }
+      }
 
       history.push({ role, content });
 
     }
-
-
 
     return history.slice(-16);
 
@@ -2034,6 +2050,7 @@
 
 
     isAiLoading: false,
+    aiRetryingRequestId: null,
 
 
 
@@ -10297,6 +10314,14 @@
 
     }
 
+    [dom.cardAiChatMessages, dom.aiChatMessages].forEach(container => {
+      if (container) {
+        container.querySelectorAll('.ai-retry-btn').forEach(btn => {
+          btn.disabled = !!state.isAiLoading;
+        });
+      }
+    });
+
 
 
   }
@@ -10792,55 +10817,47 @@
 
 
     if (dom.modalAiSendBtn) {
-
-
-
       dom.modalAiSendBtn.style.opacity = opacity;
-
-
-
       dom.modalAiSendBtn.style.cursor = cursor;
-
-
-
     }
 
-
+    [dom.cardAiChatMessages, dom.aiChatMessages].forEach(container => {
+      if (container) {
+        container.querySelectorAll('.ai-retry-btn').forEach(btn => {
+          btn.disabled = state.isAiLoading;
+        });
+      }
+    });
 
   }
 
-
-
-
-
-
-
-  function removeAiTypingIndicator(convId = null) {
+  function removeAiTypingIndicator(convId = null, typingId = null) {
 
     const active = convId ? state.conversations.find(c => c.id === convId) : getActiveConversation();
 
     const msgs = active ? active.messages : state.chatMessages;
 
-    if (msgs && msgs.length > 0) {
+    if (!Array.isArray(msgs) || msgs.length === 0) return;
 
-      const last = msgs[msgs.length - 1];
+    const beforeLen = msgs.length;
+    const filtered = msgs.filter(m => {
+      if (!m) return false;
+      if (typingId) return m.typingId !== typingId;
+      return !m.isTyping && !(m.html && m.html.includes('ai-typing-indicator'));
+    });
 
-      if (last.html && last.html.includes('ai-typing-indicator')) {
-
-        msgs.pop();
-
-        if (active) saveConversations();
-
-        if (!convId || convId === state.activeConversationId) {
-
-          state.chatMessages = msgs;
-
-          renderAiChatbox();
-
-        }
-
+    if (filtered.length !== beforeLen) {
+      if (active) {
+        active.messages = filtered;
+        saveConversations();
+      } else {
+        state.chatMessages = filtered;
       }
 
+      if (!convId || convId === state.activeConversationId) {
+        state.chatMessages = filtered;
+        renderAiChatbox();
+      }
     }
 
   }
@@ -11814,12 +11831,15 @@
     return !!(state && state.aiPersonalizationEnabled === true);
   }
 
-  function selectDashboardContextScope(promptText) {
+  function selectDashboardContextScope(promptText, recentHistory = []) {
     if (!isPersonalizedAiEnabled() || !promptText) {
       return { include: false, scopes: [] };
     }
     const p = promptText.trim().toLowerCase();
-    // Never automatically attach dashboard records to crisis, listen-only, or pure emotional distress messages
+    // Never automatically attach dashboard records to pure greetings, crisis, or listen-only messages
+    if (/^(?:hi|hello|hey|yo|hiya|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|ok|okay|cool|got\s+it)[\s!.,?]*$/i.test(p)) {
+      return { include: false, scopes: [] };
+    }
     if (/\b(suicid|self[- ]?harm|hurt\s+myself|kill\s+myself|end\s+(my\s+life|it\s+all)|not\s+safe\s+with\s+myself|don'?t\s+feel\s+safe|unsafe\s+with\s+myself)\b/i.test(p)) {
       return { include: false, scopes: [] };
     }
@@ -11834,23 +11854,33 @@
     const wantsFocus = /\b(focus|timer|pomodoro|deep\s*work|focus\s+time|focus\s+session|focus\s+duration|recorded\s+this\s+week)\b/i.test(p);
     const wantsWeekly = /\b(week|weekly|yesterday|accomplish|did\s+i|daily\s+activity)\b/i.test(p);
     const wantsDayPlanning = /\b(prioritize\s+today|what\s+should\s+i\s+(?:focus\s+on|do|work\s+on)\s+today|help\s+me\s+finish\s+my\s+current)\b/i.test(p);
+    const wantsProgress = /\b(progress|dashboard|stats|statistics|completed\s+so\s+far|finished\s+today|anything\s+left)\b/i.test(p);
 
-    const hasExplicitDashboardSignal = wantsTasks || wantsJourneys || wantsHabits || wantsFocus || wantsWeekly || wantsDayPlanning;
+    let wantsRecentFollowup = false;
+    if (/^(?:and\s+now\??|what\s+about\s+now\??|how\s+about\s+now\??|check\s+again\b.*|refresh\b.*|did\s+(?:it|that)\s+update\??|update\s+me\??)$/i.test(p)) {
+      const histSlice = Array.isArray(recentHistory) ? recentHistory.slice(-4) : [];
+      wantsRecentFollowup = histSlice.some(item =>
+        item && item.content && /\b(task|tasks|habit|habits|journey|journeys|focus|completed|pending|progress|dashboard)\b/i.test(item.content)
+      );
+    }
+
+    const hasExplicitDashboardSignal = wantsTasks || wantsJourneys || wantsHabits || wantsFocus || wantsWeekly || wantsDayPlanning || wantsProgress || wantsRecentFollowup;
     if (!hasExplicitDashboardSignal) {
       return { include: false, scopes: [] };
     }
 
-    if (wantsTasks || wantsDayPlanning) scopes.push('tasks');
-    if (wantsJourneys || wantsDayPlanning) scopes.push('journeys');
-    if (wantsHabits || wantsDayPlanning) scopes.push('habits');
-    if (wantsFocus) scopes.push('focus');
+    if (wantsTasks || wantsDayPlanning || wantsProgress || wantsRecentFollowup) scopes.push('tasks');
+    if (wantsJourneys || wantsDayPlanning || wantsProgress || wantsRecentFollowup) scopes.push('journeys');
+    if (wantsHabits || wantsDayPlanning || wantsProgress || wantsRecentFollowup) scopes.push('habits');
+    if (wantsFocus || wantsProgress || wantsRecentFollowup) scopes.push('focus');
     if (wantsWeekly) scopes.push('weekly');
 
     return { include: scopes.length > 0, scopes: Array.from(new Set(scopes)) };
   }
 
-  function buildRelevantDashboardContext(promptText) {
-    const selection = selectDashboardContextScope(promptText);
+  function buildRelevantDashboardContext(promptText, recentHistory = []) {
+    if (!isPersonalizedAiEnabled()) return null;
+    const selection = selectDashboardContextScope(promptText, recentHistory);
     if (!selection.include) return null;
 
     const now = new Date();
@@ -12055,21 +12085,311 @@
     return snapshot;
   }
 
+  const AI_REQUEST_TIMEOUT_MS = 75000;
+  const DEFAULT_AI_UNAVAILABLE_TEXT = 'Waylo is temporarily unavailable. Please try again.';
+
+  function buildAiErrorRowHtml(retryRequestId, errorText) {
+    const safeText = escapeHtml(errorText || DEFAULT_AI_UNAVAILABLE_TEXT);
+    const safeRetryId = escapeHtml(retryRequestId);
+    return (
+      `<div class="ai-error-row ai-error-text" data-retry-id="${safeRetryId}">` +
+        `<span class="ai-error-msg">${safeText}</span>` +
+        `<button type="button" class="ai-retry-btn" data-retry-id="${safeRetryId}" aria-label="Retry failed message">Retry</button>` +
+      `</div>`
+    );
+  }
+
+  function createAiErrorMessage(convId, failedPrompt, failedUserMsgId, errorText) {
+    const retryRequestId = 'retry-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+    const cleanErrText = errorText || DEFAULT_AI_UNAVAILABLE_TEXT;
+    return {
+      sender: 'bot',
+      isError: true,
+      retryRequestId,
+      convId,
+      failedPrompt,
+      failedUserMsgId,
+      html: buildAiErrorRowHtml(retryRequestId, cleanErrText),
+      text: cleanErrText,
+      timestamp: Date.now()
+    };
+  }
+
+  function replaceTypingSlotInConversation(targetConv, typingId, finalMsg) {
+    if (!targetConv || !Array.isArray(targetConv.messages)) return;
+    const idx = targetConv.messages.findIndex(m => m && m.typingId === typingId);
+    if (idx !== -1) {
+      targetConv.messages.splice(idx, 1, finalMsg);
+    } else {
+      targetConv.messages.push(finalMsg);
+    }
+  }
+
+  async function fetchAiJsonWithTimeout(endpoint, payload, timeoutMs = AI_REQUEST_TIMEOUT_MS) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    let timerId = null;
+    if (controller) {
+      timerId = setTimeout(() => controller.abort(), timeoutMs);
+    }
+    try {
+      const fetchOpts = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      };
+      if (controller) fetchOpts.signal = controller.signal;
+      const res = await fetch(endpoint, fetchOpts);
+      if (!res.ok) {
+        let userErr = DEFAULT_AI_UNAVAILABLE_TEXT;
+        if (res.status === 400 || res.status === 422) {
+          userErr = "Waylo couldn't process that message. Please check it and try again.";
+        }
+        try {
+          const errBody = await res.json();
+          if (errBody && typeof errBody.detail === 'string' && errBody.detail.trim() && errBody.detail.length <= 160 && !/\b(traceback|exception|error:|api[_\s-]?key|status\s+\d+)\b/i.test(errBody.detail)) {
+            userErr = errBody.detail.trim();
+          }
+        } catch (_parseErr) {
+          // Keep safe default message on non-JSON error responses
+        }
+        const err = new Error(userErr);
+        err.userMessage = userErr;
+        throw err;
+      }
+      return await res.json();
+    } catch (err) {
+      if (err && err.userMessage) throw err;
+      const wrapped = new Error(DEFAULT_AI_UNAVAILABLE_TEXT);
+      wrapped.userMessage = DEFAULT_AI_UNAVAILABLE_TEXT;
+      throw wrapped;
+    } finally {
+      if (timerId !== null) clearTimeout(timerId);
+    }
+  }
+
+  function executeAiPromptRequest({ convId, resetEpoch, cleanPrompt, userMsgId = null, replaceErrorId = null }) {
+    if (!cleanPrompt || !convId || state.isAiLoading) return;
+
+    const targetConv = state.conversations.find(c => c.id === convId);
+    if (!targetConv || (targetConv._resetEpoch || 0) !== resetEpoch) return;
+
+    const clean = cleanPrompt.trim();
+    if (!clean) return;
+
+    // 1. Capture clean conversation history BEFORE inserting typing state (excluding failed/current user turns)
+    const chatHistory = getAiChatHistoryForApi(convId, userMsgId ? { beforeMsgId: userMsgId } : {});
+
+    // 2. Insert or swap typing indicator directly into targetConv
+    const typingId = 'typing-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+    const thinkingHtml = '<div class="ai-typing-indicator"><span></span><span></span><span></span></div>';
+    const typingMsg = {
+      sender: 'bot',
+      isTyping: true,
+      typingId,
+      html: thinkingHtml,
+      text: '...',
+      timestamp: Date.now()
+    };
+
+    setAiLoading(true);
+    if (replaceErrorId) {
+      const errIdx = targetConv.messages.findIndex(m => m && m.retryRequestId === replaceErrorId);
+      if (errIdx !== -1) {
+        targetConv.messages.splice(errIdx, 1, typingMsg);
+      } else {
+        targetConv.messages.push(typingMsg);
+      }
+    } else {
+      targetConv.messages.push(typingMsg);
+    }
+
+    if (state.activeConversationId === convId) {
+      state.chatMessages = targetConv.messages;
+      renderAiChatbox();
+    }
+
+    // 3. Detect structured intent & build payload using CURRENT permission settings
+    const isHabit = isHabitIntent(clean);
+    const isJourney = !isHabit && isJourneyIntent(clean);
+    const permissionEnabled = isPersonalizedAiEnabled();
+    const dashboardContext = (permissionEnabled && !isHabit && !isJourney)
+      ? buildRelevantDashboardContext(clean, chatHistory)
+      : null;
+
+    let endpoint = 'http://127.0.0.1:8000/api/chat';
+    let payload = {
+      message: clean,
+      history: chatHistory,
+      dashboard_permission_enabled: permissionEnabled,
+      dashboard_data_attached: Boolean(dashboardContext)
+    };
+    if (dashboardContext) {
+      payload.dashboard_context = dashboardContext;
+    }
+
+    if (isHabit) {
+      endpoint = 'http://127.0.0.1:8000/api/habits/generate';
+      let count = 3;
+      const countMatch = clean.match(/\b([1-9]|10)\s+(?:daily\s+)?habits\b/i);
+      if (countMatch) {
+        count = parseInt(countMatch[1], 10);
+      }
+      payload = { goal: clean, count: count, history: chatHistory };
+    } else if (isJourney) {
+      endpoint = 'http://127.0.0.1:8000/api/journeys/generate';
+      payload = { goal: clean, history: chatHistory };
+    }
+
+    fetchAiJsonWithTimeout(endpoint, payload, AI_REQUEST_TIMEOUT_MS)
+      .then((data) => {
+        const latestConv = state.conversations.find(c => c.id === convId);
+        if (!latestConv || (latestConv._resetEpoch || 0) !== resetEpoch) return;
+
+        if (userMsgId) {
+          const origUserMsg = latestConv.messages.find(m => m && m.msgId === userMsgId);
+          if (origUserMsg) origUserMsg.failed = false;
+        }
+
+        let botHtml = '';
+        let botText = '';
+        let metadata = null;
+
+        if (isHabit && data && data.unclear && data.clarification_question) {
+          botText = data.clarification_question;
+          botHtml = formatAiReply(data.clarification_question);
+        } else if (isHabit && data && Array.isArray(data.habits) && data.habits.length > 0) {
+          const planId = 'ai-habits-' + Date.now();
+          const habitPlanData = {
+            goal: clean,
+            habits: data.habits.map((h, idx) => ({
+              id: `${planId}-habit-${idx}`,
+              name: h.name || `Habit ${idx + 1}`,
+              category: normalizeCategory(h.category || 'wellness'),
+              frequency: h.frequency || 'daily',
+              selected: false
+            }))
+          };
+          state.aiGeneratedHabitPlans[planId] = habitPlanData;
+          botHtml = renderStructuredHabitPlanHtml(planId, data.habits, clean);
+          botText = `Proposed Habits:\n` + data.habits.map((h, idx) => `${idx + 1}. ${h.name} (${h.category}, ${h.frequency})`).join('\n');
+          metadata = { habitPlanId: planId, habitPlan: habitPlanData };
+        } else if (isJourney && data && data.unclear && data.clarification_question) {
+          botText = data.clarification_question;
+          botHtml = formatAiReply(data.clarification_question);
+        } else if (isJourney && data && data.title && Array.isArray(data.steps) && data.steps.length > 0) {
+          const planId = 'ai-plan-' + Date.now();
+          const journeyPlanData = {
+            title: data.title,
+            steps: data.steps.map((s, idx) => ({
+              id: `${planId}-step-${idx}`,
+              title: s.title || `Step ${idx + 1}`,
+              description: s.description || '',
+              selected: false
+            }))
+          };
+          state.aiGeneratedPlans[planId] = journeyPlanData;
+          botHtml = renderStructuredJourneyPlanHtml(planId, data);
+          botText = `Proposed Journey: ${data.title}\nSteps:\n` + data.steps.map((s, idx) => `${idx + 1}. ${s.title}${s.description ? ' - ' + s.description : ''}`).join('\n');
+          metadata = { planId: planId, journeyPlan: journeyPlanData };
+        } else if (data && typeof data.reply === 'string' && data.reply.trim()) {
+          botText = data.reply;
+          botHtml = formatAiReply(data.reply);
+        } else {
+          botText = DEFAULT_AI_UNAVAILABLE_TEXT;
+          botHtml = `<p>${escapeHtml(DEFAULT_AI_UNAVAILABLE_TEXT)}</p>`;
+        }
+
+        const botMsg = {
+          sender: 'bot',
+          html: botHtml,
+          text: botText,
+          timestamp: Date.now()
+        };
+        if (metadata) Object.assign(botMsg, metadata);
+
+        replaceTypingSlotInConversation(latestConv, typingId, botMsg);
+        latestConv.updatedAt = Date.now();
+        saveConversations();
+
+        if (state.activeConversationId === convId) {
+          state.chatMessages = latestConv.messages;
+          renderAiChatbox();
+          if (data && data.unclear) {
+            if (dom.cardAiChatInput) dom.cardAiChatInput.focus();
+            if (dom.aiChatInput) {
+              dom.aiChatInput.focus();
+              setTimeout(() => {
+                if (dom.aiChatModal && dom.aiChatModal.classList.contains('show') && dom.aiChatInput) {
+                  dom.aiChatInput.focus();
+                }
+              }, 50);
+            }
+          }
+        }
+        renderMyChatsList();
+      })
+      .catch((err) => {
+        console.warn('Waylo AI request failed:', err && err.userMessage ? err.userMessage : DEFAULT_AI_UNAVAILABLE_TEXT);
+        const latestConv = state.conversations.find(c => c.id === convId);
+        if (latestConv && (latestConv._resetEpoch || 0) === resetEpoch) {
+          if (userMsgId) {
+            const origUserMsg = latestConv.messages.find(m => m && m.msgId === userMsgId);
+            if (origUserMsg) origUserMsg.failed = true;
+          }
+          const userErrText = (err && err.userMessage) ? err.userMessage : DEFAULT_AI_UNAVAILABLE_TEXT;
+          const errMsg = createAiErrorMessage(convId, clean, userMsgId, userErrText);
+          replaceTypingSlotInConversation(latestConv, typingId, errMsg);
+          saveConversations();
+
+          if (state.activeConversationId === convId) {
+            state.chatMessages = latestConv.messages;
+            renderAiChatbox();
+          }
+          renderMyChatsList();
+        } else {
+          removeAiTypingIndicator(convId, typingId);
+        }
+      })
+      .finally(() => {
+        state.aiRetryingRequestId = null;
+        setAiLoading(false);
+      });
+  }
+
+  function retryAiPromptById(retryId) {
+    if (!retryId || state.isAiLoading || state.aiRetryingRequestId) return;
+    let foundConv = null;
+    let foundErrMsg = null;
+    for (const conv of (state.conversations || [])) {
+      if (!conv || !Array.isArray(conv.messages)) continue;
+      const m = conv.messages.find(item => item && item.retryRequestId === retryId);
+      if (m && m.failedPrompt) {
+        foundConv = conv;
+        foundErrMsg = m;
+        break;
+      }
+    }
+    if (!foundConv || !foundErrMsg) return;
+
+    state.aiRetryingRequestId = retryId;
+    executeAiPromptRequest({
+      convId: foundConv.id,
+      resetEpoch: foundConv._resetEpoch || 0,
+      cleanPrompt: foundErrMsg.failedPrompt,
+      userMsgId: foundErrMsg.failedUserMsgId || null,
+      replaceErrorId: retryId
+    });
+  }
+
   function handleAiPrompt(promptText, displayText = null) {
 
     if (!promptText || !promptText.trim()) return;
 
-    if (state.isAiLoading) return;
-
-
+    if (state.isAiLoading || state.aiRetryingRequestId) return;
 
     const clean = promptText.trim();
 
     const userDisplay = displayText ? displayText : clean;
-
-
-
-    // Associate this request with the currently active conversation
 
     const activeConv = getActiveConversation();
 
@@ -12079,10 +12399,7 @@
 
     const requestResetEpoch = activeConv._resetEpoch || 0;
 
-
-
     // Auto-update conversation title if it is still default
-
     if (activeConv.title === 'New Conversation' || !activeConv.title) {
 
       activeConv.title = generateAutoTitle(userDisplay);
@@ -12091,313 +12408,20 @@
 
     }
 
-
-
-    // 1. Capture history BEFORE adding the new user message (prevents duplication)
-
-    const chatHistory = getAiChatHistoryForApi(requestConvId);
-
-
-
-    // 2. Append user message
-
-    appendChatMessage('user', escapeHtml(userDisplay), userDisplay);
-
-
-
-    // 3. Set loading state & show typing indicator
-
-    setAiLoading(true);
-
-    const thinkingHtml = '<div class="ai-typing-indicator"><span></span><span></span><span></span></div>';
-
-    appendChatMessage('bot', thinkingHtml);
-
-
-
-    // 4. Detect structured intent: habits or journey or normal chat
-
-    const isHabit = isHabitIntent(clean);
-
-    const isJourney = !isHabit && isJourneyIntent(clean);
-
-
-
-    const dashboardContext = (!isHabit && !isJourney) ? buildRelevantDashboardContext(clean) : null;
-
-    let endpoint = 'http://127.0.0.1:8000/api/chat';
-
-    let payload = { message: clean, history: chatHistory };
-
-    if (dashboardContext) {
-      payload = Object.assign(payload, { dashboard_context: dashboardContext });
-    }
-
-
-
-
-    if (isHabit) {
-
-      endpoint = 'http://127.0.0.1:8000/api/habits/generate';
-
-      let count = 3;
-
-      const countMatch = clean.match(/\b([1-9]|10)\s+(?:daily\s+)?habits\b/i);
-
-      if (countMatch) {
-
-        count = parseInt(countMatch[1], 10);
-
-      }
-
-      payload = { goal: clean, count: count, history: chatHistory };
-
-    } else if (isJourney) {
-
-      endpoint = 'http://127.0.0.1:8000/api/journeys/generate';
-
-      payload = { goal: clean, history: chatHistory };
-
-    }
-
-
-
-    fetch(endpoint, {
-
-      method: 'POST',
-
-      headers: {
-
-        'Content-Type': 'application/json'
-
-      },
-
-      body: JSON.stringify(payload)
-
-    })
-
-      .then(async (res) => {
-
-        if (!res.ok) {
-
-          throw new Error(`Server returned status ${res.status}`);
-
-        }
-
-        return res.json();
-
-      })
-
-      .then((data) => {
-
-        removeAiTypingIndicator(requestConvId);
-
-
-
-        // Find the conversation this request was originally for
-
-        const targetConv = state.conversations.find(c => c.id === requestConvId);
-
-        if (!targetConv || (targetConv._resetEpoch || 0) !== requestResetEpoch) return; // Conversation was deleted or cleared while request was in-flight
-
-
-
-        let botHtml = '';
-
-        let botText = '';
-
-        let metadata = null;
-
-
-
-        if (isHabit && data && data.unclear && data.clarification_question) {
-
-          botText = data.clarification_question;
-
-          botHtml = formatAiReply(data.clarification_question);
-
-        } else if (isHabit && data && Array.isArray(data.habits) && data.habits.length > 0) {
-
-          const planId = 'ai-habits-' + Date.now();
-
-          const habitPlanData = {
-
-            goal: clean,
-
-            habits: data.habits.map((h, idx) => ({
-
-              id: `${planId}-habit-${idx}`,
-
-              name: h.name || `Habit ${idx + 1}`,
-
-              category: normalizeCategory(h.category || 'wellness'),
-
-              frequency: h.frequency || 'daily',
-
-              selected: false
-
-            }))
-
-          };
-
-          state.aiGeneratedHabitPlans[planId] = habitPlanData;
-
-          botHtml = renderStructuredHabitPlanHtml(planId, data.habits, clean);
-
-          botText = `Proposed Habits:\n` + data.habits.map((h, idx) => `${idx + 1}. ${h.name} (${h.category}, ${h.frequency})`).join('\n');
-
-          metadata = { habitPlanId: planId, habitPlan: habitPlanData };
-
-        } else if (isJourney && data && data.unclear && data.clarification_question) {
-
-          botText = data.clarification_question;
-
-          botHtml = formatAiReply(data.clarification_question);
-
-        } else if (isJourney && data && data.title && Array.isArray(data.steps) && data.steps.length > 0) {
-
-          const planId = 'ai-plan-' + Date.now();
-
-          const journeyPlanData = {
-
-            title: data.title,
-
-            steps: data.steps.map((s, idx) => ({
-
-              id: `${planId}-step-${idx}`,
-
-              title: s.title || `Step ${idx + 1}`,
-
-              description: s.description || '',
-
-              selected: false
-
-            }))
-
-          };
-
-          state.aiGeneratedPlans[planId] = journeyPlanData;
-
-          botHtml = renderStructuredJourneyPlanHtml(planId, data);
-
-          botText = `Proposed Journey: ${data.title}\nSteps:\n` + data.steps.map((s, idx) => `${idx + 1}. ${s.title}${s.description ? ' - ' + s.description : ''}`).join('\n');
-
-          metadata = { planId: planId, journeyPlan: journeyPlanData };
-
-        } else if (data && typeof data.reply === 'string' && data.reply.trim()) {
-
-          botText = data.reply;
-
-          botHtml = formatAiReply(data.reply);
-
-        } else {
-
-          botText = 'Sorry, I received an empty response. Please try again.';
-
-          botHtml = '<p>Sorry, I received an empty response. Please try again.</p>';
-
-        }
-
-
-
-        const botMsg = {
-
-          sender: 'bot',
-
-          html: botHtml,
-
-          text: botText,
-
-          timestamp: Date.now()
-
-        };
-
-        if (metadata) Object.assign(botMsg, metadata);
-
-
-
-        targetConv.messages.push(botMsg);
-
-        targetConv.updatedAt = Date.now();
-
-        saveConversations();
-
-
-
-        // If the user is still viewing this conversation, re-render
-
-        if (state.activeConversationId === requestConvId) {
-
-          state.chatMessages = targetConv.messages;
-
-          renderAiChatbox();
-
-          if (data && data.unclear) {
-
-            if (dom.cardAiChatInput) dom.cardAiChatInput.focus();
-
-            if (dom.aiChatInput) {
-        dom.aiChatInput.focus();
-        setTimeout(() => {
-          if (dom.aiChatModal && dom.aiChatModal.classList.contains('show') && dom.aiChatInput) {
-            dom.aiChatInput.focus();
-          }
-        }, 50);
-      }
-
-          }
-
-        }
-
-        renderMyChatsList();
-
-      })
-
-      .catch((err) => {
-
-        console.error('Waylo AI backend error:', err);
-
-        removeAiTypingIndicator(requestConvId);
-
-        const targetConv = state.conversations.find(c => c.id === requestConvId);
-
-        if (targetConv && (targetConv._resetEpoch || 0) === requestResetEpoch) {
-
-          const errMsg = {
-
-            sender: 'bot',
-
-            html: '<p class="ai-error-text" style="color: #e07a5f; margin: 0;">Sorry, I couldn\'t reach the server. Please try again.</p>',
-
-            text: 'Sorry, I couldn\'t reach the server. Please try again.',
-
-            timestamp: Date.now()
-
-          };
-
-          targetConv.messages.push(errMsg);
-
-          saveConversations();
-
-          if (state.activeConversationId === requestConvId) {
-
-            state.chatMessages = targetConv.messages;
-
-            renderAiChatbox();
-
-          }
-
-          renderMyChatsList();
-
-        }
-
-      })
-
-      .finally(() => {
-
-        setAiLoading(false);
-
-      });
+    // Append user message cleanly with unique ID before starting async request
+    const userMsgId = 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+    appendChatMessage('user', escapeHtml(userDisplay), userDisplay, {
+      msgId: userMsgId,
+      failed: false
+    });
+
+    executeAiPromptRequest({
+      convId: requestConvId,
+      resetEpoch: requestResetEpoch,
+      cleanPrompt: clean,
+      userMsgId: userMsgId,
+      replaceErrorId: null
+    });
 
   }
 
@@ -12864,6 +12888,16 @@
 
 
     container.addEventListener('click', (e) => {
+
+      // Manual Retry for Failed AI Message
+      const retryBtn = e.target.closest('.ai-retry-btn');
+      if (retryBtn) {
+        const retryId = retryBtn.dataset.retryId;
+        if (retryId) {
+          retryAiPromptById(retryId);
+        }
+        return;
+      }
 
       // Suggestion Cards in Empty State
 

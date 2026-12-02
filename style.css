@@ -53114,3 +53114,48 @@ input[type="date"].modal-field-input::-webkit-calendar-picker-indicator:hover {
     font-size: 0.62rem !important;
   }
 }
+
+/* ==========================================================================
+   AI CHAT ERROR ROW & MANUAL RETRY BUTTON
+   ========================================================================== */
+.ai-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-error-msg {
+  color: #C45C42;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.ai-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #2E4057;
+  background-color: #FFFFFF;
+  border: 1px solid rgba(46, 64, 87, 0.22);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  flex-shrink: 0;
+}
+
+.ai-retry-btn:hover:not(:disabled) {
+  background-color: #EEF3F8;
+  border-color: rgba(46, 64, 87, 0.4);
+}
+
+.ai-retry-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
