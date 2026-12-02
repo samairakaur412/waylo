@@ -1060,19 +1060,13 @@
 
             <div class="ai-header-actions">
 
-              <button class="card-action-btn no-rotate" id="historyCardAiChatBtn" title="My Chats (History)" aria-label="My Chats history">
+              <button type="button" class="card-action-btn no-rotate" id="newCardAiChatBtn" title="New Chat" aria-label="New Chat">
 
-                <i data-lucide="message-square"></i>
-
-              </button>
-
-              <button class="card-action-btn" id="clearCardAiChatBtn" title="Reset chat history" aria-label="Reset chat">
-
-                <i data-lucide="rotate-ccw"></i>
+                <i data-lucide="square-pen"></i>
 
               </button>
 
-              <button class="card-action-btn no-rotate" id="expandCardAiChatBtn" title="Expand chat" aria-label="Expand chat">
+              <button type="button" class="card-action-btn no-rotate" id="expandCardAiChatBtn" title="Expand Chat" aria-label="Expand Chat">
 
                 <i data-lucide="maximize-2"></i>
 
@@ -1108,7 +1102,7 @@
 
             <form class="ai-card-input-form" id="cardAiChatForm">
 
-              <input type="text" id="cardAiChatInput" placeholder="What are you working on today?" autocomplete="off">
+              <textarea id="cardAiChatInput" class="ai-chat-textarea" rows="1" placeholder="What are you working on today?" autocomplete="off" aria-label="Message Waylo AI"></textarea>
 
               <button type="submit" class="ai-card-send-btn" id="cardAiSendBtn" aria-label="Send message to AI">
 
@@ -1894,7 +1888,7 @@
 
             <form class="ai-chat-input-form" id="aiChatForm">
 
-              <input type="text" id="aiChatInput" placeholder="What are you working on today?" autocomplete="off">
+              <textarea id="aiChatInput" class="ai-chat-textarea" rows="1" placeholder="What are you working on today?" autocomplete="off" aria-label="Message Waylo AI"></textarea>
 
               <button type="submit" class="ai-send-btn" aria-label="Send message to AI">
 

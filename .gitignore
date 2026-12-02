@@ -1,4 +1,3 @@
-
 # Environment variables and secrets
 .env
 .env.*
@@ -6,27 +5,32 @@
 *.pem
 *.key
 
-# Dependencies
+# Dependencies & Virtual Environments
 node_modules/
 .venv/
-.venv313/
+.venv*/
 venv/
+env/
 
 # Temporary files
 *.log
+*.bak
+*.bak*
+scratch/
 .DS_Store
 Thumbs.db
 
 # Local backups
 *-backup/
 *-backup.zip
+*.backup
+*.backup*
 
 # Python cache
 __pycache__/
-*.pyc
-# Antigravity backup files
-*.backup
-*.backup2
+*.py[cod]
+*$py.class
+.pytest_cache/
 
 # Local Gemini diagnostic script
 backend/list_models.py

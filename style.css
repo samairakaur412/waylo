@@ -53016,7 +53016,8 @@ input[type="date"].modal-field-input::-webkit-calendar-picker-indicator:hover {
     min-width: 0 !important;
   }
 
-  .ai-chat-input-form input {
+  .ai-chat-input-form input,
+  .ai-chat-input-form textarea {
     min-width: 0 !important;
     flex: 1 1 auto !important;
   }
@@ -53158,4 +53159,98 @@ input[type="date"].modal-field-input::-webkit-calendar-picker-indicator:hover {
 .ai-retry-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* ==========================================================================
+   AI CHAT AUTO-EXPANDING TEXTAREA & FLEX SCROLL REFINEMENTS
+   ========================================================================== */
+.ai-card-input-form,
+.ai-chat-input-form {
+  align-items: flex-end;
+  border-radius: 20px;
+}
+
+.ai-card-input-form {
+  padding: 5px 6px 5px 14px;
+}
+
+.ai-chat-input-form {
+  padding: 6px 6px 6px 16px;
+}
+
+.ai-chat-textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  border: none;
+  background: transparent;
+  outline: none;
+  resize: none;
+  font-family: var(--font-body);
+  color: #2E4057;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+.ai-chat-textarea::placeholder {
+  color: #8C9BAE;
+}
+
+.ai-card-input-form .ai-chat-textarea {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  min-height: 28px;
+  padding: 5px 0 4px 0;
+  max-height: calc(1.45em * 6 + 9px);
+}
+
+.ai-chat-input-form .ai-chat-textarea {
+  font-size: 0.88rem;
+  line-height: 1.45;
+  min-height: 34px;
+  padding: 7px 0 6px 0;
+  max-height: calc(1.45em * 6 + 13px);
+}
+
+.ai-chat-textarea::-webkit-scrollbar {
+  width: 4px;
+}
+
+.ai-chat-textarea::-webkit-scrollbar-thumb {
+  background: rgba(147, 130, 197, 0.35);
+  border-radius: 999px;
+}
+
+.ai-card-send-btn,
+.ai-chat-card .ai-send-btn {
+  align-self: flex-end;
+  flex-shrink: 0;
+}
+
+/* Yield scroll space smoothly when composer expands up to 6 lines */
+@media (min-width: 1081px) {
+  .dashboard-grid .card-ai-chatbox .ai-card-messages {
+    min-height: 0;
+    flex: 1 1 0%;
+    max-height: none;
+  }
+}
+
+#aiChatModal .ai-chat-main-area {
+  min-height: 0;
+}
+
+#aiChatModal .ai-chat-messages {
+  min-height: 0;
+  flex: 1 1 0%;
+  max-height: none;
+}
+
+.ai-msg.user .ai-msg-bubble {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

@@ -1462,6 +1462,8 @@
 
     if (!state || !Array.isArray(state.conversations)) return;
 
+    saveConversations();
+
     const newConv = createNewConversationObj('New Conversation');
 
     state.conversations.unshift(newConv);
@@ -2609,6 +2611,8 @@
     cardAiSendBtn: document.getElementById('cardAiSendBtn'),
 
 
+
+    newCardAiChatBtn: document.getElementById('newCardAiChatBtn'),
 
     historyCardAiChatBtn: document.getElementById('historyCardAiChatBtn'),
 
@@ -12085,7 +12089,7 @@
     return snapshot;
   }
 
-  const AI_REQUEST_TIMEOUT_MS = 75000;
+  const AI_REQUEST_TIMEOUT_MS = 60000;  // Must exceed backend bounded deadline (40s) + final attempt timeout (15s)
   const DEFAULT_AI_UNAVAILABLE_TEXT = 'Waylo is temporarily unavailable. Please try again.';
 
   function buildAiErrorRowHtml(retryRequestId, errorText) {
@@ -12354,6 +12358,78 @@
         state.aiRetryingRequestId = null;
         setAiLoading(false);
       });
+  }
+
+  function resizeChatTextarea(textarea) {
+    if (!textarea) return;
+    if (textarea.offsetParent === null) {
+      textarea.style.height = '';
+      textarea.style.overflowY = 'hidden';
+      return;
+    }
+    textarea.style.height = 'auto';
+    const cs = window.getComputedStyle(textarea);
+    const fontSize = parseFloat(cs.fontSize) || 14;
+    const parsedLineHeight = parseFloat(cs.lineHeight);
+    const lineHeight = Number.isFinite(parsedLineHeight) ? parsedLineHeight : (fontSize * 1.45);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const minHeight = parseFloat(cs.minHeight) || Math.ceil(lineHeight + padY);
+    const maxHeight = Math.ceil(lineHeight * 6 + padY);
+    const scrollH = textarea.scrollHeight || minHeight;
+    const nextHeight = Math.max(minHeight, Math.min(scrollH, maxHeight));
+    textarea.style.height = `${nextHeight}px`;
+    textarea.style.overflowY = scrollH > maxHeight + 1 ? 'auto' : 'hidden';
+  }
+
+  function syncChatDraftsFrom(sourceTextarea) {
+    if (!sourceTextarea) return;
+    const val = sourceTextarea.value;
+    const sibling = sourceTextarea === dom.cardAiChatInput ? dom.aiChatInput : dom.cardAiChatInput;
+    if (sibling && sibling.value !== val) {
+      sibling.value = val;
+    }
+    resizeChatTextarea(sourceTextarea);
+    if (sibling && sibling.offsetParent !== null) {
+      resizeChatTextarea(sibling);
+    }
+  }
+
+  function clearAndResetChatInputs() {
+    [dom.cardAiChatInput, dom.aiChatInput].forEach(el => {
+      if (!el) return;
+      el.value = '';
+      el.style.height = '';
+      el.style.overflowY = 'hidden';
+      resizeChatTextarea(el);
+    });
+  }
+
+  function setupChatTextareaBehavior(textarea, form) {
+    if (!textarea) return;
+    resizeChatTextarea(textarea);
+
+    textarea.addEventListener('input', () => {
+      syncChatDraftsFrom(textarea);
+    });
+
+    textarea.addEventListener('paste', () => {
+      setTimeout(() => syncChatDraftsFrom(textarea), 0);
+    });
+
+    textarea.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        if (e.isComposing) return;
+        e.preventDefault();
+        if (state.isAiLoading || state.aiRetryingRequestId) return;
+        if (textarea.value && textarea.value.trim()) {
+          if (form && typeof form.requestSubmit === 'function') {
+            form.requestSubmit();
+          } else if (form) {
+            form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+          }
+        }
+      }
+    });
   }
 
   function retryAiPromptById(retryId) {
@@ -12805,9 +12881,7 @@
 
       const typed = (dom.cardAiChatInput && dom.cardAiChatInput.value.trim()) || (dom.aiChatInput && dom.aiChatInput.value.trim()) || '';
 
-      if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
-
-      if (dom.aiChatInput) dom.aiChatInput.value = '';
+      clearAndResetChatInputs();
 
       if (typed) {
 
@@ -12829,9 +12903,7 @@
 
       const typed = (dom.cardAiChatInput && dom.cardAiChatInput.value.trim()) || (dom.aiChatInput && dom.aiChatInput.value.trim()) || '';
 
-      if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
-
-      if (dom.aiChatInput) dom.aiChatInput.value = '';
+      clearAndResetChatInputs();
 
       if (typed) {
 
@@ -12851,9 +12923,7 @@
 
     if (action === 'plan-day') {
 
-      if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
-
-      if (dom.aiChatInput) dom.aiChatInput.value = '';
+      clearAndResetChatInputs();
 
       handleAiPrompt('Help me plan my day and organize my top priorities for maximum focus.');
 
@@ -12865,9 +12935,7 @@
 
     if (action === 'feeling-stuck') {
 
-      if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
-
-      if (dom.aiChatInput) dom.aiChatInput.value = '';
+      clearAndResetChatInputs();
 
       handleAiPrompt("I'm feeling stuck and overwhelmed right now. Can you help me find one small, manageable starting point?");
 
@@ -16057,7 +16125,7 @@
 
     function handleChipActivation(chip, inputElem) {
 
-      if (!chip || state.isAiLoading) return;
+      if (!chip || state.isAiLoading || state.aiRetryingRequestId) return;
 
       const rawPrompt = chip.dataset.prompt || chip.dataset.template || chip.textContent.trim();
 
@@ -16067,9 +16135,7 @@
 
 
 
-      if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
-
-      if (dom.aiChatInput) dom.aiChatInput.value = '';
+      clearAndResetChatInputs();
 
 
 
@@ -16187,109 +16253,52 @@
 
 
 
+    setupChatTextareaBehavior(dom.cardAiChatInput, dom.cardAiChatForm);
+    setupChatTextareaBehavior(dom.aiChatInput, dom.aiChatForm);
+
     if (dom.cardAiChatForm) {
-
-
 
       dom.cardAiChatForm.addEventListener('submit', (e) => {
 
-
-
         e.preventDefault();
 
-
-
-        if (state.isAiLoading) return;
-
-
+        if (state.isAiLoading || state.aiRetryingRequestId) return;
 
         const text = dom.cardAiChatInput ? dom.cardAiChatInput.value.trim() : '';
 
-
-
         if (text) {
 
-
-
-          if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
-
-
-
-          if (dom.aiChatInput) dom.aiChatInput.value = '';
-
-
+          clearAndResetChatInputs();
 
           handleAiPrompt(text);
 
-
-
         }
-
-
 
       });
 
-
-
     }
-
-
-
-
-
-
 
     if (dom.aiChatForm) {
 
-
-
       dom.aiChatForm.addEventListener('submit', (e) => {
-
-
 
         e.preventDefault();
 
-
-
-        if (state.isAiLoading) return;
-
-
+        if (state.isAiLoading || state.aiRetryingRequestId) return;
 
         const text = dom.aiChatInput ? dom.aiChatInput.value.trim() : '';
 
-
-
         if (text) {
 
-
-
-          if (dom.aiChatInput) dom.aiChatInput.value = '';
-
-
-
-          if (dom.cardAiChatInput) dom.cardAiChatInput.value = '';
-
-
+          clearAndResetChatInputs();
 
           handleAiPrompt(text);
 
-
-
         }
-
-
 
       });
 
-
-
     }
-
-
-
-
-
-
 
     let lastAiChatOpener = null;
 
@@ -16298,6 +16307,10 @@
       if (!dom.aiChatModal) return;
 
       lastAiChatOpener = opener || document.activeElement;
+
+      if (dom.cardAiChatInput && dom.aiChatInput && dom.aiChatInput.value !== dom.cardAiChatInput.value) {
+        dom.aiChatInput.value = dom.cardAiChatInput.value;
+      }
 
       dom.aiChatModal.classList.add('show');
 
@@ -16310,9 +16323,11 @@
       renderCurrentChatTitle();
 
       if (dom.aiChatInput) {
+        resizeChatTextarea(dom.aiChatInput);
         dom.aiChatInput.focus();
         setTimeout(() => {
           if (dom.aiChatModal && dom.aiChatModal.classList.contains('show') && dom.aiChatInput) {
+            resizeChatTextarea(dom.aiChatInput);
             dom.aiChatInput.focus();
           }
         }, 50);
@@ -16320,15 +16335,21 @@
 
     }
 
-
-
     function closeAiChatModalFunc() {
 
       if (!dom.aiChatModal) return;
 
+      if (dom.aiChatInput && dom.cardAiChatInput && dom.cardAiChatInput.value !== dom.aiChatInput.value) {
+        dom.cardAiChatInput.value = dom.aiChatInput.value;
+      }
+
       dom.aiChatModal.classList.remove('show');
 
       dom.aiChatModal.setAttribute('aria-hidden', 'true');
+
+      if (dom.cardAiChatInput) {
+        resizeChatTextarea(dom.cardAiChatInput);
+      }
 
       if (lastAiChatOpener && typeof lastAiChatOpener.focus === 'function' && document.body.contains(lastAiChatOpener)) {
 
@@ -16342,11 +16363,28 @@
 
     }
 
+    if (dom.newCardAiChatBtn) {
 
+      dom.newCardAiChatBtn.addEventListener('click', () => {
+
+        startNewConversation();
+
+        if (dom.cardAiChatInput) {
+          resizeChatTextarea(dom.cardAiChatInput);
+          dom.cardAiChatInput.focus();
+        }
+
+      });
+
+    }
 
     if (dom.expandCardAiChatBtn) {
 
       dom.expandCardAiChatBtn.addEventListener('click', () => {
+
+        state.isAiSidebarCollapsed = false;
+
+        if (dom.aiChatsSidebar) dom.aiChatsSidebar.classList.remove('collapsed');
 
         openAiChatModal(dom.expandCardAiChatBtn);
 
@@ -16354,77 +16392,23 @@
 
     }
 
-
-
     if (dom.minimizeAiChatModal) {
-
-
 
       dom.minimizeAiChatModal.addEventListener('click', closeAiChatModalFunc);
 
-
-
     }
-
-
-
-
-
-
 
     if (dom.closeAiChatModal) {
 
-
-
       dom.closeAiChatModal.addEventListener('click', closeAiChatModalFunc);
 
-
-
     }
-
-
-
-
-
-
-
-    if (dom.clearCardAiChatBtn) {
-
-      dom.clearCardAiChatBtn.addEventListener('click', () => {
-
-        clearActiveConversation();
-
-      });
-
-    }
-
-
 
     if (dom.clearAiChatModalBtn) {
 
       dom.clearAiChatModalBtn.addEventListener('click', () => {
 
         clearActiveConversation();
-
-      });
-
-    }
-
-
-
-    // My Chats Sidebar & Navigation Listeners
-
-    if (dom.historyCardAiChatBtn) {
-
-      dom.historyCardAiChatBtn.addEventListener('click', () => {
-
-        state.isAiSidebarCollapsed = false;
-
-        if (dom.aiChatsSidebar) dom.aiChatsSidebar.classList.remove('collapsed');
-
-        openAiChatModal();
-
-        if (dom.aiChatsSearchInput) dom.aiChatsSearchInput.focus();
 
       });
 
@@ -17850,6 +17834,8 @@
           const targetStep = typeof FloatingIslandsEngine.currentStep === 'number' ? FloatingIslandsEngine.currentStep : 0;
           FloatingIslandsEngine.placeExplorerOnPlatform(targetStep);
         }
+        resizeChatTextarea(dom.cardAiChatInput);
+        resizeChatTextarea(dom.aiChatInput);
       }, 100);
     });
     if (false) window.addEventListener('resize', () => {

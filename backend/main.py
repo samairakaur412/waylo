@@ -26,7 +26,9 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 MODEL_NAME = "gemini-3.1-flash-lite"
-GEMINI_REQUEST_TIMEOUT_MS = 25000
+GEMINI_REQUEST_TIMEOUT_MS = 15000
+BACKEND_REQUEST_DEADLINE_SEC = 40.0
+MIN_RETRY_REMAINING_BUDGET_SEC = 2.0
 MAX_GEMINI_RETRIES = 2  # initial attempt + up to 2 automatic retries = 3 total attempts
 RETRY_INITIAL_DELAY_SEC = 0.8
 RETRY_EXP_BASE = 2.0
@@ -485,8 +487,21 @@ def _classify_gemini_error(exc: Exception) -> tuple[bool, int, str]:
 
     return False, 500, "An unexpected server error occurred."
 
-def _run_with_gemini_retry(fn):
+def _run_with_gemini_retry(fn, deadline_monotonic: float | None = None):
+    if deadline_monotonic is None:
+        deadline_monotonic = time.monotonic() + BACKEND_REQUEST_DEADLINE_SEC
+
     for attempt in range(MAX_GEMINI_RETRIES + 1):
+        if attempt > 0 and (deadline_monotonic - time.monotonic()) <= MIN_RETRY_REMAINING_BUDGET_SEC:
+            logger.warning(
+                "Gemini retry skipped: overall backend deadline reached (attempt=%d/%d)",
+                attempt + 1,
+                MAX_GEMINI_RETRIES + 1,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="Waylo is temporarily unavailable. Please try again."
+            )
         try:
             return fn()
         except HTTPException:
@@ -519,6 +534,15 @@ def _run_with_gemini_retry(fn):
             else:
                 base_delay = min(RETRY_MAX_DELAY_SEC, RETRY_INITIAL_DELAY_SEC * (RETRY_EXP_BASE ** attempt))
                 delay = base_delay + random.uniform(0.0, RETRY_JITTER_SEC)
+
+            remaining = deadline_monotonic - time.monotonic()
+            if delay > (remaining - MIN_RETRY_REMAINING_BUDGET_SEC):
+                logger.warning(
+                    "Gemini retry delay (%.2fs) exceeds remaining backend deadline (%.2fs); failing fast",
+                    delay,
+                    max(0.0, remaining),
+                )
+                raise HTTPException(status_code=http_status, detail=safe_detail) from exc
 
             logger.info(
                 "Retrying transient Gemini failure (attempt=%d/%d) in %.2fs",
@@ -658,6 +682,7 @@ def chat(request: ChatRequest):
         contents = build_gemini_contents(request.history, request.message, effective_dashboard_context)
         sys_instruction = _build_chat_system_instruction(permission_enabled, data_attached)
 
+        request_deadline = time.monotonic() + BACKEND_REQUEST_DEADLINE_SEC
         with _create_gemini_client(api_key) as client:
             response = _run_with_gemini_retry(
                 lambda: client.models.generate_content(
@@ -667,7 +692,8 @@ def chat(request: ChatRequest):
                         system_instruction=sys_instruction,
                         max_output_tokens=1024
                     )
-                )
+                ),
+                deadline_monotonic=request_deadline,
             )
 
         # Check whether Gemini returned text
@@ -739,7 +765,8 @@ def resolve_context_goal(
     client: genai.Client,
     history: list[ChatHistoryItem],
     explicit_goal: str,
-    action_type: str
+    action_type: str,
+    deadline_monotonic: float | None = None,
 ) -> str | None:
     if not is_generic_quick_action(explicit_goal):
         return explicit_goal.strip()
@@ -778,7 +805,8 @@ def resolve_context_goal(
                 model=MODEL_NAME,
                 contents=contents,
                 config=GenerateContentConfig(max_output_tokens=500)
-            )
+            ),
+            deadline_monotonic=deadline_monotonic,
         )
         res_text = (resp.text or "").strip()
         if not res_text or res_text.upper() == "UNCLEAR" or ("UNCLEAR" in res_text.upper() and len(res_text) < 15):
@@ -1057,8 +1085,12 @@ def generate_journey(request: JourneyGenerateRequest):
         )
 
     try:
+        request_deadline = time.monotonic() + BACKEND_REQUEST_DEADLINE_SEC
         with _create_gemini_client(api_key) as client:
-            resolved_goal = resolve_context_goal(client, request.history, request.goal, "Break Down a Goal")
+            resolved_goal = resolve_context_goal(
+                client, request.history, request.goal, "Break Down a Goal",
+                deadline_monotonic=request_deadline,
+            )
             
             if not resolved_goal:
                 return JourneyGenerateResponse(
@@ -1105,7 +1137,8 @@ def generate_journey(request: JourneyGenerateRequest):
                         system_instruction=journey_sys_instruction,
                         max_output_tokens=2048
                     )
-                )
+                ),
+                deadline_monotonic=request_deadline,
             )
 
             if not response.text:
@@ -1140,7 +1173,8 @@ def generate_journey(request: JourneyGenerateRequest):
                             system_instruction=journey_sys_instruction,
                             max_output_tokens=2048
                         )
-                    )
+                    ),
+                    deadline_monotonic=request_deadline,
                 )
                 if repair_resp.text:
                     plan = InternalJourneyPlan.model_validate_json(repair_resp.text)
@@ -1266,9 +1300,13 @@ def generate_habits(request: HabitGenerateRequest):
         )
 
     try:
+        request_deadline = time.monotonic() + BACKEND_REQUEST_DEADLINE_SEC
         with _create_gemini_client(api_key) as client:
             desired_count = request.count if request.count and 1 <= request.count <= 10 else 3
-            resolved_goal = resolve_context_goal(client, request.history, request.goal, "Suggest Habits")
+            resolved_goal = resolve_context_goal(
+                client, request.history, request.goal, "Suggest Habits",
+                deadline_monotonic=request_deadline,
+            )
             
             if not resolved_goal:
                 return HabitGenerateResponse(
@@ -1314,7 +1352,8 @@ def generate_habits(request: HabitGenerateRequest):
                         system_instruction=habit_sys_instruction,
                         max_output_tokens=1024
                     )
-                )
+                ),
+                deadline_monotonic=request_deadline,
             )
 
             if not response.text:
@@ -1342,7 +1381,8 @@ def generate_habits(request: HabitGenerateRequest):
                             system_instruction=habit_sys_instruction,
                             max_output_tokens=1024
                         )
-                    )
+                    ),
+                    deadline_monotonic=request_deadline,
                 )
                 if repair_resp.text:
                     data = HabitGenerateResponse.model_validate_json(repair_resp.text)
