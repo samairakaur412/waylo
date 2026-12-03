@@ -16,8 +16,11 @@
   let activeSessionUserId = null;
   let pendingActivationUserId = null;
   let pendingActivationPromise = null;
+  let pendingRefreshPromise = null;
+  let pendingRefreshUserId = null;
   let activationNonce = 0;
   let isRecoveryMode = false;
+  let preserveNextSignOutAlert = false;
   let isBusy = false;
   let pendingVerificationEmail = '';
   let resendCooldownRemaining = 0;
@@ -477,8 +480,10 @@
       return;
     }
 
+    const shouldPreserve = Boolean(options.preserveAlert) || preserveNextSignOutAlert;
+    preserveNextSignOutAlert = false;
     const nextView = options.view || (currentView === 'verify' && pendingVerificationEmail ? 'verify' : 'login');
-    showAuthScreen(nextView, { preserveAlert: Boolean(options.preserveAlert) });
+    showAuthScreen(nextView, { preserveAlert: shouldPreserve });
   }
 
   async function ensureAuthClientReady() {
@@ -972,8 +977,120 @@
     }
   }
 
+  function getJwtExpSeconds(token) {
+    if (typeof token !== 'string') return null;
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    try {
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      const payload = JSON.parse(atob(padded));
+      return typeof payload.exp === 'number' ? payload.exp : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  async function getAccessToken(options = {}) {
+    const forceRefresh = Boolean(options && options.forceRefresh);
+    const expectedUserId = activeSessionUserId;
+    if (!expectedUserId || isRecoveryMode) return null;
+
+    const client = authClient || (window.WayloSupabase && typeof window.WayloSupabase.getClient === 'function'
+      ? window.WayloSupabase.getClient()
+      : null);
+    if (!client || !client.auth) return null;
+
+    if (!forceRefresh) {
+      try {
+        const { data, error } = await client.auth.getSession();
+        if (activeSessionUserId !== expectedUserId || isRecoveryMode) return null;
+        const session = data && data.session ? data.session : null;
+        if (!error && session && session.access_token && session.user && session.user.id === expectedUserId) {
+          const expSec = Number(session.expires_at) || getJwtExpSeconds(session.access_token);
+          const nowSec = Math.floor(Date.now() / 1000);
+          if (!expSec || expSec > nowSec + 30) {
+            return session.access_token;
+          }
+        }
+      } catch (_err) {
+        // Fall through to refreshSession
+      }
+    }
+
+    if (typeof client.auth.refreshSession !== 'function') {
+      return null;
+    }
+
+    if (pendingRefreshPromise && pendingRefreshUserId === expectedUserId) {
+      return pendingRefreshPromise;
+    }
+
+    pendingRefreshUserId = expectedUserId;
+    pendingRefreshPromise = (async () => {
+      try {
+        const { data: refData, error: refError } = await client.auth.refreshSession();
+        if (activeSessionUserId !== expectedUserId || isRecoveryMode) return null;
+        const refSession = refData && refData.session ? refData.session : null;
+        if (refError || !refSession || !refSession.access_token) {
+          return null;
+        }
+        if (refSession.user && refSession.user.id !== expectedUserId) {
+          return null;
+        }
+        return refSession.access_token;
+      } catch (_err) {
+        return null;
+      } finally {
+        if (pendingRefreshUserId === expectedUserId) {
+          pendingRefreshUserId = null;
+          pendingRefreshPromise = null;
+        }
+      }
+    })();
+
+    return pendingRefreshPromise;
+  }
+
+  async function handleSessionExpired(message = 'Your session has expired. Please sign in again.') {
+    if (els.profileDropdown) {
+      els.profileDropdown.classList.remove('active');
+    }
+    if (els.profileTriggerBtn) {
+      els.profileTriggerBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    activationNonce += 1;
+    pendingActivationUserId = null;
+    pendingActivationPromise = null;
+    pendingRefreshUserId = null;
+    pendingRefreshPromise = null;
+    activeSessionUserId = null;
+    isRecoveryMode = false;
+    pendingVerificationEmail = '';
+    stopResendCooldown();
+    clearUrlAuthParams();
+    clearWorkspaceState();
+    clearSensitiveInputs();
+
+    preserveNextSignOutAlert = true;
+    showAuthScreen('login', { preserveAlert: true });
+    showAlert(message, 'info');
+
+    if (authClient && authClient.auth && typeof authClient.auth.signOut === 'function') {
+      try {
+        await authClient.auth.signOut();
+      } catch (_err) {
+        // Ignore network errors while clearing expired local session
+      }
+    }
+    preserveNextSignOutAlert = false;
+  }
+
   window.WayloAuth = {
     getCurrentUserId: () => activeSessionUserId,
+    getAccessToken,
+    handleSessionExpired,
     setView,
     signOut: handleLogoutClick
   };

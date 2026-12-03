@@ -12007,20 +12007,103 @@
     }
   }
 
-  async function fetchAiJsonWithTimeout(endpoint, payload, timeoutMs = AI_REQUEST_TIMEOUT_MS) {
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    let timerId = null;
-    if (controller) {
-      timerId = setTimeout(() => controller.abort(), timeoutMs);
+  async function fetchAiJsonWithTimeout(endpoint, payload, timeoutMs = AI_REQUEST_TIMEOUT_MS, requestMeta = {}) {
+    const expectedEpoch = requestMeta && requestMeta.sessionEpoch !== undefined
+      ? requestMeta.sessionEpoch
+      : (window.__wayloSessionEpoch || 0);
+    const expectedUserId = requestMeta && requestMeta.userId !== undefined
+      ? requestMeta.userId
+      : window.__wayloActiveUserId;
+
+    const isSameActiveSession = () => (
+      (window.__wayloSessionEpoch || 0) === expectedEpoch &&
+      window.__wayloActiveUserId === expectedUserId &&
+      Boolean(expectedUserId)
+    );
+
+    const makeAbortFlagError = (flagName, message) => {
+      const e = new Error(message || DEFAULT_AI_UNAVAILABLE_TEXT);
+      e.userMessage = message || DEFAULT_AI_UNAVAILABLE_TEXT;
+      e[flagName] = true;
+      return e;
+    };
+
+    const getToken = async (forceRefresh = false) => {
+      if (!window.WayloAuth || typeof window.WayloAuth.getAccessToken !== 'function') {
+        return null;
+      }
+      return window.WayloAuth.getAccessToken({ forceRefresh });
+    };
+
+    const triggerExpiredSessionRedirect = async () => {
+      if (isSameActiveSession() && window.WayloAuth && typeof window.WayloAuth.handleSessionExpired === 'function') {
+        await window.WayloAuth.handleSessionExpired('Your session has expired. Please sign in again.');
+      }
+    };
+
+    const sendWithToken = async (token, attemptTimeoutMs) => {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      let timerId = null;
+      if (controller) {
+        timerId = setTimeout(() => controller.abort(), Math.max(1000, attemptTimeoutMs));
+      }
+      try {
+        const fetchOpts = {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify(payload)
+        };
+        if (controller) fetchOpts.signal = controller.signal;
+        return await fetch(endpoint, fetchOpts);
+      } finally {
+        if (timerId !== null) clearTimeout(timerId);
+      }
+    };
+
+    if (!isSameActiveSession()) {
+      throw makeAbortFlagError('isSessionChanged');
     }
+
+    const startMs = Date.now();
+    let accessToken = await getToken(false);
+    if (!isSameActiveSession()) {
+      throw makeAbortFlagError('isSessionChanged');
+    }
+
+    if (!accessToken) {
+      await triggerExpiredSessionRedirect();
+      throw makeAbortFlagError('isAuthExpired', 'Please sign in to continue.');
+    }
+
     try {
-      const fetchOpts = {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      };
-      if (controller) fetchOpts.signal = controller.signal;
-      const res = await fetch(endpoint, fetchOpts);
+      const elapsedFirst = Date.now() - startMs;
+      let res = await sendWithToken(accessToken, Math.max(5000, timeoutMs - elapsedFirst));
+      if (!isSameActiveSession()) {
+        throw makeAbortFlagError('isSessionChanged');
+      }
+
+      if (res.status === 401) {
+        const refreshedToken = await getToken(true);
+        if (!isSameActiveSession()) {
+          throw makeAbortFlagError('isSessionChanged');
+        }
+        if (refreshedToken) {
+          const elapsedBeforeRetry = Date.now() - startMs;
+          const remainingMs = Math.max(8000, timeoutMs - elapsedBeforeRetry);
+          res = await sendWithToken(refreshedToken, remainingMs);
+          if (!isSameActiveSession()) {
+            throw makeAbortFlagError('isSessionChanged');
+          }
+        }
+        if (!refreshedToken || res.status === 401) {
+          await triggerExpiredSessionRedirect();
+          throw makeAbortFlagError('isAuthExpired', 'Your session has expired. Please sign in again.');
+        }
+      }
+
       if (!res.ok) {
         let userErr = DEFAULT_AI_UNAVAILABLE_TEXT;
         if (res.status === 400 || res.status === 422) {
@@ -12040,17 +12123,19 @@
       }
       return await res.json();
     } catch (err) {
-      if (err && err.userMessage) throw err;
+      if (err && (err.isSessionChanged || err.isAuthExpired || err.userMessage)) throw err;
       const wrapped = new Error(DEFAULT_AI_UNAVAILABLE_TEXT);
       wrapped.userMessage = DEFAULT_AI_UNAVAILABLE_TEXT;
       throw wrapped;
-    } finally {
-      if (timerId !== null) clearTimeout(timerId);
     }
   }
 
   function executeAiPromptRequest({ convId, resetEpoch, cleanPrompt, userMsgId = null, replaceErrorId = null }) {
     if (!cleanPrompt || !convId || state.isAiLoading) return;
+    if (!window.__wayloActiveUserId) return;
+
+    const requestSessionEpoch = window.__wayloSessionEpoch || 0;
+    const requestUserId = window.__wayloActiveUserId;
 
     const targetConv = state.conversations.find(c => c.id === convId);
     if (!targetConv || (targetConv._resetEpoch || 0) !== resetEpoch) return;
@@ -12122,8 +12207,14 @@
       payload = { goal: clean, history: chatHistory };
     }
 
-    fetchAiJsonWithTimeout(endpoint, payload, AI_REQUEST_TIMEOUT_MS)
+    fetchAiJsonWithTimeout(endpoint, payload, AI_REQUEST_TIMEOUT_MS, {
+      sessionEpoch: requestSessionEpoch,
+      userId: requestUserId
+    })
       .then((data) => {
+        if ((window.__wayloSessionEpoch || 0) !== requestSessionEpoch || window.__wayloActiveUserId !== requestUserId) {
+          return;
+        }
         const latestConv = state.conversations.find(c => c.id === convId);
         if (!latestConv || (latestConv._resetEpoch || 0) !== resetEpoch) return;
 
@@ -12211,6 +12302,12 @@
         renderMyChatsList();
       })
       .catch((err) => {
+        if ((window.__wayloSessionEpoch || 0) !== requestSessionEpoch || window.__wayloActiveUserId !== requestUserId) {
+          return;
+        }
+        if (err && (err.isSessionChanged || err.isAuthExpired)) {
+          return;
+        }
         console.warn('Waylo AI request failed:', err && err.userMessage ? err.userMessage : DEFAULT_AI_UNAVAILABLE_TEXT);
         const latestConv = state.conversations.find(c => c.id === convId);
         if (latestConv && (latestConv._resetEpoch || 0) === resetEpoch) {
@@ -12233,8 +12330,10 @@
         }
       })
       .finally(() => {
-        state.aiRetryingRequestId = null;
-        setAiLoading(false);
+        if ((window.__wayloSessionEpoch || 0) === requestSessionEpoch && window.__wayloActiveUserId === requestUserId) {
+          state.aiRetryingRequestId = null;
+          setAiLoading(false);
+        }
       });
   }
 
@@ -12311,7 +12410,7 @@
   }
 
   function retryAiPromptById(retryId) {
-    if (!retryId || state.isAiLoading || state.aiRetryingRequestId) return;
+    if (!retryId || state.isAiLoading || state.aiRetryingRequestId || !window.__wayloActiveUserId) return;
     let foundConv = null;
     let foundErrMsg = null;
     for (const conv of (state.conversations || [])) {
@@ -17800,6 +17899,7 @@
     if (typeof clearAndResetChatInputs === 'function') clearAndResetChatInputs();
     state.isAiLoading = false;
     state.aiRetryingRequestId = null;
+    if (typeof setAiLoading === 'function') setAiLoading(false);
     state.aiGeneratedPlans = {};
     state.aiGeneratedHabitPlans = {};
     currentPreviewHabitPlan = null;
@@ -17917,6 +18017,7 @@
     if (!userId) return;
 
     init();
+    window.__wayloSessionEpoch = (window.__wayloSessionEpoch || 0) + 1;
     resetTransientUiOnSessionChange();
     window.__wayloActiveUserId = userId;
     hydrateWorkspaceFromScopedStorage(
@@ -17927,6 +18028,7 @@
   }
 
   function clearUserSession() {
+    window.__wayloSessionEpoch = (window.__wayloSessionEpoch || 0) + 1;
     resetTransientUiOnSessionChange();
     window.__wayloActiveUserId = null;
 

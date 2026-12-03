@@ -11,13 +11,14 @@ from typing import Annotated
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from google import genai
 from google.genai import errors, types
 from google.genai.types import HttpOptions, HttpRetryOptions, GenerateContentConfig
 
+from supabase_auth import AuthenticatedUser, get_current_user
 from supabase_config import check_supabase_connectivity, get_public_supabase_config
 
 # ----------------------------------
@@ -63,10 +64,10 @@ def home():
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8080"],
+    allow_origins=["http://localhost:8080", "http://127.0.0.1:8080"],
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 # ----------------------------------
 # 4. Health check endpoint
@@ -668,7 +669,10 @@ def _try_deterministic_dashboard_answer(message: str, ctx: DashboardContextPaylo
     return "\n\n".join(parts) if parts else None
 
 @app.post("/api/chat")
-def chat(request: ChatRequest):
+def chat(
+    request: ChatRequest,
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+):
     if request.dashboard_permission_enabled is False:
         permission_enabled = False
         effective_dashboard_context = None
@@ -1090,7 +1094,10 @@ def _to_public_journey_response(plan: InternalJourneyPlan) -> JourneyGenerateRes
     )
 
 @app.post("/api/journeys/generate", response_model=JourneyGenerateResponse)
-def generate_journey(request: JourneyGenerateRequest):
+def generate_journey(
+    request: JourneyGenerateRequest,
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+):
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
@@ -1305,7 +1312,10 @@ def _has_oversized_habit(habits: list[HabitItem]) -> list[str]:
     return [h.name for h in habits if _OVERSIZED_HABIT_RE.search(h.name or "")]
 
 @app.post("/api/habits/generate", response_model=HabitGenerateResponse)
-def generate_habits(request: HabitGenerateRequest):
+def generate_habits(
+    request: HabitGenerateRequest,
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+):
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
