@@ -24,7 +24,7 @@ try:
     ) as client:
 
         response = client.models.generate_content(
-            model="gemini-3.1-flash-lite",
+            model="gemini-3.5-flash-lite",
             contents="Reply with exactly: Hello Waylo",
             config=types.GenerateContentConfig(
                 max_output_tokens=100

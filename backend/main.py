@@ -28,7 +28,7 @@ from supabase_config import check_supabase_connectivity, get_public_supabase_con
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
-MODEL_NAME = "gemini-3.1-flash-lite"
+MODEL_NAME = "gemini-3.5-flash-lite"
 GEMINI_REQUEST_TIMEOUT_MS = 15000
 BACKEND_REQUEST_DEADLINE_SEC = 40.0
 MIN_RETRY_REMAINING_BUDGET_SEC = 2.0
