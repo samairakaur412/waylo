@@ -4496,121 +4496,594 @@
 
 
   // ==========================================================================
-
-  // Journey Management Helpers
-
+  // Supabase PostgreSQL Persistence Helpers (Tasks, Journeys, Completions, Settings)
   // ==========================================================================
 
+  let cloudWriteChain = Promise.resolve();
+  const inFlightTaskToggleIds = new Set();
+  let cloudTasksReady = false;
+  let cloudLoadState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
 
+  let cloudMutationSeq = 0;
+  const taskEditVersions = new Map();
+  const taskCompletionVersions = new Map();
+  const taskDeleteVersions = new Map();
+  const journeyRenameVersions = new Map();
+  const journeyCollapseVersions = new Map();
+  const journeyDeleteVersions = new Map();
+  let activeJourneySelectionVersion = 0;
+  let quickTasksCollapseVersion = 0;
 
-  function getActiveJourney() {
-
-    if (!state.journeys || state.journeys.length === 0) return null;
-
-    const found = state.journeys.find(j => j.id === state.activeJourneyId);
-
-    return found || state.journeys[0];
-
+  function resetCloudMutationState() {
+    cloudLoadState = 'idle';
+    cloudTasksReady = false;
+    inFlightTaskToggleIds.clear();
+    taskEditVersions.clear();
+    taskCompletionVersions.clear();
+    taskDeleteVersions.clear();
+    journeyRenameVersions.clear();
+    journeyCollapseVersions.clear();
+    journeyDeleteVersions.clear();
+    activeJourneySelectionVersion = 0;
+    quickTasksCollapseVersion = 0;
   }
 
-
-
-  function getActiveJourneySteps() {
-
-    const active = getActiveJourney();
-
-    if (!active) return [];
-
-    return state.tasks.filter(t => t.journeyId === active.id);
-
+  function ensureCloudReadyForMutation() {
+    if (!window.__wayloActiveUserId) return false;
+    if (cloudLoadState === 'loading') {
+      showToast('Loading your workspace from database. Please wait a moment.', 'info');
+      return false;
+    }
+    if (!cloudTasksReady || cloudLoadState !== 'ready') {
+      showToast('Tasks and journeys are not synced with the database yet. Please wait or refresh.', 'error');
+      return false;
+    }
+    return true;
   }
 
+  function generateUuid() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : ((r & 0x3) | 0x8);
+      return v.toString(16);
+    });
+  }
 
+  function normalizeDeadlineDate(val) {
+    if (typeof val !== 'string') return null;
+    const trimmed = val.trim().slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
+  }
 
-  function handleJourneyHeaderClick(journeyId) {
+  function isSameUserSession(sessionEpoch, userId) {
+    return Boolean(userId) &&
+      (window.__wayloSessionEpoch || 0) === sessionEpoch &&
+      window.__wayloActiveUserId === userId;
+  }
 
-    const journey = state.journeys.find(j => j.id === journeyId);
+  function getSupabaseClientSync() {
+    if (typeof window === 'undefined' || !window.WayloSupabase) return null;
+    if (typeof window.WayloSupabase.getClient === 'function') {
+      return window.WayloSupabase.getClient();
+    }
+    return null;
+  }
 
-    if (!journey) return;
-
-
-
-    const isAlreadyActive = (state.activeJourneyId === journeyId);
-
-
-
-    if (isAlreadyActive) {
-
-      // If the already-active journey is clicked again, allow it to collapse its steps without clearing the active game selection
-
-      journey.isCollapsed = !journey.isCollapsed;
-
-      saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
-
-      renderTasks(true);
-
-    } else {
-
-      // Set that journey as the active journey
-
-      state.activeJourneyId = journeyId;
-
-      saveData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, state.activeJourneyId);
-
-
-
-      // Expand its steps and collapse any previously expanded journey
-
-      state.journeys.forEach(j => {
-
-        j.isCollapsed = (j.id !== journeyId);
-
-      });
-
-      saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
-
-
-
-      if (FloatingIslandsEngine.dismissVictoryCelebration) {
-
-        FloatingIslandsEngine.dismissVictoryCelebration();
-
+  async function getAuthenticatedDbContext(sessionEpoch, userId) {
+    if (!isSameUserSession(sessionEpoch, userId)) {
+      return { ok: false, reason: 'session_changed' };
+    }
+    let client = getSupabaseClientSync();
+    if (!client && typeof window !== 'undefined' && window.WayloSupabase && typeof window.WayloSupabase.initAsync === 'function') {
+      try {
+        client = await window.WayloSupabase.initAsync();
+      } catch (_initErr) {
+        client = null;
       }
+    }
+    if (!isSameUserSession(sessionEpoch, userId)) {
+      return { ok: false, reason: 'session_changed' };
+    }
+    if (!client || !client.auth) {
+      return { ok: false, reason: 'client_unavailable' };
+    }
+    try {
+      const { data, error } = await client.auth.getSession();
+      if (!isSameUserSession(sessionEpoch, userId)) {
+        return { ok: false, reason: 'session_changed' };
+      }
+      const sessionUserId = data && data.session && data.session.user ? data.session.user.id : null;
+      if (error || !sessionUserId || sessionUserId !== userId) {
+        return { ok: false, reason: 'unauthenticated' };
+      }
+    } catch (_err) {
+      if (!isSameUserSession(sessionEpoch, userId)) {
+        return { ok: false, reason: 'session_changed' };
+      }
+      return { ok: false, reason: 'client_unavailable' };
+    }
+    return { ok: true, client, userId };
+  }
 
+  function handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, fallbackToastMessage) {
+    if (!dbCtx || dbCtx.ok) return false;
+    if (dbCtx.reason === 'session_changed' || !isSameUserSession(sessionEpoch, userId)) {
+      return true;
+    }
+    if (dbCtx.reason === 'unauthenticated') {
+      console.warn('Database write aborted: authentication session missing or mismatched.');
+      if (window.WayloAuth && typeof window.WayloAuth.handleSessionExpired === 'function') {
+        window.WayloAuth.handleSessionExpired('Your session has expired. Please sign in again.');
+      } else {
+        showToast('Your session has expired. Please sign in again.', 'error');
+      }
+      return true;
+    }
+    console.warn('Database write aborted: Supabase client unavailable.');
+    showToast(fallbackToastMessage || 'Database connection is unavailable. Changes reverted.', 'error');
+    return true;
+  }
 
+  function enqueueCloudWrite(sessionEpoch, userId, taskFn) {
+    cloudWriteChain = cloudWriteChain
+      .catch(() => {})
+      .then(async () => {
+        if (!isSameUserSession(sessionEpoch, userId)) {
+          return { ok: false, reason: 'session_changed' };
+        }
+        try {
+          return await taskFn();
+        } catch (err) {
+          console.warn('Unexpected queued cloud write error:', err);
+          return { ok: false, reason: 'unexpected_error' };
+        }
+      });
+    return cloudWriteChain;
+  }
 
-      // Immediately switch the floating-islands game to the selected journey:
+  function mapDbJourneyToApp(row, fallbackIdx = 0) {
+    return {
+      id: row.id,
+      clientId: row.client_id || row.id,
+      title: String(row.title || 'Untitled Journey'),
+      isCollapsed: Boolean(row.is_collapsed),
+      sortOrder: Number.isFinite(row.sort_order) ? row.sort_order : fallbackIdx,
+      createdAt: row.created_at || new Date().toISOString()
+    };
+  }
 
-      // loads that journey's own progress, islands, explorer position, and updates HUD
+  function normalizeTaskCategory(cat) {
+    const validTaskCats = ['learning', 'coding', 'work', 'personal', 'health', 'fitness', 'reading', 'planning', 'creativity', 'finance', 'wellness'];
+    const raw = String(cat || '').toLowerCase().trim();
+    if (validTaskCats.includes(raw) || CATEGORIES[raw]) return raw;
+    return normalizeCategory(cat);
+  }
 
-      updateJourneyProgress(false);
+  function mapDbTaskToApp(row, fallbackIdx = 0) {
+    return {
+      id: row.id,
+      clientId: row.client_id || row.id,
+      title: String(row.title || 'Untitled Task'),
+      category: normalizeTaskCategory(row.category),
+      time: row.scheduled_time_label || 'Anytime',
+      priority: normalizePriority(row.priority),
+      completed: Boolean(row.completed),
+      completedAt: row.completed_at || null,
+      completedDate: row.completed_date ? String(row.completed_date).slice(0, 10) : null,
+      journeyId: row.journey_id || null,
+      deadline: normalizeDeadlineDate(row.deadline),
+      deadlineTime: row.deadline_time || null,
+      durationMinutes: row.duration_minutes !== undefined ? row.duration_minutes : null,
+      sortOrder: Number.isFinite(row.sort_order) ? row.sort_order : fallbackIdx,
+      createdAt: row.created_at || null
+    };
+  }
 
-      renderTasks(true);
+  function mapDbCompletionToApp(row) {
+    return {
+      id: row.task_id || row.client_task_id || row.id,
+      completionRowId: row.id,
+      title: String(row.title_snapshot || 'Untitled Task'),
+      date: row.completed_date ? String(row.completed_date).slice(0, 10) : DateUtils.getLocalDateString(),
+      timestamp: row.completed_at ? new Date(row.completed_at).getTime() : Date.now()
+    };
+  }
 
+  function syncGlobalTaskAliases() {
+    tasks = state.tasks;
+    journeys = state.journeys;
+    activeJourneyId = state.activeJourneyId;
+  }
 
+  function applyQuickTasksCollapsedUi() {
+    if (dom.quickTasksBody) {
+      dom.quickTasksBody.classList.toggle('collapsed', Boolean(state.quickTasksCollapsed));
+    }
+    const chevron = document.getElementById('quickTasksChevron');
+    if (chevron) {
+      chevron.setAttribute('data-lucide', state.quickTasksCollapsed ? 'chevron-right' : 'chevron-down');
+      refreshIcons();
+    }
+  }
 
+  function getNextJourneySortOrder() {
+    return (state.journeys || []).reduce(
+      (max, j, idx) => Math.max(max, Number.isFinite(j.sortOrder) ? j.sortOrder : idx),
+      -1
+    ) + 1;
+  }
 
+  function getNextTaskSortOrder(journeyId = null) {
+    const scope = (state.tasks || []).filter(t => (t.journeyId || null) === (journeyId || null));
+    return scope.reduce(
+      (max, t, idx) => Math.max(max, Number.isFinite(t.sortOrder) ? t.sortOrder : idx),
+      -1
+    ) + 1;
+  }
+
+  async function syncTasksAndJourneysFromSupabase(userId, sessionEpoch) {
+    if (!isSameUserSession(sessionEpoch, userId)) return;
+    cloudLoadState = 'loading';
+    cloudTasksReady = false;
+
+    const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+    if (!dbCtx.ok) {
+      if (dbCtx.reason === 'session_changed' || !isSameUserSession(sessionEpoch, userId)) return;
+      cloudTasksReady = false;
+      cloudLoadState = 'error';
+      if (dbCtx.reason === 'unauthenticated') {
+        if (window.WayloAuth && typeof window.WayloAuth.handleSessionExpired === 'function') {
+          window.WayloAuth.handleSessionExpired('Your session has expired. Please sign in again.');
+        } else {
+          showToast('Authentication session unavailable. Please sign in again.', 'error');
+        }
+      } else {
+        showToast('Database connection is unavailable. Could not load tasks and journeys.', 'error');
+      }
+      return;
     }
 
+    const { client } = dbCtx;
+    try {
+      const [journeysRes, tasksRes, completionsRes, settingsRes] = await Promise.all([
+        client
+          .from('journeys')
+          .select('id, user_id, client_id, title, is_collapsed, sort_order, created_at')
+          .eq('user_id', userId)
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: true }),
+        client
+          .from('tasks')
+          .select('id, user_id, client_id, journey_id, title, category, scheduled_time_label, priority, deadline, deadline_time, duration_minutes, completed, completed_at, completed_date, sort_order, created_at')
+          .eq('user_id', userId)
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: true }),
+        client
+          .from('task_completions')
+          .select('id, user_id, task_id, client_task_id, title_snapshot, completed_date, completed_at')
+          .eq('user_id', userId)
+          .order('completed_at', { ascending: true }),
+        client
+          .from('user_settings')
+          .select('user_id, active_journey_id, quick_tasks_collapsed, ai_personalization_enabled')
+          .eq('user_id', userId)
+          .maybeSingle()
+      ]);
+
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+
+      const loadError = journeysRes.error || tasksRes.error || completionsRes.error || settingsRes.error;
+      if (loadError) {
+        console.warn('Supabase Tasks/Journeys load error:', loadError.message || loadError);
+        cloudTasksReady = false;
+        cloudLoadState = 'error';
+        showToast('Could not load tasks and journeys from database.', 'error');
+        return;
+      }
+
+      const mappedJourneys = (Array.isArray(journeysRes.data) ? journeysRes.data : [])
+        .map((row, idx) => mapDbJourneyToApp(row, idx));
+      const mappedTasks = (Array.isArray(tasksRes.data) ? tasksRes.data : [])
+        .map((row, idx) => mapDbTaskToApp(row, idx));
+      const mappedCompletions = (Array.isArray(completionsRes.data) ? completionsRes.data : [])
+        .map(mapDbCompletionToApp);
+      const settingsRow = settingsRes.data || null;
+
+      let resolvedActiveJourneyId = null;
+      if (
+        settingsRow &&
+        settingsRow.active_journey_id &&
+        mappedJourneys.some(j => j.id === settingsRow.active_journey_id)
+      ) {
+        resolvedActiveJourneyId = settingsRow.active_journey_id;
+      } else if (mappedJourneys.length > 0) {
+        resolvedActiveJourneyId = mappedJourneys[0].id;
+      }
+
+      state.journeys = mappedJourneys;
+      state.tasks = mappedTasks;
+      state.activeJourneyId = resolvedActiveJourneyId;
+      state.quickTasksCollapsed = Boolean(settingsRow && settingsRow.quick_tasks_collapsed);
+      if (settingsRow && typeof settingsRow.ai_personalization_enabled === 'boolean') {
+        state.aiPersonalizationEnabled = settingsRow.ai_personalization_enabled;
+        syncPersonalizedAiToggles();
+      }
+      if (!state.analytics || typeof state.analytics !== 'object') {
+        state.analytics = { focusSessions: [], taskCompletions: [] };
+      }
+      state.analytics.taskCompletions = mappedCompletions;
+      analytics = state.analytics;
+      syncGlobalTaskAliases();
+
+      cloudTasksReady = true;
+      cloudLoadState = 'ready';
+
+      applyQuickTasksCollapsedUi();
+      renderTasks(true);
+      renderWeeklyAnalytics();
+      updateJourneyProgress(false);
+      evaluateNotifications();
+    } catch (err) {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      console.warn('Supabase sync failed:', err);
+      cloudTasksReady = false;
+      cloudLoadState = 'error';
+      showToast('Could not load tasks and journeys from database.', 'error');
+    }
   }
 
+  function persistJourneyCollapseState(journeyId, isCollapsed) {
+    if (!ensureCloudReadyForMutation() || !journeyId) return false;
 
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const journey = state.journeys.find(j => j.id === journeyId);
+    const prevCollapsed = journey ? !isCollapsed : null;
+    const myCollapseSeq = ++cloudMutationSeq;
+    journeyCollapseVersions.set(journeyId, myCollapseSeq);
+
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          if (journeyCollapseVersions.get(journeyId) === myCollapseSeq) {
+            const current = state.journeys.find(j => j.id === journeyId);
+            if (current && prevCollapsed !== null) {
+              current.isCollapsed = prevCollapsed;
+              renderTasks(true);
+            }
+          }
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save journey state.');
+        }
+        return { ok: false };
+      }
+
+      const { data, error } = await dbCtx.client
+        .from('journeys')
+        .update({ is_collapsed: Boolean(isCollapsed) })
+        .eq('id', journeyId)
+        .eq('user_id', userId)
+        .select('id')
+        .maybeSingle();
+
+      if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Failed to persist journey collapse state:', error ? error.message : 'Zero rows updated');
+        if (journeyCollapseVersions.get(journeyId) === myCollapseSeq) {
+          const current = state.journeys.find(j => j.id === journeyId);
+          if (current && prevCollapsed !== null) {
+            current.isCollapsed = prevCollapsed;
+            renderTasks(true);
+          }
+        }
+        showToast('Could not save journey state.', 'error');
+        return { ok: false };
+      }
+      return { ok: true };
+    });
+    return true;
+  }
+
+  // ==========================================================================
+  // Journey Management Helpers
+  // ==========================================================================
+
+  function getActiveJourney() {
+    if (!state.journeys || state.journeys.length === 0) return null;
+    const found = state.journeys.find(j => j.id === state.activeJourneyId);
+    return found || state.journeys[0];
+  }
+
+  function getActiveJourneySteps() {
+    const active = getActiveJourney();
+    if (!active) return [];
+    return state.tasks.filter(t => t.journeyId === active.id);
+  }
+
+  function handleJourneyHeaderClick(journeyId) {
+    const journey = state.journeys.find(j => j.id === journeyId);
+    if (!journey) return;
+    if (!ensureCloudReadyForMutation()) return;
+
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const isAlreadyActive = (state.activeJourneyId === journeyId);
+
+    if (isAlreadyActive) {
+      const prevCollapsed = Boolean(journey.isCollapsed);
+      const myCollapseSeq = ++cloudMutationSeq;
+      journeyCollapseVersions.set(journeyId, myCollapseSeq);
+      journey.isCollapsed = !prevCollapsed;
+      renderTasks(true);
+
+      enqueueCloudWrite(sessionEpoch, userId, async () => {
+        const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+        if (!dbCtx.ok) {
+          if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+            if (journeyCollapseVersions.get(journeyId) === myCollapseSeq) {
+              const current = state.journeys.find(j => j.id === journeyId);
+              if (current) current.isCollapsed = prevCollapsed;
+              renderTasks(true);
+            }
+            handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save journey collapse state.');
+          }
+          return { ok: false };
+        }
+
+        const { data, error } = await dbCtx.client
+          .from('journeys')
+          .update({ is_collapsed: Boolean(journey.isCollapsed) })
+          .eq('id', journeyId)
+          .eq('user_id', userId)
+          .select('id')
+          .maybeSingle();
+
+        if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+          if (journeyCollapseVersions.get(journeyId) === myCollapseSeq) {
+            const current = state.journeys.find(j => j.id === journeyId);
+            if (current) current.isCollapsed = prevCollapsed;
+            renderTasks(true);
+          }
+          showToast('Could not save journey collapse state.', 'error');
+          return { ok: false };
+        }
+        return { ok: true };
+      });
+    } else {
+      const prevActiveJourneyId = state.activeJourneyId;
+      const mySelectionSeq = ++activeJourneySelectionVersion;
+      const changedCollapseItems = [];
+
+      state.activeJourneyId = journeyId;
+      state.journeys.forEach(j => {
+        const prevCol = Boolean(j.isCollapsed);
+        const nextCol = (j.id !== journeyId);
+        if (prevCol !== nextCol) {
+          const colSeq = ++cloudMutationSeq;
+          journeyCollapseVersions.set(j.id, colSeq);
+          j.isCollapsed = nextCol;
+          changedCollapseItems.push({
+            id: j.id,
+            prevCollapsed: prevCol,
+            nextCollapsed: nextCol,
+            seq: colSeq
+          });
+        }
+      });
+      syncGlobalTaskAliases();
+
+      if (FloatingIslandsEngine.dismissVictoryCelebration) {
+        FloatingIslandsEngine.dismissVictoryCelebration();
+      }
+      updateJourneyProgress(false);
+      renderTasks(true);
+
+      enqueueCloudWrite(sessionEpoch, userId, async () => {
+        const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+        if (!dbCtx.ok) {
+          if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+            if (activeJourneySelectionVersion === mySelectionSeq && state.activeJourneyId === journeyId) {
+              state.activeJourneyId = state.journeys.some(j => j.id === prevActiveJourneyId)
+                ? prevActiveJourneyId
+                : (state.journeys[0] ? state.journeys[0].id : null);
+            }
+            changedCollapseItems.forEach(item => {
+              if (journeyCollapseVersions.get(item.id) === item.seq) {
+                const targetJ = state.journeys.find(j => j.id === item.id);
+                if (targetJ) targetJ.isCollapsed = item.prevCollapsed;
+              }
+            });
+            syncGlobalTaskAliases();
+            updateJourneyProgress(false);
+            renderTasks(true);
+            handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not switch active journey in database.');
+          }
+          return { ok: false };
+        }
+
+        const { client } = dbCtx;
+        const [settingsRes, ...collapseResults] = await Promise.all([
+          client
+            .from('user_settings')
+            .upsert(
+              { user_id: userId, active_journey_id: journeyId },
+              { onConflict: 'user_id' }
+            )
+            .select('user_id, active_journey_id')
+            .maybeSingle(),
+          ...changedCollapseItems.map(item =>
+            client
+              .from('journeys')
+              .update({ is_collapsed: item.nextCollapsed })
+              .eq('id', item.id)
+              .eq('user_id', userId)
+              .select('id')
+              .maybeSingle()
+          )
+        ]);
+
+        if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+
+        let anyFailure = false;
+        const settingsFailed = Boolean(settingsRes.error || !settingsRes.data);
+        if (settingsFailed) {
+          anyFailure = true;
+          console.warn('Failed to persist active journey setting:', settingsRes.error ? settingsRes.error.message : 'Zero rows updated');
+          if (activeJourneySelectionVersion === mySelectionSeq && state.activeJourneyId === journeyId) {
+            state.activeJourneyId = state.journeys.some(j => j.id === prevActiveJourneyId)
+              ? prevActiveJourneyId
+              : (state.journeys[0] ? state.journeys[0].id : null);
+          }
+        }
+
+        changedCollapseItems.forEach((item, idx) => {
+          const res = collapseResults[idx];
+          if (!res || res.error || !res.data) {
+            anyFailure = true;
+            if (journeyCollapseVersions.get(item.id) === item.seq) {
+              const targetJ = state.journeys.find(j => j.id === item.id);
+              if (targetJ) targetJ.isCollapsed = item.prevCollapsed;
+            }
+          }
+        });
+
+        if (anyFailure) {
+          syncGlobalTaskAliases();
+          updateJourneyProgress(false);
+          renderTasks(true);
+          showToast('Could not save all journey changes in database. Unsaved changes reverted.', 'error');
+          return { ok: false };
+        }
+        return { ok: true };
+      });
+    }
+  }
 
   function selectActiveJourney(journeyId) {
-
     handleJourneyHeaderClick(journeyId);
-
   }
 
+  function createJourneyWithSteps(title, steps = []) {
+    if (!title || !title.trim()) return null;
+    if (!ensureCloudReadyForMutation()) return null;
 
-
-  function createNewJourney(title, steps = []) {
-    if (!title || !title.trim()) return;
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const cleanTitle = title.trim();
+    const newJourneyId = generateUuid();
+    const journeySortOrder = getNextJourneySortOrder();
+    const prevActiveJourneyId = state.activeJourneyId;
+    const mySelectionSeq = ++activeJourneySelectionVersion;
+    journeyCollapseVersions.set(newJourneyId, ++cloudMutationSeq);
 
     const newJourney = {
-      id: 'journey-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-      title: title.trim(),
+      id: newJourneyId,
+      clientId: newJourneyId,
+      title: cleanTitle,
       isCollapsed: false,
+      sortOrder: journeySortOrder,
       createdAt: new Date().toISOString()
     };
     state.journeys.push(newJourney);
@@ -4619,23 +5092,29 @@
       ? steps.map(s => String(s).trim()).filter(Boolean)
       : (typeof steps === 'string' && steps.trim() ? [steps.trim()] : []);
 
+    const createdStepTasks = [];
     validSteps.forEach((stepTitle, idx) => {
+      const stepId = generateUuid();
       const stepTask = {
-        id: 'task-' + Date.now() + '-' + idx + '-' + Math.floor(Math.random() * 1000),
+        id: stepId,
+        clientId: stepId,
         title: stepTitle,
         category: 'coding',
         time: 'Today',
         priority: 'medium',
         completed: false,
-        journeyId: newJourney.id
+        completedAt: null,
+        completedDate: null,
+        journeyId: newJourneyId,
+        deadline: null,
+        sortOrder: idx
       };
       state.tasks.push(stepTask);
+      createdStepTasks.push(stepTask);
     });
 
-    state.activeJourneyId = newJourney.id;
-    saveData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, state.activeJourneyId);
-    saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
-    saveData(STORAGE_KEYS.TASKS, state.tasks);
+    state.activeJourneyId = newJourneyId;
+    syncGlobalTaskAliases();
 
     if (FloatingIslandsEngine.dismissVictoryCelebration) {
       FloatingIslandsEngine.dismissVictoryCelebration();
@@ -4643,176 +5122,407 @@
     updateJourneyProgress(false);
     renderTasks();
     if (FloatingIslandsEngine.renderJourneyScene) {
-      FloatingIslandsEngine.renderJourneyScene(newJourney.id);
+      FloatingIslandsEngine.renderJourneyScene(newJourneyId);
     }
-  }
 
+    const createdStepIds = new Set(createdStepTasks.map(s => s.id));
 
+    const revertLocalCreation = (removeJourney = true) => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (removeJourney) {
+        state.journeys = state.journeys.filter(j => j.id !== newJourneyId);
+        if (activeJourneySelectionVersion === mySelectionSeq && state.activeJourneyId === newJourneyId) {
+          state.activeJourneyId = state.journeys.some(j => j.id === prevActiveJourneyId)
+            ? prevActiveJourneyId
+            : (state.journeys[0] ? state.journeys[0].id : null);
+        }
+      }
+      state.tasks = state.tasks.filter(t => !createdStepIds.has(t.id));
+      syncGlobalTaskAliases();
+      updateJourneyProgress(false);
+      renderTasks();
+    };
 
-  function openRenameJourneyModal(journeyId) {
-
-    const journey = state.journeys.find(j => j.id === journeyId);
-
-    if (!journey || !dom.renameJourneyModal) return;
-
-    if (dom.renameJourneyId) dom.renameJourneyId.value = journey.id;
-
-    if (dom.renameJourneyInput) dom.renameJourneyInput.value = journey.title || '';
-
-    dom.renameJourneyModal.classList.add('show');
-
-    dom.renameJourneyModal.setAttribute('aria-hidden', 'false');
-
-    setTimeout(() => {
-
-      if (dom.renameJourneyInput) {
-
-        dom.renameJourneyInput.focus();
-
-        dom.renameJourneyInput.select();
-
+    const persistPromise = enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          revertLocalCreation(true);
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save journey to database. Changes reverted.');
+        }
+        return { ok: false, reason: dbCtx.reason };
       }
 
-    }, 50);
+      const { client } = dbCtx;
 
+      const { data: journeyRow, error: journeyErr } = await client
+        .from('journeys')
+        .insert({
+          id: newJourneyId,
+          user_id: userId,
+          client_id: newJourneyId,
+          title: cleanTitle,
+          is_collapsed: false,
+          sort_order: journeySortOrder
+        })
+        .select()
+        .single();
+
+      if (journeyErr || !journeyRow) {
+        console.warn('Journey insert failed:', journeyErr ? journeyErr.message : 'No row returned');
+        if (isSameUserSession(sessionEpoch, userId)) {
+          revertLocalCreation(true);
+          showToast('Could not save journey to database. Changes reverted.', 'error');
+        }
+        return { ok: false, reason: 'journey_insert_failed' };
+      }
+
+      if (isSameUserSession(sessionEpoch, userId)) {
+        const liveJourney = state.journeys.find(j => j.id === newJourneyId);
+        if (liveJourney) liveJourney.createdAt = journeyRow.created_at || liveJourney.createdAt;
+      }
+
+      if (createdStepTasks.length > 0) {
+        const stepsPayload = createdStepTasks.map((st, idx) => ({
+          id: st.id,
+          user_id: userId,
+          client_id: st.clientId,
+          journey_id: newJourneyId,
+          title: st.title,
+          category: st.category,
+          scheduled_time_label: st.time,
+          priority: st.priority,
+          deadline: null,
+          completed: false,
+          sort_order: idx
+        }));
+
+        const { data: stepsRows, error: stepsErr } = await client
+          .from('tasks')
+          .insert(stepsPayload)
+          .select('id');
+
+        const insertedAllSteps = !stepsErr && Array.isArray(stepsRows) && stepsRows.length === stepsPayload.length;
+        if (!insertedAllSteps) {
+          console.warn('Journey steps insert failed:', stepsErr ? stepsErr.message : 'Incomplete step insert');
+
+          const { data: cleanupRows, error: cleanupErr } = await client
+            .from('journeys')
+            .delete()
+            .eq('id', newJourneyId)
+            .eq('user_id', userId)
+            .select('id');
+
+          let journeyRemovedFromDb = !cleanupErr && Array.isArray(cleanupRows) && cleanupRows.length > 0;
+          if (!journeyRemovedFromDb) {
+            const { data: remainingRow, error: checkErr } = await client
+              .from('journeys')
+              .select('id')
+              .eq('id', newJourneyId)
+              .eq('user_id', userId)
+              .maybeSingle();
+            if (!checkErr && !remainingRow) {
+              journeyRemovedFromDb = true;
+            }
+          }
+
+          if (isSameUserSession(sessionEpoch, userId)) {
+            if (journeyRemovedFromDb) {
+              revertLocalCreation(true);
+              showToast('Could not save journey steps to database. Journey creation reverted.', 'error');
+            } else {
+              // Cleanup could not remove the Journey row; keep the saved Journey without unsaved steps
+              revertLocalCreation(false);
+              showToast('Journey was created, but its steps could not be saved.', 'error');
+            }
+          }
+          return {
+            ok: false,
+            reason: 'steps_insert_failed',
+            cleanupVerified: journeyRemovedFromDb,
+            partialSaved: !journeyRemovedFromDb
+          };
+        }
+      }
+
+      const { data: settingsData, error: settingsErr } = await client
+        .from('user_settings')
+        .upsert(
+          { user_id: userId, active_journey_id: newJourneyId },
+          { onConflict: 'user_id' }
+        )
+        .select('user_id, active_journey_id')
+        .maybeSingle();
+
+      const activeSettingSaved = !settingsErr && Boolean(settingsData);
+      if (!activeSettingSaved && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Active journey setting update failed:', settingsErr ? settingsErr.message : 'Zero rows updated');
+        if (activeJourneySelectionVersion === mySelectionSeq && state.activeJourneyId === newJourneyId) {
+          state.activeJourneyId = state.journeys.some(j => j.id === prevActiveJourneyId)
+            ? prevActiveJourneyId
+            : (state.journeys[0] ? state.journeys[0].id : null);
+          syncGlobalTaskAliases();
+          updateJourneyProgress(false);
+          renderTasks();
+        }
+        showToast('Journey created, but active journey selection could not be saved.', 'warning');
+      }
+
+      return { ok: true, activeSettingSaved, journey: newJourney };
+    });
+
+    return { journey: newJourney, persistPromise };
   }
 
+  function createNewJourney(title, steps = []) {
+    const res = createJourneyWithSteps(title, steps);
+    return res ? res.journey : null;
+  }
 
+  function openRenameJourneyModal(journeyId) {
+    const journey = state.journeys.find(j => j.id === journeyId);
+    if (!journey || !dom.renameJourneyModal) return;
+    if (dom.renameJourneyId) dom.renameJourneyId.value = journey.id;
+    if (dom.renameJourneyInput) dom.renameJourneyInput.value = journey.title || '';
+    dom.renameJourneyModal.classList.add('show');
+    dom.renameJourneyModal.setAttribute('aria-hidden', 'false');
+    setTimeout(() => {
+      if (dom.renameJourneyInput) {
+        dom.renameJourneyInput.focus();
+        dom.renameJourneyInput.select();
+      }
+    }, 50);
+  }
 
   function closeRenameJourneyModal() {
-
     if (dom.renameJourneyModal) {
-
       dom.renameJourneyModal.classList.remove('show');
-
       dom.renameJourneyModal.setAttribute('aria-hidden', 'true');
-
     }
-
   }
-
-
 
   function renameJourney(journeyId, newTitle) {
-
-    if (!newTitle || !newTitle.trim()) return;
-
+    if (!newTitle || !newTitle.trim()) return false;
     const journey = state.journeys.find(j => j.id === journeyId);
+    if (!journey) return false;
+    if (!ensureCloudReadyForMutation()) return false;
 
-    if (!journey) return;
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const prevTitle = journey.title;
+    const cleanTitle = newTitle.trim();
+    const myRenameSeq = ++cloudMutationSeq;
+    journeyRenameVersions.set(journeyId, myRenameSeq);
 
-    journey.title = newTitle.trim();
-
-    saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
-
+    journey.title = cleanTitle;
     if (journeyId === state.activeJourneyId) {
-
       FloatingIslandsEngine.updateProgressHud();
-
       FloatingIslandsEngine.updateJourneyOverview();
-
       updateJourneyProgress(false);
-
     }
-
     renderTasks();
 
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (journeyRenameVersions.get(journeyId) !== myRenameSeq) return;
+      const current = state.journeys.find(j => j.id === journeyId);
+      if (current) current.title = prevTitle;
+      if (journeyId === state.activeJourneyId) {
+        FloatingIslandsEngine.updateProgressHud();
+        FloatingIslandsEngine.updateJourneyOverview();
+        updateJourneyProgress(false);
+      }
+      renderTasks();
+    };
 
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not rename journey in database. Changes reverted.');
+        }
+        return { ok: false };
+      }
+
+      const { data, error } = await dbCtx.client
+        .from('journeys')
+        .update({ title: cleanTitle })
+        .eq('id', journeyId)
+        .eq('user_id', userId)
+        .select('id')
+        .maybeSingle();
+
+      if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Rename journey failed:', error ? error.message : 'Zero rows updated');
+        applyRevert();
+        showToast('Could not rename journey in database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+      return { ok: true };
+    });
+
+    return true;
   }
-
-
 
   function deleteJourney(journeyId) {
-
     const journey = state.journeys.find(j => j.id === journeyId);
-
     if (!journey) return;
-
+    if (!ensureCloudReadyForMutation()) return;
     if (!confirm(`Are you sure you want to delete "${journey.title}" and its steps?`)) return;
 
-
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const journeyIdx = state.journeys.findIndex(j => j.id === journeyId);
+    const journeySnapshot = { ...journey };
+    const removedTasks = state.tasks
+      .map((t, idx) => ({ task: { ...t }, idx }))
+      .filter(entry => entry.task.journeyId === journeyId);
+    const prevActiveJourneyId = state.activeJourneyId;
+    const wasActive = (prevActiveJourneyId === journeyId);
+    const myDelSeq = ++cloudMutationSeq;
+    journeyDeleteVersions.set(journeyId, myDelSeq);
+    const mySelectionSeq = wasActive ? ++activeJourneySelectionVersion : activeJourneySelectionVersion;
 
     state.journeys = state.journeys.filter(j => j.id !== journeyId);
-
     state.tasks = state.tasks.filter(t => t.journeyId !== journeyId);
-
-
-
-    if (state.activeJourneyId === journeyId) {
-
+    if (wasActive) {
       state.activeJourneyId = state.journeys[0] ? state.journeys[0].id : null;
-
     }
-
-
-
-    saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
-
-    saveData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, state.activeJourneyId);
-
-    saveData(STORAGE_KEYS.TASKS, state.tasks);
-
-
+    const nextActiveJourneyId = state.activeJourneyId;
+    syncGlobalTaskAliases();
 
     if (FloatingIslandsEngine.dismissedJourneyIds) {
-
       FloatingIslandsEngine.dismissedJourneyIds.delete(journeyId);
-
     }
-
     if (FloatingIslandsEngine.dismissVictoryCelebration) {
-
       FloatingIslandsEngine.dismissVictoryCelebration();
-
     }
-
     updateJourneyProgress(false);
-
     renderTasks();
 
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (journeyDeleteVersions.get(journeyId) !== myDelSeq) return;
+      if (!state.journeys.some(j => j.id === journeySnapshot.id)) {
+        const insertAt = Math.min(Math.max(journeyIdx, 0), state.journeys.length);
+        state.journeys.splice(insertAt, 0, journeySnapshot);
+      }
+      removedTasks.forEach(entry => {
+        if (!state.tasks.some(t => t.id === entry.task.id)) {
+          const idx = Math.min(Math.max(entry.idx, 0), state.tasks.length);
+          state.tasks.splice(idx, 0, entry.task);
+        }
+      });
+      if (wasActive && activeJourneySelectionVersion === mySelectionSeq) {
+        state.activeJourneyId = prevActiveJourneyId;
+      }
+      syncGlobalTaskAliases();
+      updateJourneyProgress(false);
+      renderTasks();
+    };
 
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not delete journey from database. Changes reverted.');
+        }
+        return { ok: false };
+      }
+
+      const { client } = dbCtx;
+      const { data: delRows, error: delErr } = await client
+        .from('journeys')
+        .delete()
+        .eq('id', journeyId)
+        .eq('user_id', userId)
+        .select('id');
+
+      if (delErr || !Array.isArray(delRows) || delRows.length === 0) {
+        console.warn('Delete journey failed:', delErr ? delErr.message : 'Zero rows deleted');
+        if (isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          showToast('Could not delete journey from database. Changes reverted.', 'error');
+        }
+        return { ok: false };
+      }
+
+      if (wasActive) {
+        const { data: settingsData, error: settingsErr } = await client
+          .from('user_settings')
+          .upsert(
+            { user_id: userId, active_journey_id: nextActiveJourneyId },
+            { onConflict: 'user_id' }
+          )
+          .select('user_id, active_journey_id')
+          .maybeSingle();
+
+        if ((settingsErr || !settingsData) && isSameUserSession(sessionEpoch, userId)) {
+          console.warn('Could not update active_journey_id after delete:', settingsErr ? settingsErr.message : 'Zero rows updated');
+          showToast('Journey deleted, but active journey selection could not be synced.', 'warning');
+        }
+      }
+      return { ok: true };
+    });
   }
-
-
 
   function toggleJourneyCollapse(journeyId) {
-
     const journey = state.journeys.find(j => j.id === journeyId);
-
     if (!journey) return;
-
+    if (!ensureCloudReadyForMutation()) return;
     journey.isCollapsed = !journey.isCollapsed;
-
-    saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
-
     renderTasks();
-
+    persistJourneyCollapseState(journeyId, journey.isCollapsed);
   }
 
-
-
   function toggleQuickTasksCollapse() {
+    if (!ensureCloudReadyForMutation()) return;
 
-    state.quickTasksCollapsed = !state.quickTasksCollapsed;
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const prevCollapsed = Boolean(state.quickTasksCollapsed);
+    const myQuickSeq = ++cloudMutationSeq;
+    quickTasksCollapseVersion = myQuickSeq;
 
-    saveData(STORAGE_KEYS.QUICK_TASKS_COLLAPSED, state.quickTasksCollapsed);
+    state.quickTasksCollapsed = !prevCollapsed;
+    applyQuickTasksCollapsedUi();
 
-    if (dom.quickTasksBody) {
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (quickTasksCollapseVersion !== myQuickSeq) return;
+      state.quickTasksCollapsed = prevCollapsed;
+      applyQuickTasksCollapsedUi();
+    };
 
-      dom.quickTasksBody.classList.toggle('collapsed', state.quickTasksCollapsed);
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save Quick Tasks state.');
+        }
+        return { ok: false };
+      }
 
-    }
+      const { data, error } = await dbCtx.client
+        .from('user_settings')
+        .upsert(
+          { user_id: userId, quick_tasks_collapsed: Boolean(state.quickTasksCollapsed) },
+          { onConflict: 'user_id' }
+        )
+        .select('user_id, quick_tasks_collapsed')
+        .maybeSingle();
 
-    const chevron = document.getElementById('quickTasksChevron');
-
-    if (chevron) {
-
-      chevron.setAttribute('data-lucide', state.quickTasksCollapsed ? 'chevron-right' : 'chevron-down');
-
-      refreshIcons();
-
-    }
-
+      if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Failed to save quick_tasks_collapsed:', error ? error.message : 'Zero rows updated');
+        applyRevert();
+        showToast('Could not save Quick Tasks state.', 'error');
+        return { ok: false };
+      }
+      return { ok: true };
+    });
   }
 
 
@@ -7299,113 +8009,148 @@
 
 
   function handleTaskToggle(taskId) {
-
     const task = state.tasks.find(t => t.id === taskId);
-
     if (!task) return;
+    if (inFlightTaskToggleIds.has(taskId)) return;
+    if (!ensureCloudReadyForMutation()) return;
 
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const prevCompleted = Boolean(task.completed);
+    const prevCompletedAt = task.completedAt || null;
+    const prevCompletedDate = task.completedDate || null;
+    const existingComp = Array.isArray(state.analytics && state.analytics.taskCompletions)
+      ? state.analytics.taskCompletions.find(tc => tc && tc.id === taskId)
+      : null;
+    const prevCompletionEntry = existingComp ? { ...existingComp } : null;
 
+    const myToggleSeq = ++cloudMutationSeq;
+    taskCompletionVersions.set(taskId, myToggleSeq);
 
-    task.completed = !task.completed;
-
-    const isJumpForward = task.completed;
-
+    const nextCompleted = !prevCompleted;
+    const isJumpForward = nextCompleted;
     const todayStr = DateUtils.getLocalDateString();
 
-
-
-    if (task.completed) {
-
+    task.completed = nextCompleted;
+    if (nextCompleted) {
       task.completedAt = new Date().toISOString();
+      task.completedDate = todayStr;
+      if (!Array.isArray(state.analytics.taskCompletions)) {
+        state.analytics.taskCompletions = [];
+      }
+      state.analytics.taskCompletions = state.analytics.taskCompletions.filter(tc => tc.id !== task.id);
+      state.analytics.taskCompletions.push({
+        id: task.id,
+        title: task.title,
+        date: todayStr,
+        timestamp: Date.now()
+      });
+    } else {
+      task.completedAt = null;
+      task.completedDate = null;
+      if (Array.isArray(state.analytics.taskCompletions)) {
+        state.analytics.taskCompletions = state.analytics.taskCompletions.filter(tc => tc.id !== task.id);
+      }
+    }
+
+    const activeJourney = getActiveJourney();
+    const isActiveJourneyTask = activeJourney && task.journeyId === activeJourney.id;
+
+    if (isActiveJourneyTask) {
+      if (task.completed) {
+        const activeSteps = getActiveJourneySteps();
+        const taskStep = activeSteps.findIndex(t => t.id === taskId) + 1;
+        if (taskStep > 0 && FloatingIslandsEngine.triggerPlatformSparkles) {
+          FloatingIslandsEngine.triggerPlatformSparkles(taskStep);
+        }
+      } else {
+        if (FloatingIslandsEngine.dismissedJourneyIds && task.journeyId) {
+          FloatingIslandsEngine.dismissedJourneyIds.delete(task.journeyId);
+        }
+        if (FloatingIslandsEngine.dismissVictoryCelebration) {
+          FloatingIslandsEngine.dismissVictoryCelebration();
+        }
+      }
+      updateJourneyProgress(true, isJumpForward);
+    }
+
+    renderTasks(true);
+    renderWeeklyAnalytics();
+
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (taskCompletionVersions.get(taskId) !== myToggleSeq) return;
+
+      const liveTask = state.tasks.find(t => t.id === taskId);
+      if (liveTask) {
+        liveTask.completed = prevCompleted;
+        liveTask.completedAt = prevCompletedAt;
+        liveTask.completedDate = prevCompletedDate;
+      }
 
       if (!Array.isArray(state.analytics.taskCompletions)) {
         state.analytics.taskCompletions = [];
       }
-      // Deduplicate: filter out any prior record for this task ID before adding
-      state.analytics.taskCompletions = state.analytics.taskCompletions.filter(tc => tc.id !== task.id);
-
-      state.analytics.taskCompletions.push({
-
-        id: task.id,
-
-        title: task.title,
-
-        date: todayStr,
-
-        timestamp: Date.now()
-
-      });
-
-    } else {
-
-      task.completedAt = null;
-
-      if (Array.isArray(state.analytics.taskCompletions)) {
-        state.analytics.taskCompletions = state.analytics.taskCompletions.filter(tc => tc.id !== task.id);
+      // Revert ONLY this taskId's completion record, preserving unrelated completions
+      state.analytics.taskCompletions = state.analytics.taskCompletions.filter(tc => tc && tc.id !== taskId);
+      if (prevCompleted) {
+        state.analytics.taskCompletions.push(prevCompletionEntry || {
+          id: taskId,
+          title: liveTask ? liveTask.title : task.title,
+          date: prevCompletedDate || todayStr,
+          timestamp: prevCompletedAt ? new Date(prevCompletedAt).getTime() : Date.now()
+        });
       }
 
-    }
-
-
-
-    saveData(STORAGE_KEYS.TASKS, state.tasks);
-
-    saveData(STORAGE_KEYS.ANALYTICS, state.analytics);
-
-
-
-    const activeJourney = getActiveJourney();
-
-    const isActiveJourneyTask = activeJourney && task.journeyId === activeJourney.id;
-
-
-
-    if (isActiveJourneyTask) {
-
-      if (task.completed) {
-
-        const activeSteps = getActiveJourneySteps();
-
-        const taskStep = activeSteps.findIndex(t => t.id === taskId) + 1;
-
-        if (taskStep > 0 && FloatingIslandsEngine.triggerPlatformSparkles) {
-
-          FloatingIslandsEngine.triggerPlatformSparkles(taskStep);
-
-        }
-
-      } else {
-
-        if (FloatingIslandsEngine.dismissedJourneyIds && task.journeyId) {
-
-          FloatingIslandsEngine.dismissedJourneyIds.delete(task.journeyId);
-
-        }
-
-        if (FloatingIslandsEngine.dismissVictoryCelebration) {
-
-          FloatingIslandsEngine.dismissVictoryCelebration();
-
-        }
-
+      const liveActive = getActiveJourney();
+      if (liveActive && liveTask && liveTask.journeyId === liveActive.id) {
+        updateJourneyProgress(false);
       }
+      renderTasks(true);
+      renderWeeklyAnalytics();
+    };
 
-      // Trigger animated explorer jump only for active journey steps
+    inFlightTaskToggleIds.add(taskId);
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      try {
+        const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+        if (!dbCtx.ok) {
+          if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+            applyRevert();
+            handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not update task completion in database. Changes reverted.');
+          }
+          return { ok: false };
+        }
 
-      updateJourneyProgress(true, isJumpForward);
+        const { data, error } = await dbCtx.client.rpc('set_task_completion', {
+          p_task_id: taskId,
+          p_completed: nextCompleted,
+          p_completed_date: todayStr
+        });
 
-    } else {
+        if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
 
-      // Quick Tasks and inactive journey tasks MUST NOT move the explorer!
+        const rpcRow = Array.isArray(data) ? data[0] : data;
+        if (error || !rpcRow) {
+          console.warn('set_task_completion RPC failed:', error ? error.message : 'No row returned');
+          applyRevert();
+          showToast('Could not update task completion in database. Changes reverted.', 'error');
+          return { ok: false };
+        }
 
-    }
-
-
-
-    renderTasks(true);
-
-    renderWeeklyAnalytics();
-
+        const liveTask = state.tasks.find(t => t.id === taskId);
+        if (liveTask && taskCompletionVersions.get(taskId) === myToggleSeq) {
+          liveTask.completed = Boolean(rpcRow.completed);
+          liveTask.completedAt = rpcRow.completed_at || null;
+          liveTask.completedDate = rpcRow.completed_date ? String(rpcRow.completed_date).slice(0, 10) : null;
+        }
+        return { ok: true };
+      } finally {
+        if (isSameUserSession(sessionEpoch, userId)) {
+          inFlightTaskToggleIds.delete(taskId);
+        }
+      }
+    });
   }
 
 
@@ -7444,86 +8189,163 @@
 
 
   function addNewTask(title, category = 'coding', time = '12:00 PM', priority = 'medium', journeyId = null, deadline = null) {
+    if (!title || !title.trim()) return null;
+    if (!ensureCloudReadyForMutation()) return null;
 
-    if (!title || !title.trim()) return;
-
-
-
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
     const validTaskCats = ['learning', 'coding', 'work', 'personal', 'health', 'fitness', 'reading', 'planning', 'creativity', 'finance', 'wellness'];
     const finalCategory = (category && (validTaskCats.includes(category) || CATEGORIES[category])) ? category : normalizeCategory(category);
+    const cleanTitle = title.trim();
+    const cleanTime = (time && typeof time === 'string' && time.trim()) ? time.trim() : 'Anytime';
+    const cleanPriority = normalizePriority(priority);
+    const normalizedJourneyId = journeyId || null;
+    const cleanDeadline = normalizeDeadlineDate(deadline);
+    const newId = generateUuid();
+    const sortOrder = getNextTaskSortOrder(normalizedJourneyId);
 
     const newTask = {
-
-      id: 'task-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-
-      title: title.trim(),
-
+      id: newId,
+      clientId: newId,
+      title: cleanTitle,
       category: finalCategory,
-
-      time: time.trim() || 'Anytime',
-
-      priority: normalizePriority(priority),
-
+      time: cleanTime,
+      priority: cleanPriority,
       completed: false,
-
-      journeyId: journeyId || null,
-
-      deadline: (deadline && typeof deadline === 'string' && deadline.trim()) ? deadline.trim() : null
-
+      completedAt: null,
+      completedDate: null,
+      journeyId: normalizedJourneyId,
+      deadline: cleanDeadline,
+      sortOrder
     };
 
-
-
     state.tasks.push(newTask);
+    syncGlobalTaskAliases();
 
-    saveData(STORAGE_KEYS.TASKS, state.tasks);
-
-
-
-    if (journeyId && journeyId === state.activeJourneyId) {
-
+    if (normalizedJourneyId && normalizedJourneyId === state.activeJourneyId) {
       updateJourneyProgress(false);
-
     }
-
-
-
     renderTasks();
 
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      state.tasks = state.tasks.filter(t => t.id !== newId);
+      syncGlobalTaskAliases();
+      if (normalizedJourneyId && normalizedJourneyId === state.activeJourneyId) {
+        updateJourneyProgress(false);
+      }
+      renderTasks();
+    };
 
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save task to database. Changes reverted.');
+        }
+        return { ok: false };
+      }
+
+      const { data, error } = await dbCtx.client
+        .from('tasks')
+        .insert({
+          id: newId,
+          user_id: userId,
+          client_id: newId,
+          journey_id: normalizedJourneyId,
+          title: cleanTitle,
+          category: finalCategory,
+          scheduled_time_label: cleanTime,
+          priority: cleanPriority,
+          deadline: cleanDeadline,
+          completed: false,
+          sort_order: sortOrder
+        })
+        .select()
+        .single();
+
+      if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+
+      if (error || !data) {
+        console.warn('Task insert failed:', error ? error.message : 'No row returned');
+        applyRevert();
+        showToast('Could not save task to database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+
+      const liveTask = state.tasks.find(t => t.id === newId);
+      if (liveTask) liveTask.createdAt = data.created_at || liveTask.createdAt;
+      return { ok: true };
+    });
+
+    return newTask;
   }
 
   window.addNewTask = addNewTask;
 
-
-
   function handleTaskDelete(taskId) {
+    const taskIdx = state.tasks.findIndex(t => t.id === taskId);
+    if (taskIdx === -1) return;
+    if (!ensureCloudReadyForMutation()) return;
+    const taskSnapshot = { ...state.tasks[taskIdx] };
 
-    const task = state.tasks.find(t => t.id === taskId);
-
-    if (!task) return;
-
-    const wasActiveJourneyStep = task.journeyId && task.journeyId === state.activeJourneyId;
-
-
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const wasActiveJourneyStep = taskSnapshot.journeyId && taskSnapshot.journeyId === state.activeJourneyId;
+    const myDelSeq = ++cloudMutationSeq;
+    taskDeleteVersions.set(taskId, myDelSeq);
 
     state.tasks = state.tasks.filter(t => t.id !== taskId);
-
-    saveData(STORAGE_KEYS.TASKS, state.tasks);
-
-
+    syncGlobalTaskAliases();
 
     if (wasActiveJourneyStep) {
-
       updateJourneyProgress(false);
-
     }
-
-
-
     renderTasks();
 
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (taskDeleteVersions.get(taskId) !== myDelSeq) return;
+      if (taskSnapshot.journeyId && !state.journeys.some(j => j.id === taskSnapshot.journeyId)) {
+        return;
+      }
+      if (!state.tasks.some(t => t.id === taskSnapshot.id)) {
+        const insertAt = Math.min(Math.max(taskIdx, 0), state.tasks.length);
+        state.tasks.splice(insertAt, 0, taskSnapshot);
+      }
+      syncGlobalTaskAliases();
+      if (wasActiveJourneyStep) {
+        updateJourneyProgress(false);
+      }
+      renderTasks();
+    };
 
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not delete task from database. Changes reverted.');
+        }
+        return { ok: false };
+      }
+
+      const { data: delRows, error } = await dbCtx.client
+        .from('tasks')
+        .delete()
+        .eq('id', taskId)
+        .eq('user_id', userId)
+        .select('id');
+
+      if ((error || !Array.isArray(delRows) || delRows.length === 0) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Task delete failed:', error ? error.message : 'Zero rows deleted');
+        applyRevert();
+        showToast('Could not delete task from database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+      return { ok: true };
+    });
   }
 
 
@@ -7628,89 +8450,87 @@
   window.saveEditedTask = saveEditedTask;
 
   function saveEditedTask() {
-
-
-
     const id = dom.editTaskId.value;
-
-
-
     const task = state.tasks.find(t => t.id === id);
-
-
-
     if (!task) return;
 
-
-
-
-
-
-
     const newTitle = dom.editTaskInput.value.trim();
-
-
-
     if (!newTitle) {
-
-
-
       showToast('Task title cannot be empty', 'warning');
-
-
-
       if (dom.editTaskInput) dom.editTaskInput.focus();
-
-
-
       return;
-
-
-
     }
+    if (!ensureCloudReadyForMutation()) return;
 
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const prevFields = {
+      title: task.title,
+      category: task.category,
+      priority: task.priority,
+      time: task.time,
+      deadline: task.deadline
+    };
+    const myEditSeq = ++cloudMutationSeq;
+    taskEditVersions.set(id, myEditSeq);
 
+    const nextCategory = dom.editTaskCategory ? dom.editTaskCategory.value : (task.category || 'coding');
+    const nextPriority = dom.editTaskPriority ? normalizePriority(dom.editTaskPriority.value) : normalizePriority(task.priority);
+    const nextTime = dom.editTaskTime.value.trim() || 'Today';
+    const nextDeadline = normalizeDeadlineDate((dom.editTaskDeadline && dom.editTaskDeadline.value.trim()) || '');
 
-
-
-
-
-    // Update only the edited fields; strictly preserve completion, creation metadata, etc.
-
-
-
+    // Update only the edited fields; strictly preserve completion status & creation metadata
     task.title = newTitle;
-
-    task.category = dom.editTaskCategory ? dom.editTaskCategory.value : (task.category || 'coding');
-
-    if (dom.editTaskPriority) task.priority = normalizePriority(dom.editTaskPriority.value);
-
-
-
-    task.time = dom.editTaskTime.value.trim() || 'Today';
-    task.deadline = (dom.editTaskDeadline && dom.editTaskDeadline.value.trim()) || null;
-
-
-
-
-
-
-
-    saveData(STORAGE_KEYS.TASKS, state.tasks);
-
-
+    task.category = nextCategory;
+    task.priority = nextPriority;
+    task.time = nextTime;
+    task.deadline = nextDeadline;
 
     renderTasks();
-
-
-
     closeEditTaskModal();
 
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (taskEditVersions.get(id) !== myEditSeq) return;
+      const liveTask = state.tasks.find(t => t.id === id);
+      if (liveTask) {
+        Object.assign(liveTask, prevFields);
+      }
+      renderTasks();
+    };
 
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not update task in database. Changes reverted.');
+        }
+        return { ok: false };
+      }
 
+      const { data, error } = await dbCtx.client
+        .from('tasks')
+        .update({
+          title: newTitle,
+          category: nextCategory,
+          priority: nextPriority,
+          scheduled_time_label: nextTime,
+          deadline: nextDeadline
+        })
+        .eq('id', id)
+        .eq('user_id', userId)
+        .select('id')
+        .maybeSingle();
 
-
-
+      if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Task update failed:', error ? error.message : 'Zero rows updated');
+        applyRevert();
+        showToast('Could not update task in database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+      return { ok: true };
+    });
   }
 
 
@@ -11513,181 +12333,78 @@
 
 
 
-  function saveConfirmedAiJourney() {
-
+  async function saveConfirmedAiJourney() {
     if (isSavingJourney) return;
-
     if (!currentPreviewJourneyPlan) return;
 
-
-
     const titleInput = dom.aiJourneyPreviewTitle;
-
     const title = titleInput ? titleInput.value.trim() : 'New Journey';
-
     if (!title) {
-
       showToast('Please enter a journey title', 'warning');
-
       return;
-
     }
-
-
 
     const stepInputs = dom.aiJourneyPreviewStepsList.querySelectorAll('.ai-preview-step-input');
-
     const validSteps = [];
-
     stepInputs.forEach(input => {
-
       const val = input.value.trim();
-
       if (val) {
-
         validSteps.push(val);
-
       }
-
     });
 
-
-
     if (validSteps.length === 0) {
-
       showToast('Please include at least one step for the journey', 'warning');
-
       return;
-
     }
 
+    if (!ensureCloudReadyForMutation()) return;
 
-
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
     isSavingJourney = true;
-
     if (dom.confirmAiJourneySaveBtn) {
-
       dom.confirmAiJourneySaveBtn.disabled = true;
-
       dom.confirmAiJourneySaveBtn.textContent = 'Creating...';
-
     }
-
-
 
     try {
+      const created = createJourneyWithSteps(title, validSteps);
+      if (!created || !created.journey) return;
 
-      // Create ONE new Journey
+      const outcome = created.persistPromise ? await created.persistPromise : { ok: false };
+      if (!isSameUserSession(sessionEpoch, userId)) return;
 
-      const newJourneyId = 'journey-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
-
-      const newJourney = {
-
-        id: newJourneyId,
-
-        title: title,
-
-        isCollapsed: false,
-
-        createdAt: new Date().toISOString()
-
-      };
-
-      state.journeys.push(newJourney);
-
-
-
-      // Add selected steps
-
-      validSteps.forEach((stepTitle, idx) => {
-
-        const stepTask = {
-
-          id: 'task-' + Date.now() + '-' + idx + '-' + Math.floor(Math.random() * 1000),
-
-          title: stepTitle,
-
-          category: 'coding',
-
-          time: 'Today',
-
-          priority: 'medium',
-
-          completed: false,
-
-          journeyId: newJourneyId
-
-        };
-
-        state.tasks.push(stepTask);
-
-      });
-
-
-
-      // Set as active journey and save
-
-      state.activeJourneyId = newJourneyId;
-
-      saveData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, state.activeJourneyId);
-
-      saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
-
-      saveData(STORAGE_KEYS.TASKS, state.tasks);
-
-
-
-      // Update floating-islands game and tasks list
-
-      if (FloatingIslandsEngine.dismissVictoryCelebration) {
-
-        FloatingIslandsEngine.dismissVictoryCelebration();
-
+      if (!outcome || !outcome.ok) {
+        if (outcome && outcome.partialSaved) {
+          closeAiJourneyPreviewModal();
+        }
+        return;
       }
-
-      updateJourneyProgress(false);
-
-      renderTasks(true);
-
-
 
       closeAiJourneyPreviewModal();
 
-
-
-
-      appendChatMessage('bot', `<p>🚀 Created your new journey: <strong>${escapeHtml(newJourney.title)}</strong> with <strong>${validSteps.length} actionable steps</strong>! It is now loaded as your active journey.</p>`);
-
-
+      const activeClause = outcome.activeSettingSaved === false
+        ? ''
+        : ' It is now loaded as your active journey.';
+      appendChatMessage('bot', `<p>🚀 Created your new journey: <strong>${escapeHtml(created.journey.title)}</strong> with <strong>${validSteps.length} actionable steps</strong>!${activeClause}</p>`);
 
       const journeysContainer = document.getElementById('journeysList');
-
       if (journeysContainer) {
-
         journeysContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-
       }
-
     } catch (err) {
-
       console.error('Error saving AI journey:', err);
-
-      showToast('Error creating journey', 'error');
-
-    } finally {
-
-      isSavingJourney = false;
-
-      if (dom.confirmAiJourneySaveBtn) {
-
-        dom.confirmAiJourneySaveBtn.disabled = false;
-
-        dom.confirmAiJourneySaveBtn.textContent = 'Create Journey';
-
+      if (isSameUserSession(sessionEpoch, userId)) {
+        showToast('Error creating journey', 'error');
       }
-
+    } finally {
+      isSavingJourney = false;
+      if (dom.confirmAiJourneySaveBtn) {
+        dom.confirmAiJourneySaveBtn.disabled = false;
+        dom.confirmAiJourneySaveBtn.textContent = 'Create Journey';
+      }
     }
-
   }
 
 
@@ -13216,13 +13933,10 @@
 
 
 
-        addNewTask(title, cat, dur);
-
-
+        const createdTask = addNewTask(title, cat, dur);
+        if (!createdTask) return;
 
         importBtn.textContent = 'Added ✓';
-
-
 
         importBtn.disabled = true;
 
@@ -13364,6 +14078,7 @@
 
 
 
+        if (!ensureCloudReadyForMutation()) return;
         const cards = parent.querySelectorAll('.ai-step-card');
 
 
@@ -13400,17 +14115,12 @@
 
 
 
-            addNewTask(title, cat, dur);
-
-
+            const createdTask = addNewTask(title, cat, dur);
+            if (!createdTask) return;
 
             btn.textContent = 'Added ✓';
 
-
-
             btn.disabled = true;
-
-
 
             count++;
 
@@ -14684,10 +15394,10 @@
       const task = (state.tasks || []).find(t => t && t.id === id);
       if (task && task.journeyId) {
         const journey = (state.journeys || []).find(j => j && j.id === task.journeyId);
-        if (journey && journey.isCollapsed) {
+        if (journey && journey.isCollapsed && cloudTasksReady && cloudLoadState === 'ready') {
           journey.isCollapsed = false;
-          saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
           renderTasks(true);
+          persistJourneyCollapseState(journey.id, false);
         }
       }
 
@@ -14869,14 +15579,10 @@
 
           const journey = state.journeys.find(j => j.id === jId);
 
-          if (journey && journey.isCollapsed) {
-
+          if (journey && journey.isCollapsed && ensureCloudReadyForMutation()) {
             journey.isCollapsed = false;
-
-            saveData(STORAGE_KEYS.JOURNEYS, state.journeys);
-
             renderTasks(true);
-
+            persistJourneyCollapseState(journey.id, false);
           }
 
           const stepInput = dom.taskPanelContent.querySelector(`.step-inline-form[data-journey-id="${jId}"] .step-inline-input`);
@@ -14970,11 +15676,8 @@
           const input = stepForm.querySelector('.step-inline-input');
 
           if (input && input.value.trim()) {
-
-            addNewTask(input.value.trim(), 'coding', 'Today', 'medium', journeyId);
-
-            input.value = '';
-
+            const created = addNewTask(input.value.trim(), 'coding', 'Today', 'medium', journeyId);
+            if (created) input.value = '';
           }
 
         }
@@ -15080,8 +15783,8 @@
           return;
         }
         const validSteps = currentCreateJourneySteps.map(s => s.trim()).filter(Boolean);
-        createNewJourney(title, validSteps);
-        closeCreateJourneyModal();
+        const created = createNewJourney(title, validSteps);
+        if (created) closeCreateJourneyModal();
       });
     }
 
@@ -15124,8 +15827,8 @@
           return;
         }
         if (jId) {
-          renameJourney(jId, newTitle);
-          closeRenameJourneyModal();
+          const renamed = renameJourney(jId, newTitle);
+          if (renamed) closeRenameJourneyModal();
         }
       });
     }
@@ -15260,8 +15963,8 @@
         const deadline = (dom.addTaskDeadline && dom.addTaskDeadline.value.trim()) || null;
 
         if (title) {
-          addNewTask(title, cat, time, prio, null, deadline);
-          closeAddTaskModal();
+          const created = addNewTask(title, cat, time, prio, null, deadline);
+          if (created) closeAddTaskModal();
         }
       });
     }
@@ -15275,9 +15978,11 @@
         const time = (dom.quickTaskTime && dom.quickTaskTime.value) || '12:00 PM';
 
         if (title) {
-          addNewTask(title, category, time, priority);
-          if (dom.quickTaskInput) dom.quickTaskInput.value = '';
-          dom.quickTaskInlineForm.classList.remove('active');
+          const created = addNewTask(title, category, time, priority);
+          if (created) {
+            if (dom.quickTaskInput) dom.quickTaskInput.value = '';
+            dom.quickTaskInlineForm.classList.remove('active');
+          }
         }
       });
     }
@@ -17897,6 +18602,13 @@
       el.setAttribute('aria-hidden', 'true');
     });
     if (typeof clearAndResetChatInputs === 'function') clearAndResetChatInputs();
+    resetCloudMutationState();
+    if (FloatingIslandsEngine && FloatingIslandsEngine.dismissedJourneyIds) {
+      FloatingIslandsEngine.dismissedJourneyIds.clear();
+    }
+    if (FloatingIslandsEngine && FloatingIslandsEngine.dismissVictoryCelebration) {
+      FloatingIslandsEngine.dismissVictoryCelebration();
+    }
     state.isAiLoading = false;
     state.aiRetryingRequestId = null;
     if (typeof setAiLoading === 'function') setAiLoading(false);
@@ -17907,33 +18619,11 @@
   }
 
   function hydrateWorkspaceFromScopedStorage(defaultDisplayName = null, dbAiPersonalizationEnabled = false) {
-    const rawTasks = loadData(STORAGE_KEYS.TASKS, JSON.parse(JSON.stringify(DEFAULT_TASKS)));
-    const nextTasks = (Array.isArray(rawTasks) ? rawTasks : []).map(t => ({
-      ...t,
-      category: normalizeCategory(t.category),
-      priority: normalizePriority(t.priority),
-      time: t.time || 'Anytime',
-      journeyId: t.journeyId !== undefined ? t.journeyId : null,
-      deadline: t.deadline !== undefined ? t.deadline : null
-    }));
-
-    const rawJourneys = loadData(STORAGE_KEYS.JOURNEYS, null);
-    let nextJourneys;
-    if (!rawJourneys || !Array.isArray(rawJourneys) || rawJourneys.length === 0) {
-      nextJourneys = JSON.parse(JSON.stringify(DEFAULT_JOURNEYS));
-      saveData(STORAGE_KEYS.JOURNEYS, nextJourneys);
-      if (!nextTasks.some(t => t.journeyId === 'journey-1')) {
-        DEFAULT_JOURNEY_SEED_STEPS.forEach(s => nextTasks.push(JSON.parse(JSON.stringify(s))));
-      }
-    } else {
-      nextJourneys = rawJourneys;
-    }
-    saveData(STORAGE_KEYS.TASKS, nextTasks);
-
-    const rawActiveJourneyId = loadData(STORAGE_KEYS.ACTIVE_JOURNEY_ID, null);
-    const nextActiveJourneyId = (rawActiveJourneyId && nextJourneys.some(j => j.id === rawActiveJourneyId))
-      ? rawActiveJourneyId
-      : (nextJourneys[0] ? nextJourneys[0].id : null);
+    // Tasks, Journeys, activeJourneyId, quickTasksCollapsed, and taskCompletions
+    // are loaded authoritatively from Supabase after login (never overwritten by local defaults).
+    const nextTasks = [];
+    const nextJourneys = [];
+    const nextActiveJourneyId = null;
 
     const rawHabits = loadData(STORAGE_KEYS.HABITS, JSON.parse(JSON.stringify(DEFAULT_HABITS)));
     const nextHabits = (Array.isArray(rawHabits) ? rawHabits : []).map(h => ({
@@ -17944,9 +18634,9 @@
     }));
     saveData(STORAGE_KEYS.HABITS, nextHabits);
 
-    const nextAnalytics = loadData(STORAGE_KEYS.ANALYTICS, JSON.parse(JSON.stringify(DEFAULT_ANALYTICS)));
+    const nextAnalytics = loadData(STORAGE_KEYS.ANALYTICS, { focusSessions: JSON.parse(JSON.stringify(DEFAULT_ANALYTICS.focusSessions || [])), taskCompletions: [] });
     if (!Array.isArray(nextAnalytics.focusSessions)) nextAnalytics.focusSessions = [];
-    if (!Array.isArray(nextAnalytics.taskCompletions)) nextAnalytics.taskCompletions = [];
+    nextAnalytics.taskCompletions = [];
 
     const storedName = loadData(STORAGE_KEYS.USER_NAME, null);
     const resolvedName = storedName || (defaultDisplayName && String(defaultDisplayName).trim()) || null;
@@ -17974,7 +18664,7 @@
     state.userAvatar = loadData(STORAGE_KEYS.USER_AVATAR, null);
     state.notifications = loadData(STORAGE_KEYS.NOTIFICATIONS, []);
     state.dismissedNotifs = loadData(STORAGE_KEYS.DISMISSED_NOTIFS, []);
-    state.quickTasksCollapsed = loadData(STORAGE_KEYS.QUICK_TASKS_COLLAPSED, false) === true;
+    state.quickTasksCollapsed = false;
     state.aiPersonalizationEnabled = resolvedPersonalization;
     state.aiSearchQuery = '';
     state.selectedWeeklyDay = DateUtils.getLocalDateString();
@@ -17997,6 +18687,7 @@
     syncDateTimeAndGreeting();
     updateUserAvatar();
     syncPersonalizedAiToggles();
+    applyQuickTasksCollapsedUi();
     evaluateNotifications();
     renderDailyQuote();
     renderTasks();
@@ -18018,6 +18709,8 @@
 
     init();
     window.__wayloSessionEpoch = (window.__wayloSessionEpoch || 0) + 1;
+    const sessionEpoch = window.__wayloSessionEpoch;
+    cloudWriteChain = Promise.resolve();
     resetTransientUiOnSessionChange();
     window.__wayloActiveUserId = userId;
     hydrateWorkspaceFromScopedStorage(
@@ -18025,10 +18718,12 @@
       sessionInfo.aiPersonalizationEnabled === true
     );
     renderAuthenticatedDashboard();
+    cloudWriteChain = syncTasksAndJourneysFromSupabase(userId, sessionEpoch);
   }
 
   function clearUserSession() {
     window.__wayloSessionEpoch = (window.__wayloSessionEpoch || 0) + 1;
+    cloudWriteChain = Promise.resolve();
     resetTransientUiOnSessionChange();
     window.__wayloActiveUserId = null;
 
@@ -18054,6 +18749,7 @@
     state.chatMessages = [];
     state.aiSearchQuery = '';
 
+    applyQuickTasksCollapsedUi();
     if (dom.cardAiChatMessages) dom.cardAiChatMessages.innerHTML = '';
     if (dom.aiChatMessages) dom.aiChatMessages.innerHTML = '';
     if (dom.aiChatsList) dom.aiChatsList.innerHTML = '';
@@ -18065,6 +18761,13 @@
   window.WayloAppSession = {
     activateUserSession,
     clearUserSession
+  };
+
+  window.WayloCloudTasks = {
+    isReady: () => cloudTasksReady,
+    getLoadState: () => cloudLoadState,
+    syncFromCloud: () => syncTasksAndJourneysFromSupabase(window.__wayloActiveUserId, window.__wayloSessionEpoch || 0),
+    flushWrites: () => cloudWriteChain
   };
 
   function init() {
