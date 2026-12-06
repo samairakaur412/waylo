@@ -2079,6 +2079,17 @@
 
     menuRemovePictureBtn: document.getElementById('menuRemovePictureBtn'),
 
+    menuImportLegacyBtn: document.getElementById('menuImportLegacyBtn'),
+
+    // Legacy Data Import Modal
+    legacyImportModal: document.getElementById('legacyImportModal'),
+    closeLegacyImportModalBtn: document.getElementById('closeLegacyImportModalBtn'),
+    cancelLegacyImportBtn: document.getElementById('cancelLegacyImportBtn'),
+    retryLegacyImportBtn: document.getElementById('retryLegacyImportBtn'),
+    confirmLegacyImportBtn: document.getElementById('confirmLegacyImportBtn'),
+    legacyImportCategoriesList: document.getElementById('legacyImportCategoriesList'),
+    legacyImportStatusBanner: document.getElementById('legacyImportStatusBanner'),
+
 
 
     // Avatar Crop Modal
@@ -4329,6 +4340,7 @@
     if (dom.userProfileBtn) dom.userProfileBtn.setAttribute('aria-expanded', 'true');
 
     updateUserAvatar();
+    updateProfileImportMenuVisibility();
 
   }
 
@@ -5286,6 +5298,1137 @@
       syncFailed: false,
       createdAt: row.created_at || null
     };
+  }
+
+  // ==========================================================================
+  // Safe Optional One-Time Legacy localStorage Data Migration
+  // ==========================================================================
+  const LEGACY_MIGRATION_STATE_PREFIX = 'waylo_legacy_migration_v1:';
+  const LEGACY_SENSITIVE_KEY_RE = /^(password|pass|token|access_token|refresh_token|apikey|api_key|secret|authorization|auth|credential|dashboard_context)$/i;
+  const LEGACY_SECRET_VALUE_RE = /(?:^|\s)(?:Bearer\s+[A-Za-z0-9\-._~+/]+=*|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AIza[0-9A-Za-z\-_]{25,}|sk-[A-Za-z0-9\-_]{20,})(?:\s|$)/;
+
+  let legacyImportInFlight = false;
+  let lastLegacyFailedRecords = [];
+
+  function deriveLegacyUuid(userId, kind, stableKey) {
+    const input = `${String(userId || '').trim()}:${String(kind || '')}:${String(stableKey || '')}`;
+    const seeds = [0x811c9dc5, 0x9e3779b1, 0x85ebca6b, 0xc2b2ae35];
+    const bytes = new Uint8Array(16);
+    for (let s = 0; s < 4; s++) {
+      let h = seeds[s] >>> 0;
+      for (let i = 0; i < input.length; i++) {
+        h ^= input.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+        h = ((h << 5) | (h >>> 27)) >>> 0;
+      }
+      // Finalize avalanche
+      h ^= h >>> 16;
+      h = Math.imul(h, 0x7feb352d) >>> 0;
+      h ^= h >>> 15;
+      h = Math.imul(h, 0x846ca68b) >>> 0;
+      h ^= h >>> 16;
+      bytes[s * 4] = (h >>> 24) & 0xff;
+      bytes[s * 4 + 1] = (h >>> 16) & 0xff;
+      bytes[s * 4 + 2] = (h >>> 8) & 0xff;
+      bytes[s * 4 + 3] = h & 0xff;
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40; // UUID v4 format bits
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC 4122 variant bits
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+  }
+
+  function sanitizeLegacyText(raw, maxLen = 2000) {
+    if (typeof raw !== 'string') return '';
+    const clean = raw.replace(/\0/g, '').trim().slice(0, maxLen);
+    if (!clean) return '';
+    if (LEGACY_SECRET_VALUE_RE.test(clean)) {
+      return '[redacted sensitive text]';
+    }
+    return clean;
+  }
+
+  function stripSensitiveLegacyKeysDeep(value, depth = 0) {
+    if (depth > 5 || value === null || value === undefined) return value;
+    if (typeof value === 'string') return sanitizeLegacyText(value, 4000);
+    if (typeof value !== 'object') return value;
+    if (Array.isArray(value)) {
+      return value.slice(0, 100).map(v => stripSensitiveLegacyKeysDeep(v, depth + 1));
+    }
+    const out = {};
+    Object.keys(value).forEach(k => {
+      if (LEGACY_SENSITIVE_KEY_RE.test(k)) return;
+      out[k] = stripSensitiveLegacyKeysDeep(value[k], depth + 1);
+    });
+    return out;
+  }
+
+  function safeReadLegacyJson(exactKey) {
+    if (!exactKey || exactKey.startsWith('waylo_u_') || exactKey.startsWith('waylo_pending_write_queue_v1:')) {
+      return null;
+    }
+    try {
+      const raw = localStorage.getItem(exactKey);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function getLegacyMigrationStateKey(userId) {
+    const cleanUid = typeof userId === 'string' ? userId.trim() : '';
+    if (!cleanUid) return null;
+    return `${LEGACY_MIGRATION_STATE_PREFIX}${cleanUid}`;
+  }
+
+  function loadUserLegacyMigrationState(userId) {
+    const key = getLegacyMigrationStateKey(userId);
+    const empty = { version: 1, succeededKeys: [], failedRecords: [], completedAt: null };
+    if (!key) return empty;
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return empty;
+      return {
+        version: 1,
+        succeededKeys: Array.isArray(parsed.succeededKeys) ? parsed.succeededKeys.filter(Boolean) : [],
+        failedRecords: Array.isArray(parsed.failedRecords) ? parsed.failedRecords.filter(Boolean) : [],
+        completedAt: parsed.completedAt || null
+      };
+    } catch (_err) {
+      return empty;
+    }
+  }
+
+  function saveUserLegacyMigrationState(userId, nextState) {
+    const key = getLegacyMigrationStateKey(userId);
+    if (!key) return;
+    try {
+      localStorage.setItem(key, JSON.stringify({
+        version: 1,
+        succeededKeys: Array.from(new Set(nextState.succeededKeys || [])),
+        failedRecords: Array.isArray(nextState.failedRecords) ? nextState.failedRecords : [],
+        completedAt: nextState.completedAt || null
+      }));
+    } catch (_err) {}
+  }
+
+  function isUnmodifiedDemoStep(t) {
+    if (!t || typeof t !== 'object') return false;
+    return DEFAULT_JOURNEY_SEED_STEPS.some(seed =>
+      seed.id === t.id &&
+      seed.journeyId === t.journeyId &&
+      seed.title === t.title &&
+      seed.category === (t.category || seed.category) &&
+      seed.time === (t.time || seed.time) &&
+      seed.priority === (t.priority || seed.priority) &&
+      Boolean(seed.completed) === Boolean(t.completed)
+    );
+  }
+
+  function isUnmodifiedDemoTask(t) {
+    if (!t || typeof t !== 'object') return false;
+    if (t.journeyId) return isUnmodifiedDemoStep(t);
+    return DEFAULT_TASKS.some(seed =>
+      seed.id === t.id &&
+      seed.title === t.title &&
+      seed.category === (t.category || seed.category) &&
+      seed.time === (t.time || seed.time) &&
+      seed.priority === (t.priority || seed.priority) &&
+      Boolean(seed.completed) === Boolean(t.completed)
+    );
+  }
+
+  function isUnmodifiedDemoHabit(h) {
+    if (!h || typeof h !== 'object') return false;
+    const histLen = Array.isArray(h.completionHistory) ? h.completionHistory.length : 0;
+    const longest = Number(h.longestStreak || h.longest_streak) || 0;
+    return DEFAULT_HABITS.some(seed =>
+      seed.id === h.id &&
+      seed.name === h.name &&
+      seed.category === (h.category || seed.category) &&
+      normalizeHabitFrequency(h.frequency) === seed.frequency &&
+      histLen <= 1 &&
+      longest <= 1
+    );
+  }
+
+  function inspectLegacyMigrationData(userId = window.__wayloActiveUserId) {
+    const cleanUid = typeof userId === 'string' ? userId.trim() : '';
+    const migState = loadUserLegacyMigrationState(cleanUid);
+    const succeededSet = new Set(migState.succeededKeys || []);
+    const failedKeySet = new Set((migState.failedRecords || []).map(f => f && f.importKey).filter(Boolean));
+
+    const existingJourneyByClientId = new Map();
+    (state.journeys || []).forEach(j => {
+      if (j && (j.clientId || j.id)) existingJourneyByClientId.set(String(j.clientId || j.id), j.id);
+    });
+    const existingTaskByClientId = new Map();
+    (state.tasks || []).forEach(t => {
+      if (t && (t.clientId || t.id)) existingTaskByClientId.set(String(t.clientId || t.id), t);
+    });
+    const existingHabitByClientId = new Map();
+    (state.habits || []).forEach(h => {
+      if (h && (h.clientId || h.id)) existingHabitByClientId.set(String(h.clientId || h.id), h);
+    });
+    const existingTaskCompTaskIds = new Set();
+    (state.analytics && Array.isArray(state.analytics.taskCompletions) ? state.analytics.taskCompletions : []).forEach(tc => {
+      if (tc && tc.id) existingTaskCompTaskIds.add(String(tc.id));
+    });
+    const existingFocusClientIds = new Set();
+    (state.analytics && Array.isArray(state.analytics.focusSessions) ? state.analytics.focusSessions : []).forEach(fs => {
+      if (fs && (fs.clientId || fs.id)) existingFocusClientIds.add(String(fs.clientId || fs.id));
+    });
+    const existingConvByClientId = new Map();
+    (state.conversations || []).forEach(c => {
+      if (c && c.persistedInCloud && (c.clientId || c.id)) existingConvByClientId.set(String(c.clientId || c.id), c);
+    });
+
+    const rawTasks = safeReadLegacyJson(STORAGE_KEYS.TASKS);
+    const rawJourneys = safeReadLegacyJson(STORAGE_KEYS.JOURNEYS);
+    const rawActiveJourneyId = safeReadLegacyJson(STORAGE_KEYS.ACTIVE_JOURNEY_ID);
+    const rawHabits = safeReadLegacyJson(STORAGE_KEYS.HABITS);
+    const rawAnalytics = safeReadLegacyJson(STORAGE_KEYS.ANALYTICS);
+    const rawConvs = safeReadLegacyJson(STORAGE_KEYS.AI_CONVERSATIONS);
+    const rawSingleChat = safeReadLegacyJson(STORAGE_KEYS.AI_CHAT);
+
+    const parsedTasksArr = Array.isArray(rawTasks) ? rawTasks : [];
+    const customTaskItems = [];
+    const customStepJourneyIds = new Set();
+    const nonDemoLegacyTaskIds = new Set();
+
+    parsedTasksArr.forEach((t, idx) => {
+      if (!t || typeof t !== 'object') return;
+      if (isUnmodifiedDemoTask(t)) return;
+      const title = sanitizeLegacyText(t.title, 300);
+      if (!title) return;
+      const rawId = String(t.id || t.clientId || `idx-${idx}`);
+      const clientId = `legacy-task:${rawId}`;
+      const importKey = `task:${clientId}`;
+      nonDemoLegacyTaskIds.add(rawId);
+      if (t.journeyId) customStepJourneyIds.add(String(t.journeyId));
+
+      const alreadyInCloud = existingTaskByClientId.has(clientId);
+      if (succeededSet.has(importKey) || alreadyInCloud) return;
+
+      const completed = Boolean(t.completed);
+      let completedAtIso = null;
+      let completedDateStr = null;
+      if (completed) {
+        const parsedAt = t.completedAt ? new Date(t.completedAt) : null;
+        completedAtIso = parsedAt && !isNaN(parsedAt.getTime()) ? parsedAt.toISOString() : new Date().toISOString();
+        completedDateStr = normalizeDeadlineDate(t.completedDate) || DateUtils.getLocalDateString(parsedAt && !isNaN(parsedAt.getTime()) ? parsedAt : new Date());
+      }
+      const rawDeadlineTime = typeof t.deadlineTime === 'string' && /^\d{2}:\d{2}(:\d{2})?$/.test(t.deadlineTime.trim())
+        ? t.deadlineTime.trim()
+        : null;
+      const durNum = Number(t.durationMinutes);
+      customTaskItems.push({
+        importKey,
+        categoryKey: 'tasks',
+        label: title,
+        legacyId: rawId,
+        clientId,
+        id: cleanUid ? deriveLegacyUuid(cleanUid, 'task', clientId) : rawId,
+        legacyJourneyId: t.journeyId ? String(t.journeyId) : null,
+        journeyClientId: t.journeyId ? `legacy-journey:${String(t.journeyId)}` : null,
+        title,
+        category: normalizeTaskCategory(t.category),
+        scheduledTimeLabel: sanitizeLegacyText(String(t.time || 'Anytime'), 60) || 'Anytime',
+        priority: normalizePriority(t.priority),
+        deadline: normalizeDeadlineDate(t.deadline),
+        deadlineTime: rawDeadlineTime,
+        durationMinutes: Number.isFinite(durNum) && durNum >= 0 && durNum <= 1440 ? Math.round(durNum) : null,
+        completed,
+        completedAt: completedAtIso,
+        completedDate: completedDateStr,
+        sortOrder: Number.isFinite(t.sortOrder) ? t.sortOrder : idx,
+        createdAt: t.createdAt && !isNaN(new Date(t.createdAt).getTime()) ? new Date(t.createdAt).toISOString() : null
+      });
+    });
+
+    const parsedJourneysArr = Array.isArray(rawJourneys) ? rawJourneys : [];
+    const customJourneys = [];
+    parsedJourneysArr.forEach((j, idx) => {
+      if (!j || typeof j !== 'object') return;
+      const rawId = String(j.id || j.clientId || `idx-${idx}`);
+      const title = sanitizeLegacyText(j.title, 200);
+      if (!title) return;
+      const isSeedJourney = rawId === 'journey-1' && title === 'Peak Expedition' && !customStepJourneyIds.has('journey-1');
+      if (isSeedJourney) return;
+      const clientId = `legacy-journey:${rawId}`;
+      const importKey = `journey:${clientId}`;
+      if (succeededSet.has(importKey) || existingJourneyByClientId.has(clientId)) return;
+
+      customJourneys.push({
+        importKey,
+        categoryKey: 'journeys',
+        label: title,
+        legacyId: rawId,
+        clientId,
+        id: cleanUid ? deriveLegacyUuid(cleanUid, 'journey', clientId) : rawId,
+        title,
+        isCollapsed: Boolean(j.isCollapsed),
+        sortOrder: Number.isFinite(j.sortOrder) ? j.sortOrder : idx,
+        isLegacyActive: rawActiveJourneyId && String(rawActiveJourneyId) === rawId,
+        createdAt: j.createdAt && !isNaN(new Date(j.createdAt).getTime()) ? new Date(j.createdAt).toISOString() : null
+      });
+    });
+
+    const parsedAnalytics = rawAnalytics && typeof rawAnalytics === 'object' ? rawAnalytics : {};
+    const rawFocusArr = Array.isArray(parsedAnalytics.focusSessions) ? parsedAnalytics.focusSessions : [];
+    const hasDemoFocusSeedPair =
+      rawFocusArr.some(f => f && f.date === '2026-10-22' && Number(f.minutes) === 50 && !f.mode && !f.id && !f.clientId) &&
+      rawFocusArr.some(f => f && f.date === '2026-10-21' && Number(f.minutes) === 35 && !f.mode && !f.id && !f.clientId);
+
+    const customFocusSessions = [];
+    rawFocusArr.forEach((fs, idx) => {
+      if (!fs || typeof fs !== 'object') return;
+      const dateStr = normalizeDeadlineDate(fs.date) || (fs.createdAt && !isNaN(new Date(fs.createdAt).getTime()) ? DateUtils.getLocalDateString(new Date(fs.createdAt)) : null);
+      const mins = Math.round(Number(fs.minutes) || 0);
+      if (!dateStr || mins <= 0 || mins > 1440) return;
+      if (
+        !fs.id &&
+        !fs.clientId &&
+        !fs.mode &&
+        (
+          (dateStr === '2026-10-22' && mins === 50) ||
+          (dateStr === '2026-10-21' && mins === 35) ||
+          (hasDemoFocusSeedPair && mins === 25)
+        )
+      ) {
+        return;
+      }
+      const mode = fs.mode ? normalizeFocusMode(fs.mode) : 'pomodoro';
+      const stableSuffix = String(fs.clientId || fs.id || `${dateStr}:${mins}:${mode}:${idx}`);
+      const clientId = `legacy-fs:${stableSuffix}`;
+      const importKey = `focus:${clientId}`;
+      if (succeededSet.has(importKey) || existingFocusClientIds.has(clientId)) return;
+
+      customFocusSessions.push({
+        importKey,
+        categoryKey: 'focusSessions',
+        label: `${dateStr} (${mins}m)`,
+        clientId,
+        id: cleanUid ? deriveLegacyUuid(cleanUid, 'focus', clientId) : clientId,
+        date: dateStr,
+        minutes: mins,
+        mode,
+        createdAt: fs.createdAt && !isNaN(new Date(fs.createdAt).getTime()) ? new Date(fs.createdAt).toISOString() : null
+      });
+    });
+
+    const rawTaskCompArr = Array.isArray(parsedAnalytics.taskCompletions) ? parsedAnalytics.taskCompletions : [];
+    const customTaskCompletions = [];
+    rawTaskCompArr.forEach((tc, idx) => {
+      if (!tc || typeof tc !== 'object') return;
+      const title = sanitizeLegacyText(tc.title, 300);
+      const dateStr = normalizeDeadlineDate(tc.date);
+      if (!title || !dateStr) return;
+      const rawTaskId = tc.id ? String(tc.id) : null;
+      const isSeedComp =
+        ((rawTaskId === 'task-1' && title === 'Gym workout') || (rawTaskId === 'task-2' && title === 'Edit podcast teaser')) &&
+        !nonDemoLegacyTaskIds.has(rawTaskId);
+      if (isSeedComp) return;
+
+      const linkedTaskClientId = rawTaskId && nonDemoLegacyTaskIds.has(rawTaskId) ? `legacy-task:${rawTaskId}` : null;
+      const clientTaskId = linkedTaskClientId || `legacy-tc:${rawTaskId || idx}:${dateStr}:${title.slice(0, 40)}`;
+      const importKey = `taskComp:${clientTaskId}`;
+      const existingLinkedTask = linkedTaskClientId ? existingTaskByClientId.get(linkedTaskClientId) : null;
+      if (succeededSet.has(importKey)) return;
+      if (existingLinkedTask && existingTaskCompTaskIds.has(existingLinkedTask.id)) return;
+
+      const tsMs = Number(tc.timestamp);
+      const completedAtIso = Number.isFinite(tsMs) && tsMs > 0 ? new Date(tsMs).toISOString() : new Date(`${dateStr}T12:00:00`).toISOString();
+      customTaskCompletions.push({
+        importKey,
+        categoryKey: 'taskCompletions',
+        label: `${title} (${dateStr})`,
+        id: cleanUid ? deriveLegacyUuid(cleanUid, 'taskComp', clientTaskId) : clientTaskId,
+        clientTaskId,
+        linkedTaskClientId,
+        titleSnapshot: title,
+        completedDate: dateStr,
+        completedAt: completedAtIso
+      });
+    });
+
+    const parsedHabitsArr = Array.isArray(rawHabits) ? rawHabits : [];
+    const customHabits = [];
+    const customHabitCompletions = [];
+    parsedHabitsArr.forEach((h, idx) => {
+      if (!h || typeof h !== 'object') return;
+      if (isUnmodifiedDemoHabit(h)) return;
+      const name = sanitizeLegacyText(h.name, 200);
+      if (!name) return;
+      const rawId = String(h.id || h.clientId || `idx-${idx}`);
+      const clientId = `legacy-habit:${rawId}`;
+      const habitImportKey = `habit:${clientId}`;
+      const freq = normalizeHabitFrequency(h.frequency);
+      const rawHist = Array.isArray(h.completionHistory) ? h.completionHistory : [];
+      const cleanHist = [...new Set(rawHist.map(d => normalizeDeadlineDate(d)).filter(Boolean))].sort();
+      const computedLongest = Math.max(
+        Math.max(0, Number(h.longestStreak || h.longest_streak) || 0),
+        calculateHabitStreak({ frequency: freq, completionHistory: cleanHist }),
+        calculateLongestStreak({ frequency: freq, completionHistory: cleanHist })
+      );
+
+      const existingCloudHabit = existingHabitByClientId.get(clientId) || null;
+      if (!succeededSet.has(habitImportKey) && !existingCloudHabit) {
+        customHabits.push({
+          importKey: habitImportKey,
+          categoryKey: 'habits',
+          label: name,
+          legacyId: rawId,
+          clientId,
+          id: cleanUid ? deriveLegacyUuid(cleanUid, 'habit', clientId) : rawId,
+          name,
+          category: normalizeCategory(h.category),
+          frequency: freq,
+          longestStreak: computedLongest,
+          sortOrder: Number.isFinite(h.sortOrder) ? h.sortOrder : idx,
+          createdAt: h.createdAt && !isNaN(new Date(h.createdAt).getTime()) ? new Date(h.createdAt).toISOString() : null
+        });
+      }
+
+      const existingCloudHistSet = new Set(
+        existingCloudHabit && Array.isArray(existingCloudHabit.completionHistory)
+          ? existingCloudHabit.completionHistory
+          : []
+      );
+      cleanHist.forEach(compDate => {
+        const hcImportKey = `habitComp:${clientId}:${compDate}`;
+        if (succeededSet.has(hcImportKey) || existingCloudHistSet.has(compDate)) return;
+        customHabitCompletions.push({
+          importKey: hcImportKey,
+          categoryKey: 'habitCompletions',
+          label: `${name} (${compDate})`,
+          habitClientId: clientId,
+          habitName: name,
+          completedDate: compDate
+        });
+      });
+    });
+
+    const convSources = [];
+    if (Array.isArray(rawConvs)) {
+      rawConvs.forEach((c, idx) => { if (c && typeof c === 'object') convSources.push({ conv: c, fallbackIdx: idx }); });
+    }
+    if (convSources.length === 0 && Array.isArray(rawSingleChat) && rawSingleChat.length > 0) {
+      convSources.push({
+        conv: {
+          id: 'legacy-single-chat',
+          title: 'Imported Chat',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          messages: rawSingleChat
+        },
+        fallbackIdx: 0
+      });
+    }
+
+    const customAiConversations = [];
+    const customAiMessages = [];
+    convSources.forEach(({ conv, fallbackIdx }) => {
+      const title = sanitizeLegacyText(conv.title || 'New Conversation', 160) || 'New Conversation';
+      const msgsArr = Array.isArray(conv.messages) ? conv.messages.filter(m => m && typeof m === 'object' && !m.isTyping) : [];
+      if (msgsArr.length === 0 && title === 'New Conversation') return;
+
+      const rawId = String(conv.clientId || conv.id || `conv-${fallbackIdx}`);
+      const clientId = `legacy-conv:${rawId}`;
+      const convImportKey = `aiConv:${clientId}`;
+      const existingCloudConv = existingConvByClientId.get(clientId) || null;
+      const existingCloudMsgKeys = new Set(
+        existingCloudConv && Array.isArray(existingCloudConv.messages)
+          ? existingCloudConv.messages.map(m => String(m.clientMsgId || m.msgId || ''))
+          : []
+      );
+
+      let hasEligibleMsgs = false;
+      msgsArr.forEach((m, msgIdx) => {
+        const sender = m.sender === 'user' ? 'user' : 'bot';
+        const rawText = typeof m.text === 'string' && m.text.trim()
+          ? m.text
+          : stripHtmlToText(typeof m.html === 'string' ? m.html : '');
+        const contentText = sanitizeLegacyText(rawText, 16000);
+        if (!contentText && !m.journeyPlan && !m.habitPlan && !m.structuredNotice) return;
+
+        const clientMsgId = `legacy-msg:${String(m.clientMsgId || m.msgId || `${clientId}:${msgIdx}`)}`;
+        const msgImportKey = `aiMsg:${clientId}:${clientMsgId}`;
+        if (succeededSet.has(msgImportKey) || existingCloudMsgKeys.has(clientMsgId)) return;
+
+        hasEligibleMsgs = true;
+        const sanitizedForMeta = stripSensitiveLegacyKeysDeep(Object.assign({}, m, { text: contentText }));
+        delete sanitizedForMeta.html;
+        const metadata = stripSensitiveLegacyKeysDeep(buildSafeStructuredMetadata(sanitizedForMeta));
+        const tsNum = Number(m.timestamp);
+        customAiMessages.push({
+          importKey: msgImportKey,
+          categoryKey: 'aiConversations',
+          label: `${title} #${msgIdx + 1}`,
+          convClientId: clientId,
+          clientMsgId,
+          id: cleanUid ? deriveLegacyUuid(cleanUid, 'aiMsg', `${clientId}:${clientMsgId}`) : clientMsgId,
+          sender,
+          contentText,
+          metadata: metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata : {},
+          messageOrder: Number.isFinite(m.messageOrder) ? m.messageOrder : msgIdx,
+          createdAt: Number.isFinite(tsNum) && tsNum > 0 ? new Date(tsNum).toISOString() : new Date().toISOString()
+        });
+      });
+
+      if (!succeededSet.has(convImportKey) && !existingCloudConv && (msgsArr.length > 0 || title !== 'New Conversation')) {
+        const createdMs = Number(conv.createdAt);
+        const updatedMs = Number(conv.updatedAt);
+        customAiConversations.push({
+          importKey: convImportKey,
+          categoryKey: 'aiConversations',
+          label: title,
+          clientId,
+          id: cleanUid ? deriveLegacyUuid(cleanUid, 'aiConv', clientId) : clientId,
+          title,
+          createdAt: Number.isFinite(createdMs) && createdMs > 0 ? new Date(createdMs).toISOString() : new Date().toISOString(),
+          updatedAt: Number.isFinite(updatedMs) && updatedMs > 0 ? new Date(updatedMs).toISOString() : new Date().toISOString()
+        });
+      } else if (!hasEligibleMsgs) {
+        // Conversation & all messages already imported
+      }
+    });
+
+    const totalEligible =
+      customJourneys.length +
+      customTaskItems.length +
+      customTaskCompletions.length +
+      customHabits.length +
+      customHabitCompletions.length +
+      customFocusSessions.length +
+      customAiConversations.length +
+      customAiMessages.length;
+
+    return {
+      totalEligible,
+      hasFailedRecords: migState.failedRecords.length > 0,
+      failedKeySet,
+      failedRecords: migState.failedRecords,
+      journeys: customJourneys,
+      tasks: customTaskItems,
+      taskCompletions: customTaskCompletions,
+      habits: customHabits,
+      habitCompletions: customHabitCompletions,
+      focusSessions: customFocusSessions,
+      aiConversations: customAiConversations,
+      aiMessages: customAiMessages
+    };
+  }
+
+  function hasEligibleLegacyData(userId = window.__wayloActiveUserId) {
+    const cleanUid = typeof userId === 'string' ? userId.trim() : '';
+    if (!cleanUid || !cloudTasksReady || cloudLoadState !== 'ready') return false;
+    return inspectLegacyMigrationData(cleanUid).totalEligible > 0;
+  }
+
+  function updateProfileImportMenuVisibility() {
+    if (!dom.menuImportLegacyBtn) return;
+    const eligible = hasEligibleLegacyData(window.__wayloActiveUserId);
+    dom.menuImportLegacyBtn.style.display = eligible ? '' : 'none';
+  }
+
+  function setLegacyImportStatus(message, type = 'info') {
+    if (!dom.legacyImportStatusBanner) return;
+    if (!message) {
+      dom.legacyImportStatusBanner.textContent = '';
+      dom.legacyImportStatusBanner.className = 'legacy-import-status';
+      dom.legacyImportStatusBanner.hidden = true;
+      return;
+    }
+    dom.legacyImportStatusBanner.textContent = String(message);
+    dom.legacyImportStatusBanner.className = `legacy-import-status is-${type === 'error' || type === 'success' ? type : 'info'}`;
+    dom.legacyImportStatusBanner.hidden = false;
+  }
+
+  function setLegacyImportBusy(busy) {
+    legacyImportInFlight = Boolean(busy);
+    if (dom.confirmLegacyImportBtn) {
+      dom.confirmLegacyImportBtn.disabled = legacyImportInFlight;
+      dom.confirmLegacyImportBtn.textContent = legacyImportInFlight ? 'Importing...' : 'Import Selected Data';
+    }
+    if (dom.retryLegacyImportBtn) {
+      dom.retryLegacyImportBtn.disabled = legacyImportInFlight;
+      dom.retryLegacyImportBtn.textContent = legacyImportInFlight ? 'Retrying...' : 'Retry Failed Records';
+    }
+    if (dom.cancelLegacyImportBtn) dom.cancelLegacyImportBtn.disabled = legacyImportInFlight;
+    if (dom.closeLegacyImportModalBtn) dom.closeLegacyImportModalBtn.disabled = legacyImportInFlight;
+  }
+
+  function renderLegacyImportPreview(report) {
+    if (!dom.legacyImportCategoriesList) return;
+    dom.legacyImportCategoriesList.innerHTML = '';
+
+    const categoryDefs = [
+      {
+        key: 'journeys',
+        title: 'Journeys',
+        count: report.journeys.length,
+        unit: report.journeys.length === 1 ? 'journey' : 'journeys',
+        samples: report.journeys.slice(0, 2).map(j => j.title)
+      },
+      {
+        key: 'tasks',
+        title: 'Tasks & Journey Steps',
+        count: report.tasks.length,
+        unit: report.tasks.length === 1 ? 'task' : 'tasks',
+        samples: report.tasks.slice(0, 2).map(t => t.title)
+      },
+      {
+        key: 'taskCompletions',
+        title: 'Task Completions',
+        count: report.taskCompletions.length,
+        unit: report.taskCompletions.length === 1 ? 'completion' : 'completions',
+        samples: report.taskCompletions.slice(0, 2).map(c => c.label)
+      },
+      {
+        key: 'habits',
+        title: 'Habits',
+        count: report.habits.length,
+        unit: report.habits.length === 1 ? 'habit' : 'habits',
+        samples: report.habits.slice(0, 2).map(h => h.name)
+      },
+      {
+        key: 'habitCompletions',
+        title: 'Habit Completion History',
+        count: report.habitCompletions.length,
+        unit: report.habitCompletions.length === 1 ? 'check-in' : 'check-ins',
+        samples: report.habitCompletions.slice(0, 2).map(hc => hc.label)
+      },
+      {
+        key: 'focusSessions',
+        title: 'Focus Sessions',
+        count: report.focusSessions.length,
+        unit: report.focusSessions.length === 1 ? 'session' : 'sessions',
+        samples: report.focusSessions.slice(0, 2).map(fs => fs.label)
+      },
+      {
+        key: 'aiConversations',
+        title: 'AI Conversations',
+        count: report.aiConversations.length + (report.aiConversations.length === 0 && report.aiMessages.length > 0 ? 1 : 0),
+        unit: `${report.aiMessages.length} message${report.aiMessages.length === 1 ? '' : 's'}`,
+        rawRecordCount: report.aiConversations.length + report.aiMessages.length,
+        samples: report.aiConversations.length > 0
+          ? report.aiConversations.slice(0, 2).map(c => c.title)
+          : report.aiMessages.slice(0, 1).map(m => m.label)
+      }
+    ].filter(c => (c.rawRecordCount !== undefined ? c.rawRecordCount : c.count) > 0);
+
+    if (categoryDefs.length === 0) {
+      dom.legacyImportCategoriesList.innerHTML = '<p class="legacy-import-row-sample">No eligible unimported browser data found.</p>';
+      if (dom.confirmLegacyImportBtn) dom.confirmLegacyImportBtn.hidden = true;
+      if (dom.retryLegacyImportBtn) dom.retryLegacyImportBtn.hidden = true;
+      return;
+    }
+
+    if (dom.confirmLegacyImportBtn) dom.confirmLegacyImportBtn.hidden = false;
+
+    categoryDefs.forEach(cat => {
+      const label = document.createElement('label');
+      label.className = 'legacy-import-row';
+      const countText = cat.key === 'aiConversations'
+        ? `${cat.count} thread${cat.count === 1 ? '' : 's'} (${cat.unit})`
+        : `${cat.count} ${cat.unit}`;
+      const sampleText = cat.samples.filter(Boolean).join(', ');
+      label.innerHTML = `
+        <input type="checkbox" class="legacy-import-category-cb" data-category="${escapeHtml(cat.key)}" checked>
+        <div class="legacy-import-row-info">
+          <div class="legacy-import-row-title-line">
+            <span class="legacy-import-row-title">${escapeHtml(cat.title)}</span>
+            <span class="legacy-import-count-badge">${escapeHtml(countText)}</span>
+          </div>
+          ${sampleText ? `<span class="legacy-import-row-sample">Preview: ${escapeHtml(sampleText)}</span>` : ''}
+        </div>
+      `;
+      dom.legacyImportCategoriesList.appendChild(label);
+    });
+
+    const persistedFailed = Array.isArray(report.failedRecords) ? report.failedRecords : [];
+    if (persistedFailed.length > 0) {
+      lastLegacyFailedRecords = persistedFailed.slice();
+      if (dom.retryLegacyImportBtn) dom.retryLegacyImportBtn.hidden = false;
+      setLegacyImportStatus(
+        `${persistedFailed.length} previous record(s) failed to import. Click "Retry Failed Records" to retry only failed items.`,
+        'error'
+      );
+    } else {
+      lastLegacyFailedRecords = [];
+      if (dom.retryLegacyImportBtn) dom.retryLegacyImportBtn.hidden = true;
+      setLegacyImportStatus('', 'info');
+    }
+  }
+
+  function openLegacyImportModal() {
+    if (!dom.legacyImportModal) return;
+    if (!ensureCloudReadyForMutation()) return;
+    const report = inspectLegacyMigrationData(window.__wayloActiveUserId);
+    renderLegacyImportPreview(report);
+    setLegacyImportBusy(false);
+    dom.legacyImportModal.classList.add('show');
+    dom.legacyImportModal.setAttribute('aria-hidden', 'false');
+    refreshIcons();
+  }
+
+  function closeLegacyImportModal() {
+    if (legacyImportInFlight) return;
+    if (dom.legacyImportModal) {
+      dom.legacyImportModal.classList.remove('show');
+      dom.legacyImportModal.setAttribute('aria-hidden', 'true');
+    }
+    setLegacyImportStatus('', 'info');
+  }
+
+  async function resolveCloudParentIdByClientId(client, table, userId, clientId, inMemoryMap) {
+    if (inMemoryMap && inMemoryMap.has(clientId)) {
+      return inMemoryMap.get(clientId);
+    }
+    const { data, error } = await client
+      .from(table)
+      .select('id, client_id')
+      .eq('user_id', userId)
+      .eq('client_id', clientId)
+      .maybeSingle();
+    if (!error && data && data.id) {
+      if (inMemoryMap) inMemoryMap.set(clientId, data.id);
+      return data.id;
+    }
+    return null;
+  }
+
+  function runLegacyMigrationImport(options = {}) {
+    if (legacyImportInFlight) return Promise.resolve({ ok: false, reason: 'in_flight' });
+    if (!ensureCloudReadyForMutation()) return Promise.resolve({ ok: false, reason: 'not_ready' });
+
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const retryOnlyFailed = Boolean(options.retryOnlyFailed);
+    const report = inspectLegacyMigrationData(userId);
+
+    const selectedCategories = new Set(
+      Array.isArray(options.categories) && options.categories.length > 0
+        ? options.categories
+        : Array.from(document.querySelectorAll('.legacy-import-category-cb:checked')).map(cb => cb.getAttribute('data-category')).filter(Boolean)
+    );
+
+    const retryKeysSet = retryOnlyFailed
+      ? new Set((lastLegacyFailedRecords.length > 0 ? lastLegacyFailedRecords : report.failedRecords).map(f => f && f.importKey).filter(Boolean))
+      : null;
+
+    if (!retryOnlyFailed && selectedCategories.size === 0) {
+      setLegacyImportStatus('Select at least one category to import.', 'error');
+      return Promise.resolve({ ok: false, reason: 'no_selection' });
+    }
+    if (retryOnlyFailed && (!retryKeysSet || retryKeysSet.size === 0)) {
+      setLegacyImportStatus('No failed records remain to retry.', 'info');
+      return Promise.resolve({ ok: false, reason: 'no_failed_records' });
+    }
+
+    const shouldProcess = (item) => {
+      if (!item) return false;
+      if (retryOnlyFailed) return retryKeysSet.has(item.importKey);
+      return selectedCategories.has(item.categoryKey);
+    };
+
+    setLegacyImportBusy(true);
+    setLegacyImportStatus('Importing selected records safely...', 'info');
+
+    return enqueueCloudWrite(sessionEpoch, userId, async () => {
+      try {
+        const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+        if (!dbCtx.ok) {
+          if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+            handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Database unavailable. Import aborted without modifying data.');
+            setLegacyImportStatus('Database is unavailable. Please retry once connected.', 'error');
+          }
+          return { ok: false, reason: dbCtx.reason };
+        }
+
+        const { client } = dbCtx;
+        const migState = loadUserLegacyMigrationState(userId);
+        const succeededKeysSet = new Set(migState.succeededKeys || []);
+        const importedCountByCat = {};
+        const nextFailedRecords = [];
+        const failedJourneyClientIds = new Set();
+        const failedTaskClientIds = new Set();
+        const failedHabitClientIds = new Set();
+        const failedConvClientIds = new Set();
+
+        const recordSuccess = (item) => {
+          succeededKeysSet.add(item.importKey);
+          importedCountByCat[item.categoryKey] = (importedCountByCat[item.categoryKey] || 0) + 1;
+        };
+        const recordFailure = (item, errMsg) => {
+          nextFailedRecords.push({
+            importKey: item.importKey,
+            category: item.categoryKey,
+            label: item.label || item.importKey,
+            error: String(errMsg || 'Database error')
+          });
+        };
+
+        const journeyIdMap = new Map();
+        (state.journeys || []).forEach(j => {
+          if (j && (j.clientId || j.id)) journeyIdMap.set(String(j.clientId || j.id), j.id);
+        });
+        const taskIdMap = new Map();
+        (state.tasks || []).forEach(t => {
+          if (t && (t.clientId || t.id)) taskIdMap.set(String(t.clientId || t.id), t.id);
+        });
+        const habitIdMap = new Map();
+        (state.habits || []).forEach(h => {
+          if (h && (h.clientId || h.id)) habitIdMap.set(String(h.clientId || h.id), h.id);
+        });
+        const convIdMap = new Map();
+        (state.conversations || []).forEach(c => {
+          if (c && c.persistedInCloud && (c.clientId || c.id)) convIdMap.set(String(c.clientId || c.id), c.id);
+        });
+
+        let legacyActiveJourneyTargetId = null;
+
+        // 1. Journeys (ordered before child steps)
+        for (const j of report.journeys) {
+          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+          if (!shouldProcess(j)) continue;
+          const payload = {
+            id: j.id,
+            user_id: userId,
+            client_id: j.clientId,
+            title: j.title,
+            is_collapsed: j.isCollapsed,
+            sort_order: j.sortOrder
+          };
+          const { data, error } = await client
+            .from('journeys')
+            .upsert(payload, { onConflict: 'user_id,client_id', ignoreDuplicates: true })
+            .select('id, client_id')
+            .maybeSingle();
+
+          if (error) {
+            failedJourneyClientIds.add(j.clientId);
+            recordFailure(j, error.message || 'Journey import failed');
+            continue;
+          }
+          const resolvedId = (data && data.id) || await resolveCloudParentIdByClientId(client, 'journeys', userId, j.clientId, journeyIdMap) || j.id;
+          journeyIdMap.set(j.clientId, resolvedId);
+          if (j.isLegacyActive && !legacyActiveJourneyTargetId) {
+            legacyActiveJourneyTargetId = resolvedId;
+          }
+          recordSuccess(j);
+        }
+
+        // Preserve active journey only if cloud has no active journey or journeys yet
+        if (legacyActiveJourneyTargetId && !state.activeJourneyId && (!Array.isArray(state.journeys) || state.journeys.length === 0) && isSameUserSession(sessionEpoch, userId)) {
+          await persistUserSettingsPatch(client, userId, { active_journey_id: legacyActiveJourneyTargetId });
+        }
+
+        // 2. Tasks & Journey Steps
+        for (const t of report.tasks) {
+          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+          if (!shouldProcess(t)) continue;
+
+          let resolvedJourneyId = null;
+          if (t.journeyClientId) {
+            if (failedJourneyClientIds.has(t.journeyClientId)) {
+              failedTaskClientIds.add(t.clientId);
+              recordFailure(t, 'Parent journey import failed');
+              continue;
+            }
+            resolvedJourneyId = await resolveCloudParentIdByClientId(client, 'journeys', userId, t.journeyClientId, journeyIdMap);
+            if (!resolvedJourneyId) {
+              failedTaskClientIds.add(t.clientId);
+              recordFailure(t, 'Parent journey not yet imported');
+              continue;
+            }
+          }
+
+          const payload = {
+            id: t.id,
+            user_id: userId,
+            client_id: t.clientId,
+            journey_id: resolvedJourneyId,
+            title: t.title,
+            category: t.category,
+            scheduled_time_label: t.scheduledTimeLabel,
+            priority: t.priority,
+            deadline: t.deadline,
+            deadline_time: t.deadlineTime,
+            duration_minutes: t.durationMinutes,
+            completed: t.completed,
+            completed_at: t.completedAt,
+            completed_date: t.completedDate,
+            sort_order: t.sortOrder
+          };
+          const { data, error } = await client
+            .from('tasks')
+            .upsert(payload, { onConflict: 'user_id,client_id', ignoreDuplicates: true })
+            .select('id, client_id')
+            .maybeSingle();
+
+          if (error) {
+            failedTaskClientIds.add(t.clientId);
+            recordFailure(t, error.message || 'Task import failed');
+            continue;
+          }
+          const resolvedTaskId = (data && data.id) || await resolveCloudParentIdByClientId(client, 'tasks', userId, t.clientId, taskIdMap) || t.id;
+          taskIdMap.set(t.clientId, resolvedTaskId);
+          recordSuccess(t);
+        }
+
+        // 3. Task Completions
+        for (const tc of report.taskCompletions) {
+          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+          if (!shouldProcess(tc)) continue;
+
+          let resolvedTaskId = null;
+          if (tc.linkedTaskClientId) {
+            if (failedTaskClientIds.has(tc.linkedTaskClientId)) {
+              recordFailure(tc, 'Parent task import failed');
+              continue;
+            }
+            resolvedTaskId = await resolveCloudParentIdByClientId(client, 'tasks', userId, tc.linkedTaskClientId, taskIdMap);
+          }
+
+          const payload = {
+            id: tc.id,
+            user_id: userId,
+            task_id: resolvedTaskId,
+            client_task_id: tc.clientTaskId,
+            title_snapshot: tc.titleSnapshot,
+            completed_date: tc.completedDate,
+            completed_at: tc.completedAt
+          };
+          const { error } = await client
+            .from('task_completions')
+            .upsert(payload, { onConflict: 'user_id,client_task_id', ignoreDuplicates: true })
+            .select('id')
+            .maybeSingle();
+
+          if (error) {
+            recordFailure(tc, error.message || 'Task completion import failed');
+            continue;
+          }
+          recordSuccess(tc);
+        }
+
+        // 4. Habits
+        for (const h of report.habits) {
+          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+          if (!shouldProcess(h)) continue;
+          const payload = {
+            id: h.id,
+            user_id: userId,
+            client_id: h.clientId,
+            name: h.name,
+            category: h.category,
+            frequency: h.frequency,
+            longest_streak: h.longestStreak,
+            sort_order: h.sortOrder
+          };
+          const { data, error } = await client
+            .from('habits')
+            .upsert(payload, { onConflict: 'user_id,client_id', ignoreDuplicates: true })
+            .select('id, client_id')
+            .maybeSingle();
+
+          if (error) {
+            failedHabitClientIds.add(h.clientId);
+            recordFailure(h, error.message || 'Habit import failed');
+            continue;
+          }
+          const resolvedHabitId = (data && data.id) || await resolveCloudParentIdByClientId(client, 'habits', userId, h.clientId, habitIdMap) || h.id;
+          habitIdMap.set(h.clientId, resolvedHabitId);
+          recordSuccess(h);
+        }
+
+        // 5. Habit Completion History
+        for (const hc of report.habitCompletions) {
+          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+          if (!shouldProcess(hc)) continue;
+          if (failedHabitClientIds.has(hc.habitClientId)) {
+            recordFailure(hc, 'Parent habit import failed');
+            continue;
+          }
+          const resolvedHabitId = await resolveCloudParentIdByClientId(client, 'habits', userId, hc.habitClientId, habitIdMap);
+          if (!resolvedHabitId) {
+            recordFailure(hc, 'Parent habit not yet imported');
+            continue;
+          }
+          const payload = {
+            user_id: userId,
+            habit_id: resolvedHabitId,
+            completed_date: hc.completedDate
+          };
+          const { error } = await client
+            .from('habit_completions')
+            .upsert(payload, { onConflict: 'habit_id,completed_date', ignoreDuplicates: true })
+            .select('id')
+            .maybeSingle();
+
+          if (error) {
+            recordFailure(hc, error.message || 'Habit check-in import failed');
+            continue;
+          }
+          recordSuccess(hc);
+        }
+
+        // 6. Focus Sessions
+        for (const fs of report.focusSessions) {
+          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+          if (!shouldProcess(fs)) continue;
+          const payload = {
+            id: fs.id,
+            user_id: userId,
+            client_id: fs.clientId,
+            session_date: fs.date,
+            minutes: fs.minutes,
+            mode: fs.mode
+          };
+          const { error } = await client
+            .from('focus_sessions')
+            .upsert(payload, { onConflict: 'user_id,client_id', ignoreDuplicates: true })
+            .select('id')
+            .maybeSingle();
+
+          if (error) {
+            recordFailure(fs, error.message || 'Focus session import failed');
+            continue;
+          }
+          recordSuccess(fs);
+        }
+
+        // 7a. AI Conversations (parent threads first)
+        for (const conv of report.aiConversations) {
+          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+          if (!shouldProcess(conv)) continue;
+          const payload = {
+            id: conv.id,
+            user_id: userId,
+            client_id: conv.clientId,
+            title: conv.title
+          };
+          const { data, error } = await client
+            .from('ai_conversations')
+            .upsert(payload, { onConflict: 'user_id,client_id', ignoreDuplicates: true })
+            .select('id, client_id')
+            .maybeSingle();
+
+          if (error) {
+            failedConvClientIds.add(conv.clientId);
+            recordFailure(conv, error.message || 'Conversation import failed');
+            continue;
+          }
+          const resolvedConvId = (data && data.id) || await resolveCloudParentIdByClientId(client, 'ai_conversations', userId, conv.clientId, convIdMap) || conv.id;
+          convIdMap.set(conv.clientId, resolvedConvId);
+          recordSuccess(conv);
+        }
+
+        // 7b. AI Messages (canonical plain text + sanitized metadata only)
+        for (const msg of report.aiMessages) {
+          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+          if (!shouldProcess(msg)) continue;
+          if (failedConvClientIds.has(msg.convClientId)) {
+            recordFailure(msg, 'Parent conversation import failed');
+            continue;
+          }
+          const resolvedConvId = await resolveCloudParentIdByClientId(client, 'ai_conversations', userId, msg.convClientId, convIdMap);
+          if (!resolvedConvId) {
+            recordFailure(msg, 'Parent conversation not yet imported');
+            continue;
+          }
+          const payload = {
+            id: msg.id,
+            user_id: userId,
+            conversation_id: resolvedConvId,
+            client_msg_id: msg.clientMsgId,
+            sender: msg.sender,
+            content_text: msg.contentText,
+            metadata: msg.metadata,
+            message_order: msg.messageOrder
+          };
+          const { error } = await client
+            .from('ai_messages')
+            .upsert(payload, { onConflict: 'conversation_id,client_msg_id', ignoreDuplicates: true })
+            .select('id')
+            .maybeSingle();
+
+          if (error) {
+            recordFailure(msg, error.message || 'AI message import failed');
+            continue;
+          }
+          recordSuccess(msg);
+        }
+
+        if (!isSameUserSession(sessionEpoch, userId)) {
+          return { ok: false, reason: 'session_changed' };
+        }
+
+        // Persist user-scoped progress cleanly (preserving all original legacy localStorage backups!)
+        const remainingKeysAfterAttempt = new Set(nextFailedRecords.map(f => f.importKey));
+        const keptOldFailed = retryOnlyFailed
+          ? []
+          : (migState.failedRecords || []).filter(f => f && !succeededKeysSet.has(f.importKey) && !remainingKeysAfterAttempt.has(f.importKey));
+        const mergedFailed = [...keptOldFailed, ...nextFailedRecords];
+        const totalImported = Object.values(importedCountByCat).reduce((s, n) => s + n, 0);
+
+        saveUserLegacyMigrationState(userId, {
+          succeededKeys: Array.from(succeededKeysSet),
+          failedRecords: mergedFailed,
+          completedAt: mergedFailed.length === 0 ? new Date().toISOString() : null
+        });
+
+        await syncTasksAndJourneysFromSupabase(userId, sessionEpoch);
+        if (!isSameUserSession(sessionEpoch, userId)) {
+          return { ok: false, reason: 'session_changed' };
+        }
+        updateProfileImportMenuVisibility();
+
+        let modalFeedbackAfterSync = null;
+        if (mergedFailed.length > 0) {
+          lastLegacyFailedRecords = mergedFailed.slice();
+          if (dom.retryLegacyImportBtn) dom.retryLegacyImportBtn.hidden = false;
+          modalFeedbackAfterSync = {
+            msg: `Imported ${totalImported} record(s), but ${mergedFailed.length} record(s) failed. Click "Retry Failed Records" to retry only failed items.`,
+            type: 'error'
+          };
+          setLegacyImportStatus(modalFeedbackAfterSync.msg, 'error');
+          showToast(`Partially imported (${totalImported} saved, ${mergedFailed.length} failed).`, 'warning');
+          return { ok: false, importedCount: totalImported, failedCount: mergedFailed.length, failedRecords: mergedFailed };
+        }
+
+        lastLegacyFailedRecords = [];
+        if (dom.retryLegacyImportBtn) dom.retryLegacyImportBtn.hidden = true;
+        if (totalImported > 0) {
+          modalFeedbackAfterSync = {
+            msg: `Imported ${totalImported} record(s) into your account.`,
+            type: 'success'
+          };
+        }
+        showToast(`Imported ${totalImported} previous record(s) into your account.`, 'success');
+        return { ok: true, importedCount: totalImported, failedCount: 0, failedRecords: [] };
+      } finally {
+        setLegacyImportBusy(false);
+        const activeModalAfter = dom.legacyImportModal && dom.legacyImportModal.classList.contains('show');
+        if (activeModalAfter && lastLegacyFailedRecords.length === 0 && isSameUserSession(sessionEpoch, userId)) {
+          const refreshedReport = inspectLegacyMigrationData(userId);
+          if (refreshedReport.totalEligible === 0) {
+            closeLegacyImportModal();
+          } else {
+            renderLegacyImportPreview(refreshedReport);
+            if (importedCountByCat && Object.values(importedCountByCat).some(v => v > 0)) {
+              const savedCount = Object.values(importedCountByCat).reduce((s, n) => s + n, 0);
+              setLegacyImportStatus(`Imported ${savedCount} record(s). Remaining unselected categories are shown below.`, 'success');
+            }
+          }
+        }
+      }
+    });
   }
 
   // ==========================================================================
@@ -6812,6 +7955,7 @@
       renderCurrentChatTitle();
       updateJourneyProgress(false);
       evaluateNotifications();
+      updateProfileImportMenuVisibility();
 
       const restoredQueueSummary = getPendingWriteSummary(userId);
       if (restoredQueueSummary.totalCount > 0) {
@@ -19788,6 +20932,48 @@
 
     }
 
+    if (dom.menuImportLegacyBtn) {
+      dom.menuImportLegacyBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeProfileDropdown();
+        openLegacyImportModal();
+      });
+    }
+
+    if (dom.closeLegacyImportModalBtn) {
+      dom.closeLegacyImportModalBtn.addEventListener('click', closeLegacyImportModal);
+    }
+
+    if (dom.cancelLegacyImportBtn) {
+      dom.cancelLegacyImportBtn.addEventListener('click', closeLegacyImportModal);
+    }
+
+    if (dom.confirmLegacyImportBtn) {
+      dom.confirmLegacyImportBtn.addEventListener('click', () => {
+        runLegacyMigrationImport({ retryOnlyFailed: false });
+      });
+    }
+
+    if (dom.retryLegacyImportBtn) {
+      dom.retryLegacyImportBtn.addEventListener('click', () => {
+        runLegacyMigrationImport({ retryOnlyFailed: true });
+      });
+    }
+
+    if (dom.legacyImportModal) {
+      dom.legacyImportModal.addEventListener('click', (e) => {
+        if (e.target === dom.legacyImportModal) {
+          closeLegacyImportModal();
+        }
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && dom.legacyImportModal && dom.legacyImportModal.classList.contains('show')) {
+        closeLegacyImportModal();
+      }
+    });
+
 
 
     // Avatar Crop Modal Viewport & Slider listeners
@@ -20834,6 +22020,9 @@
       el.classList.remove('show');
       el.setAttribute('aria-hidden', 'true');
     });
+    legacyImportInFlight = false;
+    lastLegacyFailedRecords = [];
+    if (dom.menuImportLegacyBtn) dom.menuImportLegacyBtn.style.display = 'none';
     if (typeof clearAndResetChatInputs === 'function') clearAndResetChatInputs();
     resetCloudMutationState();
     if (FloatingIslandsEngine && FloatingIslandsEngine.dismissedJourneyIds) {
@@ -21002,6 +22191,14 @@
     getPendingWriteSummary,
     discardPendingWritesForUser,
     retryPendingWritesForUser
+  };
+
+  window.WayloLegacyImport = {
+    inspect: () => inspectLegacyMigrationData(window.__wayloActiveUserId),
+    hasEligibleData: () => hasEligibleLegacyData(window.__wayloActiveUserId),
+    openModal: openLegacyImportModal,
+    closeModal: closeLegacyImportModal,
+    deriveUuid: deriveLegacyUuid
   };
 
   window.WayloCloudTasks = {

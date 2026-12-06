@@ -354,6 +354,11 @@
 
               </button>
 
+              <button type="button" class="profile-menu-item" id="menuImportLegacyBtn" role="menuitem" style="display: none;">
+                <i data-lucide="download"></i>
+                <span>Import Previous Data</span>
+              </button>
+
               <button type="button" class="profile-menu-item text-danger" id="menuRemovePictureBtn" role="menuitem" style="display: none;">
 
                 <i data-lucide="trash-2"></i>
@@ -2202,6 +2207,34 @@
           <button type="button" class="btn btn-primary modal-btn-primary" id="pendingLogoutRetryBtn">Retry sync</button>
           <button type="button" class="btn btn-secondary modal-btn-secondary" id="pendingLogoutCancelBtn">Cancel logout</button>
           <button type="button" class="btn btn-danger modal-btn-danger" id="pendingLogoutDiscardBtn">Discard unsaved changes and sign out</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Legacy localStorage Data Import Modal -->
+    <div class="modal-backdrop" id="legacyImportModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="legacyImportModalTitle" aria-describedby="legacyImportWarningBox">
+      <div class="modal-card legacy-import-modal-card">
+        <div class="modal-header">
+          <div class="legacy-import-header-row">
+            <span class="legacy-import-icon-badge" aria-hidden="true"><i data-lucide="archive-restore"></i></span>
+            <h3 class="modal-title" id="legacyImportModalTitle">Import Previous Browser Data</h3>
+          </div>
+          <button type="button" class="modal-close-btn" id="closeLegacyImportModalBtn" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="legacy-import-body">
+          <div class="legacy-import-warning" id="legacyImportWarningBox" role="alert">
+            <i data-lucide="shield-alert"></i>
+            <p>Browser storage data is not tied to an account and may belong to another person who used this browser. Confirm these records are yours before importing. Existing cloud data and privacy settings will not be overwritten.</p>
+          </div>
+          <div class="legacy-import-categories" id="legacyImportCategoriesList">
+            <!-- Populated dynamically with eligible categories and record counts -->
+          </div>
+          <div class="legacy-import-status" id="legacyImportStatusBanner" role="status" aria-live="polite" hidden></div>
+        </div>
+        <div class="modal-actions legacy-import-actions">
+          <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelLegacyImportBtn">Cancel</button>
+          <button type="button" class="btn btn-secondary modal-btn-secondary" id="retryLegacyImportBtn" hidden>Retry Failed Records</button>
+          <button type="button" class="btn btn-primary modal-btn-primary" id="confirmLegacyImportBtn">Import Selected Data</button>
         </div>
       </div>
     </div>
