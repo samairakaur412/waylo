@@ -3712,7 +3712,7 @@
 
       state.habits.forEach(h => {
 
-        const streak = calculateHabitStreak(h, now);
+        const streak = getEffectiveHabitStreak(h, now);
 
         if (streak >= 3) {
 
@@ -12097,6 +12097,19 @@
 
    */
 
+  function getEffectiveHabitStreak(habit, referenceDate = new Date()) {
+    if (!habit) return 0;
+    const todayStr = DateUtils.getLocalDateString(referenceDate);
+    if (
+      Number.isFinite(habit.currentStreak) &&
+      habit.currentStreakDate === todayStr &&
+      habit.currentStreakFrequency === habit.frequency
+    ) {
+      return Math.max(0, Math.round(habit.currentStreak));
+    }
+    return calculateHabitStreak(habit, referenceDate);
+  }
+
   function calculateHabitStreak(habit, referenceDate = new Date()) {
 
     if (!Array.isArray(habit.completionHistory) || habit.completionHistory.length === 0) {
@@ -12365,7 +12378,7 @@
 
       const isScheduled = isHabitScheduledOnDate(habit, todayDate);
 
-      const streak = calculateHabitStreak(habit, todayDate);
+      const streak = getEffectiveHabitStreak(habit, todayDate);
 
       const longest = Math.max(habit.longestStreak || 0, streak, calculateLongestStreak(habit));
 
@@ -12434,6 +12447,10 @@
     const sessionEpoch = window.__wayloSessionEpoch || 0;
     const prevHistory = habit.completionHistory.slice();
     const prevLongestStreak = Math.max(0, Number(habit.longestStreak) || 0);
+    const prevCurrentStreak = Number.isFinite(habit.currentStreak) ? habit.currentStreak : undefined;
+    const prevCurrentStreakDate = habit.currentStreakDate;
+    const prevCurrentStreakFrequency = habit.currentStreakFrequency;
+    const prevUpdatedAt = habit.updatedAt || null;
     const prevJustRestarted = Boolean(habit.justRestarted);
 
     const myToggleSeq = ++cloudMutationSeq;
@@ -12445,11 +12462,14 @@
     const wasCompleted = prevHistory.includes(todayStr);
     const nextCompleted = !wasCompleted;
 
-    const streakBefore = calculateHabitStreak(habit, todayDate);
+    const streakBefore = getEffectiveHabitStreak(habit, todayDate);
 
     if (nextCompleted) {
-      habit.completionHistory = [...new Set([...prevHistory, todayStr])];
+      habit.completionHistory = [...new Set([...prevHistory, todayStr])].sort();
       const streakAfter = calculateHabitStreak(habit, todayDate);
+      habit.currentStreak = streakAfter;
+      habit.currentStreakDate = todayStr;
+      habit.currentStreakFrequency = habit.frequency;
       habit.longestStreak = Math.max(prevLongestStreak, streakAfter, calculateLongestStreak(habit));
       if (streakBefore === 0 && streakAfter === 1) {
         habit.justRestarted = true;
@@ -12460,24 +12480,33 @@
       habit.completionHistory = prevHistory.filter(d => d !== todayStr);
       delete habit.justRestarted;
       const streakAfter = calculateHabitStreak(habit, todayDate);
+      habit.currentStreak = streakAfter;
+      habit.currentStreakDate = todayStr;
+      habit.currentStreakFrequency = habit.frequency;
       habit.longestStreak = Math.max(prevLongestStreak, streakAfter, calculateLongestStreak(habit));
     }
-
-    const targetLongestStreak = Math.max(0, Number(habit.longestStreak) || 0);
 
     renderHabits();
     renderWeeklyAnalytics();
     evaluateNotifications();
 
-    const applyCompletionRevert = (revertLongestAlso = true) => {
+    const applyCompletionRevert = () => {
       if (!isSameUserSession(sessionEpoch, userId)) return;
       if (habitCompletionVersions.get(habitId) !== myToggleSeq) return;
       const liveHabit = state.habits.find(h => h.id === habitId);
       if (!liveHabit) return;
 
       liveHabit.completionHistory = prevHistory.slice();
-      if (revertLongestAlso) {
-        liveHabit.longestStreak = prevLongestStreak;
+      liveHabit.longestStreak = prevLongestStreak;
+      liveHabit.updatedAt = prevUpdatedAt;
+      if (prevCurrentStreak !== undefined) {
+        liveHabit.currentStreak = prevCurrentStreak;
+        liveHabit.currentStreakDate = prevCurrentStreakDate;
+        liveHabit.currentStreakFrequency = prevCurrentStreakFrequency;
+      } else {
+        delete liveHabit.currentStreak;
+        delete liveHabit.currentStreakDate;
+        delete liveHabit.currentStreakFrequency;
       }
       if (prevJustRestarted) {
         liveHabit.justRestarted = true;
@@ -12495,73 +12524,71 @@
         const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
         if (!dbCtx.ok) {
           if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
-            applyCompletionRevert(true);
+            applyCompletionRevert();
             handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not update habit completion in database. Changes reverted.');
           }
           return { ok: false };
         }
 
-        const { client } = dbCtx;
+        const { data, error } = await dbCtx.client.rpc('set_habit_completion', {
+          p_habit_id: habitId,
+          p_completed: nextCompleted,
+          p_completed_date: todayStr
+        });
 
-        if (nextCompleted) {
-          const { data: compData, error: compErr } = await client
-            .from('habit_completions')
-            .upsert(
-              {
-                user_id: userId,
-                habit_id: habitId,
-                completed_date: todayStr
-              },
-              { onConflict: 'habit_id,completed_date' }
-            )
-            .select('id, habit_id, completed_date')
-            .maybeSingle();
+        if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
 
-          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
-
-          if (compErr || !compData) {
-            console.warn('Habit completion upsert failed:', compErr ? compErr.message : 'Zero rows affected');
-            applyCompletionRevert(true);
-            showToast('Could not save habit completion in database. Changes reverted.', 'error');
-            return { ok: false };
-          }
-        } else {
-          const { data: delRows, error: delErr } = await client
-            .from('habit_completions')
-            .delete()
-            .eq('habit_id', habitId)
-            .eq('user_id', userId)
-            .eq('completed_date', todayStr)
-            .select('id');
-
-          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
-
-          if (delErr || !Array.isArray(delRows) || delRows.length === 0) {
-            console.warn('Habit completion delete failed:', delErr ? delErr.message : 'Zero rows deleted');
-            applyCompletionRevert(true);
-            showToast('Could not remove habit completion in database. Changes reverted.', 'error');
-            return { ok: false };
-          }
+        const rpcRow = Array.isArray(data) ? data[0] : data;
+        if (
+          error ||
+          !rpcRow ||
+          typeof rpcRow.completed !== 'boolean' ||
+          (rpcRow.habit_id && rpcRow.habit_id !== habitId)
+        ) {
+          console.warn('set_habit_completion RPC failed:', error ? error.message : 'Invalid RPC response');
+          applyCompletionRevert();
+          showToast('Could not update habit completion in database. Changes reverted.', 'error');
+          return { ok: false };
         }
 
-        if (targetLongestStreak !== prevLongestStreak) {
-          const { data: streakRow, error: streakErr } = await client
-            .from('habits')
-            .update({ longest_streak: targetLongestStreak })
-            .eq('id', habitId)
-            .eq('user_id', userId)
-            .select('id, longest_streak')
-            .maybeSingle();
-
-          if ((streakErr || !streakRow) && isSameUserSession(sessionEpoch, userId)) {
-            console.warn('Habit longest_streak update failed:', streakErr ? streakErr.message : 'Zero rows updated');
-            if (habitCompletionVersions.get(habitId) === myToggleSeq) {
-              const liveHabit = state.habits.find(h => h.id === habitId);
-              if (liveHabit) liveHabit.longestStreak = prevLongestStreak;
-              renderHabits();
-            }
-            showToast('Habit completion saved, but best streak could not be synced.', 'warning');
+        const liveHabit = state.habits.find(h => h.id === habitId);
+        if (liveHabit && habitCompletionVersions.get(habitId) === myToggleSeq) {
+          const confirmedCompleted = Boolean(rpcRow.completed);
+          const confirmedDate = rpcRow.completed_date
+            ? String(rpcRow.completed_date).slice(0, 10)
+            : todayStr;
+          const cleanHistory = Array.isArray(liveHabit.completionHistory)
+            ? liveHabit.completionHistory.filter(d => d && d !== confirmedDate)
+            : [];
+          if (confirmedCompleted) {
+            cleanHistory.push(confirmedDate);
           }
+          liveHabit.completionHistory = [...new Set(cleanHistory)].sort();
+
+          const confirmedCurrentStreak = Number.isFinite(Number(rpcRow.current_streak))
+            ? Math.max(0, Math.round(Number(rpcRow.current_streak)))
+            : calculateHabitStreak(liveHabit, todayDate);
+          const confirmedLongestStreak = Number.isFinite(Number(rpcRow.longest_streak))
+            ? Math.max(0, Math.round(Number(rpcRow.longest_streak)))
+            : prevLongestStreak;
+
+          liveHabit.currentStreak = confirmedCurrentStreak;
+          liveHabit.currentStreakDate = confirmedDate;
+          liveHabit.currentStreakFrequency = liveHabit.frequency;
+          liveHabit.longestStreak = confirmedLongestStreak;
+          if (rpcRow.updated_at) {
+            liveHabit.updatedAt = rpcRow.updated_at;
+          }
+
+          if (confirmedCompleted && streakBefore === 0 && confirmedCurrentStreak === 1) {
+            liveHabit.justRestarted = true;
+          } else {
+            delete liveHabit.justRestarted;
+          }
+
+          renderHabits();
+          renderWeeklyAnalytics();
+          evaluateNotifications();
         }
 
         return { ok: true };
@@ -14799,7 +14826,7 @@
           name: String(h.name || 'Unnamed Habit').slice(0, 200),
           category: String(h.category || 'wellness').slice(0, 50),
           frequency: String(h.frequency || 'daily').slice(0, 30),
-          streak_days: calculateHabitStreak(h, now),
+          streak_days: getEffectiveHabitStreak(h, now),
           longest_streak_days: typeof calculateLongestStreak === 'function' ? calculateLongestStreak(h) : 0,
           total_logged_days: hist.length,
           completed_today: hist.includes(todayStr),
