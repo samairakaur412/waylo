@@ -4501,6 +4501,7 @@
 
   let cloudWriteChain = Promise.resolve();
   const inFlightTaskToggleIds = new Set();
+  const inFlightHabitToggleIds = new Set();
   let cloudTasksReady = false;
   let cloudLoadState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
 
@@ -4508,6 +4509,9 @@
   const taskEditVersions = new Map();
   const taskCompletionVersions = new Map();
   const taskDeleteVersions = new Map();
+  const habitEditVersions = new Map();
+  const habitCompletionVersions = new Map();
+  const habitDeleteVersions = new Map();
   const journeyRenameVersions = new Map();
   const journeyCollapseVersions = new Map();
   const journeyDeleteVersions = new Map();
@@ -4518,9 +4522,13 @@
     cloudLoadState = 'idle';
     cloudTasksReady = false;
     inFlightTaskToggleIds.clear();
+    inFlightHabitToggleIds.clear();
     taskEditVersions.clear();
     taskCompletionVersions.clear();
     taskDeleteVersions.clear();
+    habitEditVersions.clear();
+    habitCompletionVersions.clear();
+    habitDeleteVersions.clear();
     journeyRenameVersions.clear();
     journeyCollapseVersions.clear();
     journeyDeleteVersions.clear();
@@ -4696,6 +4704,44 @@
     tasks = state.tasks;
     journeys = state.journeys;
     activeJourneyId = state.activeJourneyId;
+    habits = state.habits;
+  }
+
+  function normalizeHabitFrequency(freq) {
+    const raw = String(freq || 'daily').toLowerCase().trim();
+    if (raw === 'weekdays' || raw === 'weekends' || raw === 'daily') return raw;
+    return 'daily';
+  }
+
+  function mapDbHabitToApp(row, completionsByHabitId, fallbackIdx = 0) {
+    const historySet = completionsByHabitId && completionsByHabitId.get(row.id);
+    const completionHistory = historySet
+      ? Array.from(historySet).sort()
+      : [];
+    const mapped = {
+      id: row.id,
+      clientId: row.client_id || row.id,
+      name: String(row.name || 'Unnamed Habit'),
+      category: normalizeCategory(row.category),
+      frequency: normalizeHabitFrequency(row.frequency),
+      completionHistory,
+      longestStreak: Math.max(0, Number(row.longest_streak) || 0),
+      sortOrder: Number.isFinite(row.sort_order) ? row.sort_order : fallbackIdx,
+      createdAt: row.created_at || null
+    };
+    mapped.longestStreak = Math.max(
+      mapped.longestStreak,
+      calculateHabitStreak(mapped),
+      calculateLongestStreak(mapped)
+    );
+    return mapped;
+  }
+
+  function getNextHabitSortOrder() {
+    return (state.habits || []).reduce(
+      (max, h, idx) => Math.max(max, Number.isFinite(h.sortOrder) ? h.sortOrder : idx),
+      -1
+    ) + 1;
   }
 
   function applyQuickTasksCollapsedUi() {
@@ -4748,7 +4794,7 @@
 
     const { client } = dbCtx;
     try {
-      const [journeysRes, tasksRes, completionsRes, settingsRes] = await Promise.all([
+      const [journeysRes, tasksRes, completionsRes, settingsRes, habitsRes, habitCompletionsRes] = await Promise.all([
         client
           .from('journeys')
           .select('id, user_id, client_id, title, is_collapsed, sort_order, created_at')
@@ -4770,17 +4816,34 @@
           .from('user_settings')
           .select('user_id, active_journey_id, quick_tasks_collapsed, ai_personalization_enabled')
           .eq('user_id', userId)
-          .maybeSingle()
+          .maybeSingle(),
+        client
+          .from('habits')
+          .select('id, user_id, client_id, name, category, frequency, longest_streak, sort_order, created_at')
+          .eq('user_id', userId)
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: true }),
+        client
+          .from('habit_completions')
+          .select('id, user_id, habit_id, completed_date, created_at')
+          .eq('user_id', userId)
+          .order('completed_date', { ascending: true })
       ]);
 
       if (!isSameUserSession(sessionEpoch, userId)) return;
 
-      const loadError = journeysRes.error || tasksRes.error || completionsRes.error || settingsRes.error;
+      const loadError =
+        journeysRes.error ||
+        tasksRes.error ||
+        completionsRes.error ||
+        settingsRes.error ||
+        habitsRes.error ||
+        habitCompletionsRes.error;
       if (loadError) {
-        console.warn('Supabase Tasks/Journeys load error:', loadError.message || loadError);
+        console.warn('Supabase workspace load error:', loadError.message || loadError);
         cloudTasksReady = false;
         cloudLoadState = 'error';
-        showToast('Could not load tasks and journeys from database.', 'error');
+        showToast('Could not load tasks, journeys, and habits from database.', 'error');
         return;
       }
 
@@ -4791,6 +4854,19 @@
       const mappedCompletions = (Array.isArray(completionsRes.data) ? completionsRes.data : [])
         .map(mapDbCompletionToApp);
       const settingsRow = settingsRes.data || null;
+
+      const completionsByHabitId = new Map();
+      (Array.isArray(habitCompletionsRes.data) ? habitCompletionsRes.data : []).forEach(row => {
+        if (!row || !row.habit_id) return;
+        const cleanDate = normalizeDeadlineDate(row.completed_date);
+        if (!cleanDate) return;
+        if (!completionsByHabitId.has(row.habit_id)) {
+          completionsByHabitId.set(row.habit_id, new Set());
+        }
+        completionsByHabitId.get(row.habit_id).add(cleanDate);
+      });
+      const mappedHabits = (Array.isArray(habitsRes.data) ? habitsRes.data : [])
+        .map((row, idx) => mapDbHabitToApp(row, completionsByHabitId, idx));
 
       let resolvedActiveJourneyId = null;
       if (
@@ -4805,6 +4881,7 @@
 
       state.journeys = mappedJourneys;
       state.tasks = mappedTasks;
+      state.habits = mappedHabits;
       state.activeJourneyId = resolvedActiveJourneyId;
       state.quickTasksCollapsed = Boolean(settingsRow && settingsRow.quick_tasks_collapsed);
       if (settingsRow && typeof settingsRow.ai_personalization_enabled === 'boolean') {
@@ -4823,6 +4900,7 @@
 
       applyQuickTasksCollapsedUi();
       renderTasks(true);
+      renderHabits();
       renderWeeklyAnalytics();
       updateJourneyProgress(false);
       evaluateNotifications();
@@ -10402,125 +10480,267 @@
 
 
   function handleHabitToggle(habitId) {
-
     const habit = state.habits.find(h => h.id === habitId);
-
     if (!habit) return;
-
-
+    if (inFlightHabitToggleIds.has(habitId)) return;
+    if (!ensureCloudReadyForMutation()) return;
 
     if (!Array.isArray(habit.completionHistory)) {
-
       habit.completionHistory = [];
-
     }
 
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const prevHistory = habit.completionHistory.slice();
+    const prevLongestStreak = Math.max(0, Number(habit.longestStreak) || 0);
+    const prevJustRestarted = Boolean(habit.justRestarted);
 
+    const myToggleSeq = ++cloudMutationSeq;
+    habitCompletionVersions.set(habitId, myToggleSeq);
 
     const todayDate = new Date();
-
     todayDate.setHours(0, 0, 0, 0);
-
     const todayStr = DateUtils.getLocalDateString(todayDate);
-
-    const isCompleted = habit.completionHistory.includes(todayStr);
-
-
-
-    // Calculate current streak before toggle
+    const wasCompleted = prevHistory.includes(todayStr);
+    const nextCompleted = !wasCompleted;
 
     const streakBefore = calculateHabitStreak(habit, todayDate);
 
-
-
-    if (!isCompleted) {
-
-      // Mark completed today
-
-      habit.completionHistory = [...new Set([...habit.completionHistory, todayStr])];
-
+    if (nextCompleted) {
+      habit.completionHistory = [...new Set([...prevHistory, todayStr])];
       const streakAfter = calculateHabitStreak(habit, todayDate);
-
-      habit.longestStreak = Math.max(habit.longestStreak || 0, streakAfter, calculateLongestStreak(habit));
-
-
-
-      // Inline encouraging streak tag on habit card
-
+      habit.longestStreak = Math.max(prevLongestStreak, streakAfter, calculateLongestStreak(habit));
       if (streakBefore === 0 && streakAfter === 1) {
-
         habit.justRestarted = true;
-
       } else {
-
         delete habit.justRestarted;
-
       }
-
     } else {
-
-      // Uncheck habit: recalculate dynamically without negative warning
-
-      habit.completionHistory = habit.completionHistory.filter(d => d !== todayStr);
-
+      habit.completionHistory = prevHistory.filter(d => d !== todayStr);
       delete habit.justRestarted;
-
       const streakAfter = calculateHabitStreak(habit, todayDate);
-
-      habit.longestStreak = Math.max(habit.longestStreak || 0, streakAfter, calculateLongestStreak(habit));
-
+      habit.longestStreak = Math.max(prevLongestStreak, streakAfter, calculateLongestStreak(habit));
     }
 
-
-
-    saveData(STORAGE_KEYS.HABITS, state.habits);
+    const targetLongestStreak = Math.max(0, Number(habit.longestStreak) || 0);
 
     renderHabits();
-
     renderWeeklyAnalytics();
-
     evaluateNotifications();
 
-  }
+    const applyCompletionRevert = (revertLongestAlso = true) => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (habitCompletionVersions.get(habitId) !== myToggleSeq) return;
+      const liveHabit = state.habits.find(h => h.id === habitId);
+      if (!liveHabit) return;
 
-
-
-  function addNewHabit(name, category = 'fitness', frequency = 'daily') {
-
-    if (!name || !name.trim()) return;
-
-
-
-    const newHabit = {
-
-      id: 'habit-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-
-      name: name.trim(),
-
-      category: normalizeCategory(category),
-
-      frequency: frequency || 'daily',
-
-      completionHistory: [],
-
-      longestStreak: 0
-
+      liveHabit.completionHistory = prevHistory.slice();
+      if (revertLongestAlso) {
+        liveHabit.longestStreak = prevLongestStreak;
+      }
+      if (prevJustRestarted) {
+        liveHabit.justRestarted = true;
+      } else {
+        delete liveHabit.justRestarted;
+      }
+      renderHabits();
+      renderWeeklyAnalytics();
+      evaluateNotifications();
     };
 
+    inFlightHabitToggleIds.add(habitId);
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      try {
+        const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+        if (!dbCtx.ok) {
+          if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+            applyCompletionRevert(true);
+            handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not update habit completion in database. Changes reverted.');
+          }
+          return { ok: false };
+        }
 
+        const { client } = dbCtx;
 
-    state.habits.push(newHabit);
+        if (nextCompleted) {
+          const { data: compData, error: compErr } = await client
+            .from('habit_completions')
+            .upsert(
+              {
+                user_id: userId,
+                habit_id: habitId,
+                completed_date: todayStr
+              },
+              { onConflict: 'habit_id,completed_date' }
+            )
+            .select('id, habit_id, completed_date')
+            .maybeSingle();
 
-    saveData(STORAGE_KEYS.HABITS, state.habits);
+          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
 
-    renderHabits();
+          if (compErr || !compData) {
+            console.warn('Habit completion upsert failed:', compErr ? compErr.message : 'Zero rows affected');
+            applyCompletionRevert(true);
+            showToast('Could not save habit completion in database. Changes reverted.', 'error');
+            return { ok: false };
+          }
+        } else {
+          const { data: delRows, error: delErr } = await client
+            .from('habit_completions')
+            .delete()
+            .eq('habit_id', habitId)
+            .eq('user_id', userId)
+            .eq('completed_date', todayStr)
+            .select('id');
 
-    renderWeeklyAnalytics();
+          if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
 
+          if (delErr || !Array.isArray(delRows) || delRows.length === 0) {
+            console.warn('Habit completion delete failed:', delErr ? delErr.message : 'Zero rows deleted');
+            applyCompletionRevert(true);
+            showToast('Could not remove habit completion in database. Changes reverted.', 'error');
+            return { ok: false };
+          }
+        }
 
+        if (targetLongestStreak !== prevLongestStreak) {
+          const { data: streakRow, error: streakErr } = await client
+            .from('habits')
+            .update({ longest_streak: targetLongestStreak })
+            .eq('id', habitId)
+            .eq('user_id', userId)
+            .select('id, longest_streak')
+            .maybeSingle();
+
+          if ((streakErr || !streakRow) && isSameUserSession(sessionEpoch, userId)) {
+            console.warn('Habit longest_streak update failed:', streakErr ? streakErr.message : 'Zero rows updated');
+            if (habitCompletionVersions.get(habitId) === myToggleSeq) {
+              const liveHabit = state.habits.find(h => h.id === habitId);
+              if (liveHabit) liveHabit.longestStreak = prevLongestStreak;
+              renderHabits();
+            }
+            showToast('Habit completion saved, but best streak could not be synced.', 'warning');
+          }
+        }
+
+        return { ok: true };
+      } finally {
+        if (isSameUserSession(sessionEpoch, userId)) {
+          inFlightHabitToggleIds.delete(habitId);
+        }
+      }
+    });
   }
 
+  function createHabitsBatch(items) {
+    if (!Array.isArray(items) || items.length === 0) return null;
+    if (!ensureCloudReadyForMutation()) return null;
 
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    let nextSortOrder = getNextHabitSortOrder();
+
+    const createdHabits = [];
+    items.forEach(item => {
+      const cleanName = item && item.name ? String(item.name).trim() : '';
+      if (!cleanName) return;
+      const newId = generateUuid();
+      const newHabit = {
+        id: newId,
+        clientId: newId,
+        name: cleanName,
+        category: normalizeCategory(item.category),
+        frequency: normalizeHabitFrequency(item.frequency),
+        completionHistory: [],
+        longestStreak: 0,
+        sortOrder: nextSortOrder++
+      };
+      state.habits.push(newHabit);
+      createdHabits.push(newHabit);
+    });
+
+    if (createdHabits.length === 0) return null;
+
+    syncGlobalTaskAliases();
+    renderHabits();
+    renderWeeklyAnalytics();
+
+    const createdIds = new Set(createdHabits.map(h => h.id));
+
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      state.habits = state.habits.filter(h => !createdIds.has(h.id));
+      syncGlobalTaskAliases();
+      renderHabits();
+      renderWeeklyAnalytics();
+    };
+
+    const payload = createdHabits.map(h => ({
+      id: h.id,
+      user_id: userId,
+      client_id: h.clientId,
+      name: h.name,
+      category: h.category,
+      frequency: h.frequency,
+      longest_streak: 0,
+      sort_order: h.sortOrder
+    }));
+
+    const persistPromise = enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save habits to database. Changes reverted.');
+        }
+        return { ok: false, reason: dbCtx.reason };
+      }
+
+      const { data: insertedRows, error: insertErr } = await dbCtx.client
+        .from('habits')
+        .insert(payload)
+        .select('id, created_at');
+
+      if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+
+      const allInserted = !insertErr && Array.isArray(insertedRows) && insertedRows.length === payload.length;
+      if (!allInserted) {
+        console.warn('Habit insert failed:', insertErr ? insertErr.message : 'Incomplete habit insert');
+
+        if (Array.isArray(insertedRows) && insertedRows.length > 0) {
+          // Best-effort cleanup if multi-row insert partially succeeded
+          for (const row of insertedRows) {
+            await dbCtx.client.from('habits').delete().eq('id', row.id).eq('user_id', userId).select('id');
+          }
+        }
+
+        if (isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          showToast(
+            createdHabits.length > 1
+              ? 'Could not save habits to database. Changes reverted.'
+              : 'Could not save habit to database. Changes reverted.',
+            'error'
+          );
+        }
+        return { ok: false, reason: 'habit_insert_failed' };
+      }
+
+      insertedRows.forEach(row => {
+        const liveHabit = state.habits.find(h => h.id === row.id);
+        if (liveHabit && row.created_at) liveHabit.createdAt = row.created_at;
+      });
+      return { ok: true, habits: createdHabits };
+    });
+
+    return { habits: createdHabits, persistPromise };
+  }
+
+  function addNewHabit(name, category = 'fitness', frequency = 'daily') {
+    if (!name || !name.trim()) return null;
+    const res = createHabitsBatch([{ name: name.trim(), category, frequency }]);
+    return res && res.habits && res.habits[0] ? res.habits[0] : null;
+  }
 
   function openEditHabitModal(habitId = null) {
     if (!dom.habitModal) return;
@@ -10570,58 +10790,147 @@
   function saveEditedHabit() {
     const id = dom.modalHabitId ? dom.modalHabitId.value.trim() : '';
     const name = dom.modalHabitName ? dom.modalHabitName.value.trim() : '';
-    if (!name) return;
+    if (!name) return false;
+    if (!ensureCloudReadyForMutation()) return false;
 
     const cat = normalizeCategory(dom.modalHabitCategory ? dom.modalHabitCategory.value : 'wellness');
-    const freq = (dom.modalHabitFrequency && dom.modalHabitFrequency.value) || 'daily';
+    const freq = normalizeHabitFrequency(dom.modalHabitFrequency ? dom.modalHabitFrequency.value : 'daily');
 
     if (id) {
       const habit = state.habits.find(h => h.id === id);
       if (habit) {
+        const userId = window.__wayloActiveUserId;
+        const sessionEpoch = window.__wayloSessionEpoch || 0;
+        const prevFields = {
+          name: habit.name,
+          category: habit.category,
+          frequency: habit.frequency
+        };
+        const myEditSeq = ++cloudMutationSeq;
+        habitEditVersions.set(id, myEditSeq);
+
         habit.name = name;
         habit.category = cat;
         habit.frequency = freq;
-        saveData(STORAGE_KEYS.HABITS, state.habits);
         renderHabits();
         renderWeeklyAnalytics();
         closeHabitModal();
-        return;
+
+        const applyRevert = () => {
+          if (!isSameUserSession(sessionEpoch, userId)) return;
+          if (habitEditVersions.get(id) !== myEditSeq) return;
+          const liveHabit = state.habits.find(h => h.id === id);
+          if (liveHabit) {
+            Object.assign(liveHabit, prevFields);
+          }
+          renderHabits();
+          renderWeeklyAnalytics();
+        };
+
+        enqueueCloudWrite(sessionEpoch, userId, async () => {
+          const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+          if (!dbCtx.ok) {
+            if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+              applyRevert();
+              handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not update habit in database. Changes reverted.');
+            }
+            return { ok: false };
+          }
+
+          const { data, error } = await dbCtx.client
+            .from('habits')
+            .update({
+              name,
+              category: cat,
+              frequency: freq
+            })
+            .eq('id', id)
+            .eq('user_id', userId)
+            .select('id')
+            .maybeSingle();
+
+          if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+            console.warn('Habit update failed:', error ? error.message : 'Zero rows updated');
+            applyRevert();
+            showToast('Could not update habit in database. Changes reverted.', 'error');
+            return { ok: false };
+          }
+          return { ok: true };
+        });
+
+        return true;
       }
     }
 
-    addNewHabit(name, cat, freq);
-    closeHabitModal();
+    const created = addNewHabit(name, cat, freq);
+    if (created) {
+      closeHabitModal();
+      return true;
+    }
+    return false;
   }
 
-
-
-
-
-
-
   function handleHabitDelete(habitId) {
+    const habitIdx = state.habits.findIndex(h => h.id === habitId);
+    if (habitIdx === -1) return;
+    if (!ensureCloudReadyForMutation()) return;
 
+    const rawHabit = state.habits[habitIdx];
+    const habitSnapshot = {
+      ...rawHabit,
+      completionHistory: Array.isArray(rawHabit.completionHistory) ? rawHabit.completionHistory.slice() : []
+    };
 
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const myDelSeq = ++cloudMutationSeq;
+    habitDeleteVersions.set(habitId, myDelSeq);
 
     state.habits = state.habits.filter(h => h.id !== habitId);
-
-
-
-    saveData(STORAGE_KEYS.HABITS, state.habits);
-
-
+    syncGlobalTaskAliases();
 
     renderHabits();
-
-
-
     renderWeeklyAnalytics();
+    evaluateNotifications();
 
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (habitDeleteVersions.get(habitId) !== myDelSeq) return;
+      if (!state.habits.some(h => h.id === habitSnapshot.id)) {
+        const insertAt = Math.min(Math.max(habitIdx, 0), state.habits.length);
+        state.habits.splice(insertAt, 0, habitSnapshot);
+      }
+      syncGlobalTaskAliases();
+      renderHabits();
+      renderWeeklyAnalytics();
+      evaluateNotifications();
+    };
 
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not delete habit from database. Changes reverted.');
+        }
+        return { ok: false };
+      }
 
+      const { data: delRows, error } = await dbCtx.client
+        .from('habits')
+        .delete()
+        .eq('id', habitId)
+        .eq('user_id', userId)
+        .select('id');
 
-
-
+      if ((error || !Array.isArray(delRows) || delRows.length === 0) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Habit delete failed:', error ? error.message : 'Zero rows deleted');
+        applyRevert();
+        showToast('Could not delete habit from database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+      return { ok: true };
+    });
   }
 
 
@@ -10646,7 +10955,9 @@
 
   window.handleHabitToggle = handleHabitToggle;
 
-  window.saveHabitData = () => saveData(STORAGE_KEYS.HABITS, state.habits);
+  window.addNewHabit = addNewHabit;
+  window.openAiHabitPreviewModal = openAiHabitPreviewModal;
+  window.saveHabitData = () => {};
 
 
 
@@ -11936,143 +12247,75 @@
 
 
 
-  function saveConfirmedAiHabits() {
-
+  async function saveConfirmedAiHabits() {
     if (isSavingHabits) return;
-
     if (!currentPreviewHabitPlan) return;
 
-
-
     const rows = dom.aiHabitPreviewList ? dom.aiHabitPreviewList.querySelectorAll('.ai-preview-habit-row') : [];
-
     const validHabits = [];
 
-
-
     rows.forEach(row => {
-
       const nameInput = row.querySelector('.ai-preview-habit-name-input');
-
       const catSelect = row.querySelector('.ai-preview-habit-cat-select');
-
       const freqSelect = row.querySelector('.ai-preview-habit-freq-select');
 
-
-
       const name = nameInput ? nameInput.value.trim() : '';
-
       if (name) {
-
         validHabits.push({
-
           name: name,
-
           category: normalizeCategory(catSelect ? catSelect.value : 'wellness'),
-
-          frequency: freqSelect ? freqSelect.value : 'daily'
-
+          frequency: normalizeHabitFrequency(freqSelect ? freqSelect.value : 'daily')
         });
-
       }
-
     });
 
-
-
     if (validHabits.length === 0) {
-
       showToast('Please add at least one habit name', 'warning');
-
       return;
-
     }
 
+    if (!ensureCloudReadyForMutation()) return;
 
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
 
     isSavingHabits = true;
-
     if (dom.confirmAiHabitSaveBtn) {
-
       dom.confirmAiHabitSaveBtn.disabled = true;
-
       dom.confirmAiHabitSaveBtn.textContent = 'Adding...';
-
     }
 
-
-
     try {
+      const created = createHabitsBatch(validHabits);
+      if (!created || !created.habits || created.habits.length === 0) return;
 
-      validHabits.forEach((h, idx) => {
+      const outcome = created.persistPromise ? await created.persistPromise : { ok: false };
+      if (!isSameUserSession(sessionEpoch, userId)) return;
 
-        const newHabit = {
-
-          id: 'habit-' + Date.now() + '-' + idx + '-' + Math.floor(Math.random() * 1000),
-
-          name: h.name,
-
-          category: h.category,
-
-          frequency: h.frequency,
-
-          completionHistory: [],
-
-          longestStreak: 0
-
-        };
-
-        state.habits.push(newHabit);
-
-      });
-
-
-
-      saveData(STORAGE_KEYS.HABITS, state.habits);
-
-      renderHabits();
-
-      renderWeeklyAnalytics();
-
-
+      if (!outcome || !outcome.ok) {
+        return;
+      }
 
       closeAiHabitPreviewModal();
 
-
-
-
       appendChatMessage('bot', `<p>🌿 Added <strong>${validHabits.length} habit${validHabits.length > 1 ? 's' : ''}</strong> to your Daily Habits checklist!</p>`);
 
-
-
       const habitsCard = document.getElementById('habitsCard');
-
       if (habitsCard) {
-
         habitsCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-
       }
-
     } catch (err) {
-
       console.error('Error saving AI habits:', err);
-
-      showToast('Error saving habits', 'error');
-
-    } finally {
-
-      isSavingHabits = false;
-
-      if (dom.confirmAiHabitSaveBtn) {
-
-        dom.confirmAiHabitSaveBtn.disabled = false;
-
-        dom.confirmAiHabitSaveBtn.textContent = 'Add to Habits';
-
+      if (isSameUserSession(sessionEpoch, userId)) {
+        showToast('Error saving habits', 'error');
       }
-
+    } finally {
+      isSavingHabits = false;
+      if (dom.confirmAiHabitSaveBtn) {
+        dom.confirmAiHabitSaveBtn.disabled = false;
+        dom.confirmAiHabitSaveBtn.textContent = 'Add to Habits';
+      }
     }
-
   }
 
 
@@ -13990,13 +14233,10 @@
 
 
 
-        addNewHabit(name, cat, freq);
-
-
+        const createdHabit = addNewHabit(name, cat, freq);
+        if (!createdHabit) return;
 
         habitImportBtn.textContent = 'Added ✓';
-
-
 
         habitImportBtn.disabled = true;
 
@@ -14163,85 +14403,38 @@
 
 
       if (bulkAddHabits && !bulkAddHabits.disabled) {
-
-
+        if (!ensureCloudReadyForMutation()) return;
 
         const parent = bulkAddHabits.closest('.ai-steps-container');
-
-
-
         const cards = parent.querySelectorAll('.ai-habit-card');
-
-
-
-        let count = 0;
-
-
+        const itemsToCreate = [];
+        const matchedButtons = [];
 
         cards.forEach(card => {
-
-
-
           const btn = card.querySelector('.ai-habit-import-btn');
-
-
-
           if (btn && !btn.disabled) {
-
-
-
             const input = card.querySelector('.ai-step-title-input');
-
-
-
             const name = input ? input.value.trim() : 'Habit';
-
-
-
             const cat = btn.dataset.cat || 'fitness';
-
-
-
             const freq = btn.dataset.freq || 'daily';
-
-
-
-            addNewHabit(name, cat, freq);
-
-
-
-            btn.textContent = 'Added ✓';
-
-
-
-            btn.disabled = true;
-
-
-
-            count++;
-
-
-
+            itemsToCreate.push({ name, category: cat, frequency: freq });
+            matchedButtons.push(btn);
           }
-
-
-
         });
 
+        if (itemsToCreate.length > 0) {
+          const created = createHabitsBatch(itemsToCreate);
+          if (!created) return;
+          matchedButtons.forEach(btn => {
+            btn.textContent = 'Added ✓';
+            btn.disabled = true;
+          });
+        }
 
-
+        const count = itemsToCreate.length;
         bulkAddHabits.textContent = `All ${count} Habits Added ✓`;
-
-
-
         bulkAddHabits.disabled = true;
-
-
-
         return;
-
-
-
       }
 
 
@@ -16669,10 +16862,12 @@
       const freq = (dom.quickHabitFrequency && dom.quickHabitFrequency.value) || 'daily';
 
       if (name) {
-        addNewHabit(name, cat, freq);
-        dom.quickHabitInput.value = '';
-        if (dom.quickHabitInlineForm) {
-          dom.quickHabitInlineForm.classList.remove('active');
+        const created = addNewHabit(name, cat, freq);
+        if (created) {
+          dom.quickHabitInput.value = '';
+          if (dom.quickHabitInlineForm) {
+            dom.quickHabitInlineForm.classList.remove('active');
+          }
         }
       } else {
         if (dom.quickHabitInlineForm) {
@@ -18619,20 +18814,12 @@
   }
 
   function hydrateWorkspaceFromScopedStorage(defaultDisplayName = null, dbAiPersonalizationEnabled = false) {
-    // Tasks, Journeys, activeJourneyId, quickTasksCollapsed, and taskCompletions
+    // Tasks, Journeys, Habits, activeJourneyId, quickTasksCollapsed, and completions
     // are loaded authoritatively from Supabase after login (never overwritten by local defaults).
     const nextTasks = [];
     const nextJourneys = [];
     const nextActiveJourneyId = null;
-
-    const rawHabits = loadData(STORAGE_KEYS.HABITS, JSON.parse(JSON.stringify(DEFAULT_HABITS)));
-    const nextHabits = (Array.isArray(rawHabits) ? rawHabits : []).map(h => ({
-      ...h,
-      category: normalizeCategory(h.category),
-      frequency: h.frequency || 'daily',
-      completionHistory: Array.isArray(h.completionHistory) ? h.completionHistory : []
-    }));
-    saveData(STORAGE_KEYS.HABITS, nextHabits);
+    const nextHabits = [];
 
     const nextAnalytics = loadData(STORAGE_KEYS.ANALYTICS, { focusSessions: JSON.parse(JSON.stringify(DEFAULT_ANALYTICS.focusSessions || [])), taskCompletions: [] });
     if (!Array.isArray(nextAnalytics.focusSessions)) nextAnalytics.focusSessions = [];
@@ -18769,6 +18956,8 @@
     syncFromCloud: () => syncTasksAndJourneysFromSupabase(window.__wayloActiveUserId, window.__wayloSessionEpoch || 0),
     flushWrites: () => cloudWriteChain
   };
+
+  window.WayloCloudHabits = window.WayloCloudTasks;
 
   function init() {
 
