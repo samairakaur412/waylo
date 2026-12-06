@@ -18,6 +18,7 @@ from google import genai
 from google.genai import errors, types
 from google.genai.types import HttpOptions, HttpRetryOptions, GenerateContentConfig
 
+from rate_limiter import enforce_ai_rate_limit, enforce_global_gemini_quota
 from supabase_auth import AuthenticatedUser, get_current_user
 from supabase_config import check_supabase_connectivity, get_public_supabase_config
 
@@ -68,6 +69,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization"],
+    expose_headers=["Retry-After"],
 )
 # ----------------------------------
 # 4. Health check endpoint
@@ -503,7 +505,11 @@ def _classify_gemini_error(exc: Exception) -> tuple[bool, int, str]:
 
     return False, 500, "An unexpected server error occurred."
 
-def _run_with_gemini_retry(fn, deadline_monotonic: float | None = None):
+def _run_with_gemini_retry(
+    fn,
+    deadline_monotonic: float | None = None,
+    consume_global_on_first: bool = False,
+):
     if deadline_monotonic is None:
         deadline_monotonic = time.monotonic() + BACKEND_REQUEST_DEADLINE_SEC
 
@@ -518,6 +524,8 @@ def _run_with_gemini_retry(fn, deadline_monotonic: float | None = None):
                 status_code=503,
                 detail="Waylo is temporarily unavailable. Please try again."
             )
+        if attempt > 0 or consume_global_on_first:
+            enforce_global_gemini_quota()
         try:
             return fn()
         except HTTPException:
@@ -673,6 +681,8 @@ def chat(
     request: ChatRequest,
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ):
+    enforce_ai_rate_limit("chat", current_user.user_id)
+
     if request.dashboard_permission_enabled is False:
         permission_enabled = False
         effective_dashboard_context = None
@@ -1098,6 +1108,8 @@ def generate_journey(
     request: JourneyGenerateRequest,
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ):
+    enforce_ai_rate_limit("journey", current_user.user_id)
+
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
@@ -1109,6 +1121,7 @@ def generate_journey(
     try:
         request_deadline = time.monotonic() + BACKEND_REQUEST_DEADLINE_SEC
         with _create_gemini_client(api_key) as client:
+            used_context_call = is_generic_quick_action(request.goal) and bool(request.history)
             resolved_goal = resolve_context_goal(
                 client, request.history, request.goal, "Break Down a Goal",
                 deadline_monotonic=request_deadline,
@@ -1161,6 +1174,7 @@ def generate_journey(
                     )
                 ),
                 deadline_monotonic=request_deadline,
+                consume_global_on_first=used_context_call,
             )
 
             if not response.text:
@@ -1197,6 +1211,7 @@ def generate_journey(
                         )
                     ),
                     deadline_monotonic=request_deadline,
+                    consume_global_on_first=True,
                 )
                 if repair_resp.text:
                     plan = InternalJourneyPlan.model_validate_json(repair_resp.text)
@@ -1316,6 +1331,8 @@ def generate_habits(
     request: HabitGenerateRequest,
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ):
+    enforce_ai_rate_limit("habits", current_user.user_id)
+
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
@@ -1328,6 +1345,7 @@ def generate_habits(
         request_deadline = time.monotonic() + BACKEND_REQUEST_DEADLINE_SEC
         with _create_gemini_client(api_key) as client:
             desired_count = request.count if request.count and 1 <= request.count <= 10 else 3
+            used_context_call = is_generic_quick_action(request.goal) and bool(request.history)
             resolved_goal = resolve_context_goal(
                 client, request.history, request.goal, "Suggest Habits",
                 deadline_monotonic=request_deadline,
@@ -1379,6 +1397,7 @@ def generate_habits(
                     )
                 ),
                 deadline_monotonic=request_deadline,
+                consume_global_on_first=used_context_call,
             )
 
             if not response.text:
@@ -1408,6 +1427,7 @@ def generate_habits(
                         )
                     ),
                     deadline_monotonic=request_deadline,
+                    consume_global_on_first=True,
                 )
                 if repair_resp.text:
                     data = HabitGenerateResponse.model_validate_json(repair_resp.text)

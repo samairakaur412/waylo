@@ -16039,6 +16039,95 @@
 
   const AI_REQUEST_TIMEOUT_MS = 60000;  // Must exceed backend bounded deadline (40s) + final attempt timeout (15s)
   const DEFAULT_AI_UNAVAILABLE_TEXT = 'Waylo is temporarily unavailable. Please try again.';
+  const aiRateLimitCooldowns = new Map(); // Keyed by `${userId}:${scope}` ('chat'|'journey'|'habits'|'daily'|'global')
+
+  function getAiEndpointScopeFromUrl(endpoint) {
+    const raw = String(endpoint || '').toLowerCase();
+    if (raw.includes('/api/habits/generate')) return 'habits';
+    if (raw.includes('/api/journeys/generate')) return 'journey';
+    return 'chat';
+  }
+
+  function getAiEndpointScopeForPrompt(promptText) {
+    if (isHabitIntent(promptText)) return 'habits';
+    if (isJourneyIntent(promptText)) return 'journey';
+    return 'chat';
+  }
+
+  function parseRetryAfterSeconds(res) {
+    if (!res || !res.headers || typeof res.headers.get !== 'function') return 30;
+    const raw = String(res.headers.get('Retry-After') || '').trim();
+    if (!raw) return 30;
+    if (/^\d+$/.test(raw)) {
+      return Math.max(1, Math.min(86400, parseInt(raw, 10)));
+    }
+    const parsedDateMs = Date.parse(raw);
+    if (Number.isFinite(parsedDateMs)) {
+      return Math.max(1, Math.min(86400, Math.ceil((parsedDateMs - Date.now()) / 1000)));
+    }
+    return 30;
+  }
+
+  function formatFriendlyAiRateLimitMessage(retryAfterSec, serverDetail = null) {
+    if (
+      typeof serverDetail === 'string' &&
+      serverDetail.trim() &&
+      serverDetail.length <= 200 &&
+      !/\b(traceback|exception|api[_\s-]?key|service_role|jwt|bearer|token)\b/i.test(serverDetail)
+    ) {
+      return serverDetail.trim();
+    }
+    const secs = Math.max(1, Math.round(Number(retryAfterSec) || 30));
+    if (secs < 60) {
+      return `You've reached the AI request limit. Please wait ${secs} second${secs === 1 ? '' : 's'} and try again.`;
+    }
+    const mins = Math.max(1, Math.ceil(secs / 60));
+    return `You've reached the AI request limit. Please try again in about ${mins} minute${mins === 1 ? '' : 's'}.`;
+  }
+
+  function getActiveAiRateLimitCooldown(userId, endpointScope) {
+    const cleanUid = typeof userId === 'string' ? userId.trim() : '';
+    if (!cleanUid) return null;
+    const now = Date.now();
+    const scopesToCheck = ['global', 'daily', endpointScope || 'chat'];
+    let blocking = null;
+    for (const sc of scopesToCheck) {
+      const key = `${cleanUid}:${sc}`;
+      const entry = aiRateLimitCooldowns.get(key);
+      if (!entry) continue;
+      if (now >= entry.untilMs) {
+        aiRateLimitCooldowns.delete(key);
+        continue;
+      }
+      if (!blocking || entry.untilMs > blocking.untilMs) {
+        blocking = entry;
+      }
+    }
+    if (!blocking) return null;
+    const remainingSec = Math.max(1, Math.ceil((blocking.untilMs - now) / 1000));
+    return {
+      active: true,
+      remainingSec,
+      message: formatFriendlyAiRateLimitMessage(remainingSec, null)
+    };
+  }
+
+  function recordAiRateLimitCooldown(userId, endpointScope, retryAfterSec, message) {
+    const cleanUid = typeof userId === 'string' ? userId.trim() : '';
+    if (!cleanUid) return;
+    const lowerMsg = String(message || '').toLowerCase();
+    let targetScope = endpointScope || 'chat';
+    if (lowerMsg.includes('daily ai limit')) {
+      targetScope = 'daily';
+    } else if (lowerMsg.includes('high demand')) {
+      targetScope = 'global';
+    }
+    const secs = Math.max(1, Math.min(86400, Math.round(Number(retryAfterSec) || 30)));
+    aiRateLimitCooldowns.set(`${cleanUid}:${targetScope}`, {
+      untilMs: Date.now() + secs * 1000,
+      message: String(message || '')
+    });
+  }
 
   function buildAiErrorRowHtml(retryRequestId, errorText) {
     const safeText = escapeHtml(errorText || DEFAULT_AI_UNAVAILABLE_TEXT);
@@ -16137,6 +16226,18 @@
       throw makeAbortFlagError('isSessionChanged');
     }
 
+    const endpointScope = getAiEndpointScopeFromUrl(endpoint);
+    const activeCooldown = getActiveAiRateLimitCooldown(expectedUserId, endpointScope);
+    if (activeCooldown) {
+      showToast(activeCooldown.message, 'warning');
+      const err = new Error(activeCooldown.message);
+      err.userMessage = activeCooldown.message;
+      err.isRateLimited = true;
+      err.statusCode = 429;
+      err.retryAfterSeconds = activeCooldown.remainingSec;
+      throw err;
+    }
+
     const startMs = Date.now();
     let accessToken = await getToken(false);
     if (!isSameActiveSession()) {
@@ -16175,6 +16276,26 @@
       }
 
       if (!res.ok) {
+        if (res.status === 429) {
+          const retryAfterSec = parseRetryAfterSeconds(res);
+          let serverDetail = null;
+          try {
+            const errBody = await res.json();
+            if (errBody && typeof errBody.detail === 'string') {
+              serverDetail = errBody.detail;
+            }
+          } catch (_parseErr) {}
+          const rateMsg = formatFriendlyAiRateLimitMessage(retryAfterSec, serverDetail);
+          recordAiRateLimitCooldown(expectedUserId, endpointScope, retryAfterSec, rateMsg);
+          showToast(rateMsg, 'warning');
+          const rateErr = new Error(rateMsg);
+          rateErr.userMessage = rateMsg;
+          rateErr.isRateLimited = true;
+          rateErr.statusCode = 429;
+          rateErr.retryAfterSeconds = retryAfterSec;
+          throw rateErr;
+        }
+
         let userErr = DEFAULT_AI_UNAVAILABLE_TEXT;
         if (res.status === 400 || res.status === 422) {
           userErr = "Waylo couldn't process that message. Please check it and try again.";
@@ -16564,6 +16685,13 @@
       }
     }
     if (!foundConv || !foundErrMsg) return;
+
+    const retryScope = getAiEndpointScopeForPrompt(foundErrMsg.failedPrompt);
+    const activeCooldown = getActiveAiRateLimitCooldown(window.__wayloActiveUserId, retryScope);
+    if (activeCooldown) {
+      showToast(activeCooldown.message, 'warning');
+      return;
+    }
 
     inFlightAiRetryIds.add(retryId);
     state.aiRetryingRequestId = retryId;
@@ -22022,6 +22150,7 @@
     });
     legacyImportInFlight = false;
     lastLegacyFailedRecords = [];
+    aiRateLimitCooldowns.clear();
     if (dom.menuImportLegacyBtn) dom.menuImportLegacyBtn.style.display = 'none';
     if (typeof clearAndResetChatInputs === 'function') clearAndResetChatInputs();
     resetCloudMutationState();
