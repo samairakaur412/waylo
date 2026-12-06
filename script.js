@@ -9103,6 +9103,28 @@
 
 
 
+    // Updates camera horizontal position for a given platform step index
+
+    updateCameraForStep(stepIndex = 0) {
+
+      if (!this.currentPlatforms || this.currentPlatforms.length === 0) return;
+
+      const numericStep = Number.isFinite(Number(stepIndex)) ? Math.trunc(Number(stepIndex)) : 0;
+
+      const clampedStep = Math.max(0, Math.min(numericStep, this.currentPlatforms.length - 1));
+
+      const plat = this.currentPlatforms.find(p => p.stepIndex === clampedStep) || this.currentPlatforms[0];
+
+      if (!plat) return;
+
+      const targetCamX = this.getClampedCameraX(plat.worldX);
+
+      this.setCameraX(targetCamX);
+
+    },
+
+
+
     // Renders platforms into container with badges and tooltips
 
     renderScene(stepCount = 6) {
@@ -9313,9 +9335,7 @@
 
       // Update camera immediately to match explorer
 
-      const targetCamX = this.getClampedCameraX(plat.worldX);
-
-      this.setCameraX(targetCamX);
+      this.updateCameraForStep(clampedStep);
 
     },
 
