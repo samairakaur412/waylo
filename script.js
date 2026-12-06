@@ -4502,6 +4502,7 @@
   let cloudWriteChain = Promise.resolve();
   const inFlightTaskToggleIds = new Set();
   const inFlightHabitToggleIds = new Set();
+  const recordedFocusClientIds = new Set();
   let cloudTasksReady = false;
   let cloudLoadState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
 
@@ -4523,6 +4524,7 @@
     cloudTasksReady = false;
     inFlightTaskToggleIds.clear();
     inFlightHabitToggleIds.clear();
+    recordedFocusClientIds.clear();
     taskEditVersions.clear();
     taskCompletionVersions.clear();
     taskDeleteVersions.clear();
@@ -4744,6 +4746,115 @@
     ) + 1;
   }
 
+  function normalizeFocusMode(mode) {
+    const raw = String(mode || 'pomodoro').toLowerCase().trim();
+    if (raw === 'pomodoro' || raw === 'deepwork' || raw === 'custom') return raw;
+    return 'custom';
+  }
+
+  function mapDbFocusSessionToApp(row) {
+    const clientId = row.client_id || row.id;
+    return {
+      id: row.id,
+      clientId,
+      date: normalizeDeadlineDate(row.session_date) || DateUtils.getLocalDateString(),
+      minutes: Math.max(0, Math.round(Number(row.minutes) || 0)),
+      mode: normalizeFocusMode(row.mode),
+      pendingSync: false,
+      syncFailed: false,
+      createdAt: row.created_at || null
+    };
+  }
+
+  async function persistFocusSessionToDb(sessionRecord, sessionEpoch, userId) {
+    if (!sessionRecord || !isSameUserSession(sessionEpoch, userId)) {
+      return { ok: false, reason: 'session_changed' };
+    }
+
+    const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+    if (!dbCtx.ok) {
+      if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+        sessionRecord.pendingSync = false;
+        sessionRecord.syncFailed = true;
+        renderWeeklyAnalytics();
+        handleUnavailableWriteContext(
+          dbCtx,
+          sessionEpoch,
+          userId,
+          'Focus session kept for this session, but could not be saved because the database is unavailable.'
+        );
+      }
+      return { ok: false, reason: dbCtx.reason };
+    }
+
+    const { data, error } = await dbCtx.client
+      .from('focus_sessions')
+      .upsert(
+        {
+          id: sessionRecord.id,
+          user_id: userId,
+          client_id: sessionRecord.clientId,
+          session_date: sessionRecord.date,
+          minutes: Math.max(1, Math.min(1440, Math.round(Number(sessionRecord.minutes) || 1))),
+          mode: normalizeFocusMode(sessionRecord.mode)
+        },
+        { onConflict: 'user_id,client_id' }
+      )
+      .select('id, client_id, session_date, minutes, mode, created_at')
+      .maybeSingle();
+
+    if (!isSameUserSession(sessionEpoch, userId)) {
+      return { ok: false, reason: 'session_changed' };
+    }
+
+    if (error || !data) {
+      console.warn('Focus session upsert failed:', error ? error.message : 'Zero rows returned');
+      sessionRecord.pendingSync = false;
+      sessionRecord.syncFailed = true;
+      renderWeeklyAnalytics();
+      showToast('Focus time was recorded for this session, but could not be saved to the database.', 'error');
+      return { ok: false, reason: 'focus_insert_failed' };
+    }
+
+    sessionRecord.id = data.id;
+    sessionRecord.clientId = data.client_id || data.id;
+    sessionRecord.date = normalizeDeadlineDate(data.session_date) || sessionRecord.date;
+    sessionRecord.minutes = Math.max(1, Math.round(Number(data.minutes) || sessionRecord.minutes));
+    sessionRecord.mode = normalizeFocusMode(data.mode);
+    sessionRecord.pendingSync = false;
+    sessionRecord.syncFailed = false;
+    sessionRecord.createdAt = data.created_at || sessionRecord.createdAt;
+    recordedFocusClientIds.add(sessionRecord.clientId);
+    recordedFocusClientIds.add(sessionRecord.id);
+    return { ok: true, session: sessionRecord };
+  }
+
+  function retryPendingFocusSessions() {
+    if (!ensureCloudReadyForMutation()) return Promise.resolve({ ok: false, reason: 'not_ready' });
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const all = (state.analytics && Array.isArray(state.analytics.focusSessions))
+      ? state.analytics.focusSessions
+      : [];
+    const pending = all.filter(fs => fs && (fs.syncFailed || fs.pendingSync));
+    if (pending.length === 0) return Promise.resolve({ ok: true, retried: 0 });
+
+    return enqueueCloudWrite(sessionEpoch, userId, async () => {
+      let savedCount = 0;
+      for (const rec of pending) {
+        if (!isSameUserSession(sessionEpoch, userId)) break;
+        rec.pendingSync = true;
+        rec.syncFailed = false;
+        const res = await persistFocusSessionToDb(rec, sessionEpoch, userId);
+        if (res && res.ok) savedCount++;
+      }
+      if (isSameUserSession(sessionEpoch, userId)) {
+        renderWeeklyAnalytics();
+      }
+      return { ok: savedCount === pending.length, retried: savedCount };
+    });
+  }
+
   function applyQuickTasksCollapsedUi() {
     if (dom.quickTasksBody) {
       dom.quickTasksBody.classList.toggle('collapsed', Boolean(state.quickTasksCollapsed));
@@ -4794,7 +4905,7 @@
 
     const { client } = dbCtx;
     try {
-      const [journeysRes, tasksRes, completionsRes, settingsRes, habitsRes, habitCompletionsRes] = await Promise.all([
+      const [journeysRes, tasksRes, completionsRes, settingsRes, habitsRes, habitCompletionsRes, focusSessionsRes] = await Promise.all([
         client
           .from('journeys')
           .select('id, user_id, client_id, title, is_collapsed, sort_order, created_at')
@@ -4827,7 +4938,13 @@
           .from('habit_completions')
           .select('id, user_id, habit_id, completed_date, created_at')
           .eq('user_id', userId)
-          .order('completed_date', { ascending: true })
+          .order('completed_date', { ascending: true }),
+        client
+          .from('focus_sessions')
+          .select('id, user_id, client_id, session_date, minutes, mode, created_at')
+          .eq('user_id', userId)
+          .order('session_date', { ascending: true })
+          .order('created_at', { ascending: true })
       ]);
 
       if (!isSameUserSession(sessionEpoch, userId)) return;
@@ -4838,12 +4955,13 @@
         completionsRes.error ||
         settingsRes.error ||
         habitsRes.error ||
-        habitCompletionsRes.error;
+        habitCompletionsRes.error ||
+        focusSessionsRes.error;
       if (loadError) {
         console.warn('Supabase workspace load error:', loadError.message || loadError);
         cloudTasksReady = false;
         cloudLoadState = 'error';
-        showToast('Could not load tasks, journeys, and habits from database.', 'error');
+        showToast('Could not load tasks, journeys, habits, and focus history from database.', 'error');
         return;
       }
 
@@ -4867,6 +4985,28 @@
       });
       const mappedHabits = (Array.isArray(habitsRes.data) ? habitsRes.data : [])
         .map((row, idx) => mapDbHabitToApp(row, completionsByHabitId, idx));
+
+      const mappedFocusSessions = (Array.isArray(focusSessionsRes.data) ? focusSessionsRes.data : [])
+        .map(mapDbFocusSessionToApp);
+      const seenFocusClientIds = new Set();
+      mappedFocusSessions.forEach(fs => {
+        if (fs.clientId) seenFocusClientIds.add(fs.clientId);
+        if (fs.id) seenFocusClientIds.add(fs.id);
+      });
+
+      // Preserve any unsaved/pending in-session focus records created while initial sync was in flight
+      const existingFocusSessions = (state.analytics && Array.isArray(state.analytics.focusSessions))
+        ? state.analytics.focusSessions
+        : [];
+      const preservedPendingSessions = existingFocusSessions.filter(fs =>
+        fs && (fs.pendingSync || fs.syncFailed) && fs.clientId && !seenFocusClientIds.has(fs.clientId)
+      );
+      const mergedFocusSessions = [...mappedFocusSessions, ...preservedPendingSessions];
+      recordedFocusClientIds.clear();
+      mergedFocusSessions.forEach(fs => {
+        if (fs.clientId) recordedFocusClientIds.add(fs.clientId);
+        if (fs.id) recordedFocusClientIds.add(fs.id);
+      });
 
       let resolvedActiveJourneyId = null;
       if (
@@ -4892,6 +5032,7 @@
         state.analytics = { focusSessions: [], taskCompletions: [] };
       }
       state.analytics.taskCompletions = mappedCompletions;
+      state.analytics.focusSessions = mergedFocusSessions;
       analytics = state.analytics;
       syncGlobalTaskAliases();
 
@@ -8717,6 +8858,7 @@
     state.timer.duration = newDur;
 
     state.timer.remaining = newDur;
+    state.timer.currentSessionClientId = null;
 
     if (state.timer.isRunning) {
       clearInterval(state.timer.intervalId);
@@ -8842,11 +8984,16 @@
 
   function startTimer() {
 
-
-
     if (state.timer.isRunning) return;
 
+    if (state.timer.remaining <= 0) {
+      state.timer.remaining = state.timer.duration || getDurationForMode(state.timer.mode);
+      state.timer.isCompleted = false;
+    }
 
+    if (!state.timer.currentSessionClientId) {
+      state.timer.currentSessionClientId = generateUuid();
+    }
 
     state.timer.isRunning = true;
 
@@ -9005,6 +9152,7 @@
 
 
     state.timer.remaining = state.timer.duration;
+    state.timer.currentSessionClientId = null;
 
 
 
@@ -9189,41 +9337,24 @@
 
 
   function timerFinished() {
-
-
-
     clearInterval(state.timer.intervalId);
-
-
+    const wasActiveOrFreshRun =
+      Boolean(state.timer.isRunning) ||
+      state.timer.remaining > 0 ||
+      Boolean(state.timer.currentSessionClientId);
 
     state.timer.isRunning = false;
-
-
-
     state.timer.remaining = 0;
-
-
 
     updateTimerDisplay();
 
-
-
-
-
-
-
     if (dom.timerStartBtn) {
-
-
-
       dom.timerStartBtn.textContent = 'Start';
-
-
-
       dom.timerStartBtn.classList.remove('running');
+    }
 
-
-
+    if (!wasActiveOrFreshRun) {
+      return;
     }
 
 
@@ -9284,54 +9415,70 @@
 
 
 
-    // Record focused minutes in analytics
+    const isBreakSession = (
+      state.timer.mode === 'pomodoro' &&
+      (state.timer.phase === 'break' || state.timer.isBreak === true)
+    );
 
+    const sessionClientId = state.timer.currentSessionClientId || generateUuid();
+    state.timer.currentSessionClientId = null;
 
-
-    const focusedMinutes = Math.round(state.timer.duration / 60);
-
-
-
+    // Record focused minutes in analytics & persist to Supabase focus_sessions
+    const rawDuration = Number(state.timer.duration) || 0;
+    const focusedMinutes = rawDuration > 0
+      ? Math.max(1, Math.min(1440, Math.round(rawDuration / 60)))
+      : 0;
+    const sessionMode = normalizeFocusMode(state.timer.mode);
     const todayStr = DateUtils.getLocalDateString();
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
 
+    if (!isBreakSession && focusedMinutes > 0 && isSameUserSession(sessionEpoch, userId)) {
+      if (!recordedFocusClientIds.has(sessionClientId)) {
+        recordedFocusClientIds.add(sessionClientId);
+        if (!state.analytics || typeof state.analytics !== 'object') {
+          state.analytics = { focusSessions: [], taskCompletions: [] };
+        }
+        if (!Array.isArray(state.analytics.focusSessions)) {
+          state.analytics.focusSessions = [];
+        }
 
+        const sessionRecord = {
+          id: sessionClientId,
+          clientId: sessionClientId,
+          date: todayStr,
+          minutes: focusedMinutes,
+          mode: sessionMode,
+          pendingSync: true,
+          syncFailed: false,
+          createdAt: new Date().toISOString()
+        };
 
-    state.analytics.focusSessions.push({
+        state.analytics.focusSessions.push(sessionRecord);
+        renderWeeklyAnalytics();
 
-
-
-      date: todayStr,
-
-
-
-      minutes: focusedMinutes
-
-
-
-    });
-
-
-
-    saveData(STORAGE_KEYS.ANALYTICS, state.analytics);
-
-
-
-
-
-
-
-    // Refresh weekly analytics card
-
-
-
-    renderWeeklyAnalytics();
-
-
-
-
-
+        if (cloudLoadState === 'error' || (!cloudTasksReady && cloudLoadState !== 'loading')) {
+          sessionRecord.pendingSync = false;
+          sessionRecord.syncFailed = true;
+          showToast('Focus time recorded for this session, but database sync is currently unavailable.', 'error');
+        } else {
+          enqueueCloudWrite(sessionEpoch, userId, () =>
+            persistFocusSessionToDb(sessionRecord, sessionEpoch, userId)
+          );
+        }
+      }
+    } else {
+      renderWeeklyAnalytics();
+    }
 
   }
+
+  window.setTimerMode = setTimerMode;
+  window.setCustomTimerDuration = setCustomTimerDuration;
+  window.startTimer = startTimer;
+  window.pauseTimer = pauseTimer;
+  window.resetTimer = resetTimer;
+  window.timerFinished = timerFinished;
 
 
 
@@ -9392,14 +9539,21 @@
       const tasksCount = dayTasksList.length;
       const taskTitles = dayTasksList.map(tc => tc.title).filter(Boolean);
 
-      // 2. Focus minutes on dateStr
+      // 2. Focus minutes on dateStr (deduplicated by client/session ID when available)
       const focusSessions = (state.analytics && Array.isArray(state.analytics.focusSessions))
         ? state.analytics.focusSessions
         : [];
+      const seenFocusIds = new Set();
 
-      const focusMinutes = focusSessions
-        .filter(fs => fs && fs.date === dateStr)
-        .reduce((sum, fs) => sum + (Number(fs.minutes) || 0), 0);
+      const focusMinutes = focusSessions.reduce((sum, fs) => {
+        if (!fs || fs.date !== dateStr) return sum;
+        const fKey = fs.clientId || fs.id;
+        if (fKey) {
+          if (seenFocusIds.has(fKey)) return sum;
+          seenFocusIds.add(fKey);
+        }
+        return sum + Math.max(0, Math.round(Number(fs.minutes) || 0));
+      }, 0);
 
       // 3. Habits kept on dateStr (from habit completionHistory)
       const habits = Array.isArray(state.habits) ? state.habits : [];
@@ -9453,12 +9607,23 @@
       const allSessions = (state.analytics && Array.isArray(state.analytics.focusSessions))
         ? state.analytics.focusSessions
         : [];
-      const daySessions = allSessions
-        .filter(fs => fs && fs.date === dateStr && Number(fs.minutes) > 0)
-        .map(fs => ({
+      const seenFocusIds = new Set();
+      const daySessions = [];
+      allSessions.forEach(fs => {
+        if (!fs || fs.date !== dateStr || !(Number(fs.minutes) > 0)) return;
+        const fKey = fs.clientId || fs.id;
+        if (fKey) {
+          if (seenFocusIds.has(fKey)) return;
+          seenFocusIds.add(fKey);
+        }
+        daySessions.push({
+          id: fs.id || null,
+          clientId: fs.clientId || null,
+          mode: fs.mode || null,
           date: fs.date,
           minutes: Math.round(Number(fs.minutes) || 0)
-        }));
+        });
+      });
 
       const focusMinutes = daySessions.reduce((sum, fs) => sum + fs.minutes, 0);
 
@@ -18766,6 +18931,7 @@
       state.timer.phase = 'focus';
       state.timer.duration = 1500;
       state.timer.remaining = 1500;
+      state.timer.currentSessionClientId = null;
       state.timer.isCustomBarOpen = false;
     }
     if (typeof breatheIntervalId !== 'undefined' && breatheIntervalId) {
@@ -18814,16 +18980,13 @@
   }
 
   function hydrateWorkspaceFromScopedStorage(defaultDisplayName = null, dbAiPersonalizationEnabled = false) {
-    // Tasks, Journeys, Habits, activeJourneyId, quickTasksCollapsed, and completions
+    // Tasks, Journeys, Habits, Focus Sessions, activeJourneyId, quickTasksCollapsed, and completions
     // are loaded authoritatively from Supabase after login (never overwritten by local defaults).
     const nextTasks = [];
     const nextJourneys = [];
     const nextActiveJourneyId = null;
     const nextHabits = [];
-
-    const nextAnalytics = loadData(STORAGE_KEYS.ANALYTICS, { focusSessions: JSON.parse(JSON.stringify(DEFAULT_ANALYTICS.focusSessions || [])), taskCompletions: [] });
-    if (!Array.isArray(nextAnalytics.focusSessions)) nextAnalytics.focusSessions = [];
-    nextAnalytics.taskCompletions = [];
+    const nextAnalytics = { focusSessions: [], taskCompletions: [] };
 
     const storedName = loadData(STORAGE_KEYS.USER_NAME, null);
     const resolvedName = storedName || (defaultDisplayName && String(defaultDisplayName).trim()) || null;
@@ -18954,10 +19117,12 @@
     isReady: () => cloudTasksReady,
     getLoadState: () => cloudLoadState,
     syncFromCloud: () => syncTasksAndJourneysFromSupabase(window.__wayloActiveUserId, window.__wayloSessionEpoch || 0),
-    flushWrites: () => cloudWriteChain
+    flushWrites: () => cloudWriteChain,
+    retryPendingFocusSessions
   };
 
   window.WayloCloudHabits = window.WayloCloudTasks;
+  window.WayloCloudFocus = window.WayloCloudTasks;
 
   function init() {
 
