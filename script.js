@@ -1219,12 +1219,12 @@
       }
 
       const res = await ensureAiConversationInDb(dbCtx, newConv, userId);
-      if (!res.ok && isSameUserSession(sessionEpoch, userId)) {
+      if (!res.ok && res.reason !== 'conversation_deleted' && isSameUserSession(sessionEpoch, userId)) {
         revertCreate();
         showToast('Could not create conversation in database. Changes reverted.', 'error');
         return { ok: false };
       }
-      return { ok: true };
+      return { ok: Boolean(res && res.ok) };
     });
 
     return newConv;
@@ -1336,6 +1336,7 @@
     aiConversationDeleteVersions.set(convId, myDeleteSeq);
 
     state.conversations = state.conversations.filter(c => c.id !== convId);
+    purgeConversationFromPendingQueue(userId, convId, { markDeleted: true });
     let placeholderDraft = null;
 
     if (state.conversations.length === 0) {
@@ -1359,12 +1360,19 @@
     renderCurrentChatTitle();
 
     if (!wasPersisted) {
+      const qAfter = loadPendingWriteQueue(userId);
+      const anyLeft = qAfter.aiConversations.length > 0 || qAfter.aiMessages.length > 0;
+      if (!anyLeft && qAfter.deletedConvIds.length > 0) {
+        qAfter.deletedConvIds = [];
+        savePendingWriteQueue(userId, qAfter);
+      }
       return;
     }
 
     const applyRevert = () => {
       if (!isSameUserSession(sessionEpoch, userId)) return;
       if (aiConversationDeleteVersions.get(convId) !== myDeleteSeq) return;
+      purgeConversationFromPendingQueue(userId, convId, { unmarkDeleted: true });
       if (!state.conversations.some(c => c.id === convId)) {
         if (placeholderDraft && state.conversations.length === 1 && state.conversations[0].id === placeholderDraft.id && placeholderDraft.messages.length === 0) {
           state.conversations = [];
@@ -1413,6 +1421,11 @@
           persistedAiMessageKeys.delete(key);
         }
       }
+      const qAfterDel = loadPendingWriteQueue(userId);
+      if (qAfterDel.aiConversations.length === 0 && qAfterDel.aiMessages.length === 0) {
+        purgeConversationFromPendingQueue(userId, convId, { unmarkDeleted: true });
+        deletedAiConversationIds.add(convId); // Keep in-memory guard for this session against late AI replies
+      }
       return { ok: true };
     });
   }
@@ -1437,6 +1450,7 @@
     active._resetEpoch = nextResetEpoch;
     active.messages = [];
     active.updatedAt = Date.now();
+    purgeConversationFromPendingQueue(userId, active.id, { clearMessagesOnly: true });
     if (state.activeConversationId === active.id) {
       state.chatMessages = [];
       state.aiGeneratedPlans = {};
@@ -4965,6 +4979,9 @@
   const inFlightAiRetryIds = new Set();
   const persistedNotifKeys = new Set();
   const inFlightNotifInsertKeys = new Set();
+  const deletedAiConversationIds = new Set();
+  let pendingQueueRetryTimerId = null;
+  let pendingQueueFlushPromise = null;
   let cloudTasksReady = false;
   let cloudLoadState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
 
@@ -4999,6 +5016,12 @@
     inFlightAiRetryIds.clear();
     persistedNotifKeys.clear();
     inFlightNotifInsertKeys.clear();
+    deletedAiConversationIds.clear();
+    if (pendingQueueRetryTimerId !== null) {
+      clearTimeout(pendingQueueRetryTimerId);
+      pendingQueueRetryTimerId = null;
+    }
+    pendingQueueFlushPromise = null;
     taskEditVersions.clear();
     taskCompletionVersions.clear();
     taskDeleteVersions.clear();
@@ -5265,23 +5288,312 @@
     };
   }
 
+  // ==========================================================================
+  // Durable User-Scoped Pending-Write Queue (Focus Sessions, AI Conversations, AI Messages)
+  // ==========================================================================
+  const PENDING_QUEUE_STORAGE_PREFIX = 'waylo_pending_write_queue_v1:';
+  const MAX_QUEUE_RETRY_ATTEMPTS = 4;
+  const BASE_RETRY_BACKOFF_MS = 1500;
+  const MAX_RETRY_BACKOFF_MS = 30000;
+
+  function getPendingQueueStorageKey(userId) {
+    const cleanUid = typeof userId === 'string' ? userId.trim() : '';
+    return cleanUid ? `${PENDING_QUEUE_STORAGE_PREFIX}${cleanUid}` : null;
+  }
+
+  function createEmptyPendingQueue(userId) {
+    return {
+      version: 1,
+      userId: String(userId || ''),
+      deletedConvIds: [],
+      focusSessions: [],
+      aiConversations: [],
+      aiMessages: []
+    };
+  }
+
+  function sanitizePendingQueueMetadata(meta) {
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return { kind: 'text' };
+    const clone = JSON.parse(JSON.stringify(meta));
+    const forbiddenKeys = ['html', 'token', 'access_token', 'refresh_token', 'password', 'apiKey', 'api_key', 'dashboard_context', 'dashboardContext'];
+    forbiddenKeys.forEach(k => { delete clone[k]; });
+    return clone;
+  }
+
+  function loadPendingWriteQueue(userId) {
+    const key = getPendingQueueStorageKey(userId);
+    const empty = createEmptyPendingQueue(userId);
+    if (!key) return empty;
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || parsed.userId !== userId) {
+        return empty;
+      }
+      return {
+        version: 1,
+        userId,
+        deletedConvIds: Array.isArray(parsed.deletedConvIds) ? parsed.deletedConvIds.map(String).slice(-50) : [],
+        focusSessions: Array.isArray(parsed.focusSessions) ? parsed.focusSessions : [],
+        aiConversations: Array.isArray(parsed.aiConversations) ? parsed.aiConversations : [],
+        aiMessages: Array.isArray(parsed.aiMessages) ? parsed.aiMessages : []
+      };
+    } catch (_err) {
+      return empty;
+    }
+  }
+
+  function savePendingWriteQueue(userId, queue) {
+    const key = getPendingQueueStorageKey(userId);
+    if (!key || !queue || queue.userId !== userId) return;
+    const hasContent = (
+      (Array.isArray(queue.focusSessions) && queue.focusSessions.length > 0) ||
+      (Array.isArray(queue.aiConversations) && queue.aiConversations.length > 0) ||
+      (Array.isArray(queue.aiMessages) && queue.aiMessages.length > 0) ||
+      (Array.isArray(queue.deletedConvIds) && queue.deletedConvIds.length > 0)
+    );
+    try {
+      if (!hasContent) {
+        localStorage.removeItem(key);
+        return;
+      }
+      localStorage.setItem(key, JSON.stringify({
+        version: 1,
+        userId,
+        deletedConvIds: (queue.deletedConvIds || []).slice(-50),
+        focusSessions: queue.focusSessions || [],
+        aiConversations: queue.aiConversations || [],
+        aiMessages: queue.aiMessages || []
+      }));
+    } catch (err) {
+      console.warn('Pending write queue save warning:', err);
+    }
+  }
+
+  function computeRetryBackoffMs(attempts) {
+    const exp = Math.max(0, (Number(attempts) || 1) - 1);
+    return Math.min(MAX_RETRY_BACKOFF_MS, BASE_RETRY_BACKOFF_MS * Math.pow(2, exp));
+  }
+
+  function upsertPendingFocusQueueItem(userId, sessionRecord, metaPatch = {}) {
+    if (!userId || !sessionRecord) return;
+    const queue = loadPendingWriteQueue(userId);
+    const clientId = String(sessionRecord.clientId || sessionRecord.id);
+    const entry = {
+      id: String(sessionRecord.id || clientId),
+      clientId,
+      date: normalizeDeadlineDate(sessionRecord.date) || DateUtils.getLocalDateString(),
+      minutes: Math.max(1, Math.min(1440, Math.round(Number(sessionRecord.minutes) || 1))),
+      mode: normalizeFocusMode(sessionRecord.mode),
+      createdAt: sessionRecord.createdAt || new Date().toISOString(),
+      attempts: Number.isFinite(metaPatch.attempts) ? metaPatch.attempts : 0,
+      nextRetryAt: Number.isFinite(metaPatch.nextRetryAt) ? metaPatch.nextRetryAt : 0,
+      lastError: metaPatch.lastError || null
+    };
+    const idx = queue.focusSessions.findIndex(r => r && (r.clientId === clientId || r.id === entry.id));
+    if (idx !== -1) {
+      queue.focusSessions[idx] = Object.assign({}, queue.focusSessions[idx], entry, metaPatch);
+    } else {
+      queue.focusSessions.push(entry);
+    }
+    savePendingWriteQueue(userId, queue);
+  }
+
+  function removePendingFocusQueueItem(userId, clientIdOrId) {
+    if (!userId || !clientIdOrId) return;
+    const queue = loadPendingWriteQueue(userId);
+    const before = queue.focusSessions.length;
+    queue.focusSessions = queue.focusSessions.filter(r => r && r.clientId !== clientIdOrId && r.id !== clientIdOrId);
+    if (queue.focusSessions.length !== before) {
+      savePendingWriteQueue(userId, queue);
+    }
+  }
+
+  function upsertPendingAiConvQueueItem(userId, conv, metaPatch = {}) {
+    if (!userId || !conv || !conv.id || deletedAiConversationIds.has(conv.id)) return;
+    const queue = loadPendingWriteQueue(userId);
+    if (queue.deletedConvIds.includes(conv.id)) return;
+    const entry = {
+      id: String(conv.id),
+      clientId: String(conv.clientId || conv.id),
+      title: String(conv.title || 'New Conversation'),
+      createdAt: Number.isFinite(conv.createdAt) ? conv.createdAt : Date.now(),
+      updatedAt: Number.isFinite(conv.updatedAt) ? conv.updatedAt : Date.now(),
+      attempts: Number.isFinite(metaPatch.attempts) ? metaPatch.attempts : 0,
+      nextRetryAt: Number.isFinite(metaPatch.nextRetryAt) ? metaPatch.nextRetryAt : 0,
+      lastError: metaPatch.lastError || null
+    };
+    const idx = queue.aiConversations.findIndex(c => c && (c.id === entry.id || c.clientId === entry.clientId));
+    if (idx !== -1) {
+      queue.aiConversations[idx] = Object.assign({}, queue.aiConversations[idx], entry, metaPatch);
+    } else {
+      queue.aiConversations.push(entry);
+    }
+    savePendingWriteQueue(userId, queue);
+  }
+
+  function removePendingAiConvQueueItem(userId, convId) {
+    if (!userId || !convId) return;
+    const queue = loadPendingWriteQueue(userId);
+    const before = queue.aiConversations.length;
+    queue.aiConversations = queue.aiConversations.filter(c => c && c.id !== convId && c.clientId !== convId);
+    if (queue.aiConversations.length !== before) {
+      savePendingWriteQueue(userId, queue);
+    }
+  }
+
+  function upsertPendingAiMsgQueueItem(userId, conv, msg, metaPatch = {}) {
+    if (!userId || !conv || !msg || !conv.id || deletedAiConversationIds.has(conv.id)) return;
+    const queue = loadPendingWriteQueue(userId);
+    if (queue.deletedConvIds.includes(conv.id)) return;
+    if (!conv.persistedInCloud && !persistedAiConversationIds.has(conv.id)) {
+      const hasConv = queue.aiConversations.some(c => c && c.id === conv.id);
+      if (!hasConv) {
+        queue.aiConversations.push({
+          id: String(conv.id),
+          clientId: String(conv.clientId || conv.id),
+          title: String(conv.title || 'New Conversation'),
+          createdAt: Number.isFinite(conv.createdAt) ? conv.createdAt : Date.now(),
+          updatedAt: Number.isFinite(conv.updatedAt) ? conv.updatedAt : Date.now(),
+          attempts: 0,
+          nextRetryAt: 0,
+          lastError: null
+        });
+      }
+    }
+    const clientMsgId = String(msg.clientMsgId || msg.msgId || generateUuid());
+    const rowId = msg.msgId && /^[0-9a-f-]{36}$/i.test(String(msg.msgId)) ? String(msg.msgId) : generateUuid();
+    const safeMetadata = sanitizePendingQueueMetadata(buildSafeStructuredMetadata(msg));
+    const entry = {
+      msgId: rowId,
+      clientMsgId,
+      convId: String(conv.id),
+      convTitle: String(conv.title || 'New Conversation'),
+      sender: msg.sender === 'user' ? 'user' : 'bot',
+      text: typeof msg.text === 'string' ? msg.text : stripHtmlToText(msg.html || ''),
+      metadata: safeMetadata,
+      messageOrder: Number.isFinite(msg.messageOrder) ? Math.max(0, Math.round(msg.messageOrder)) : 0,
+      timestamp: Number.isFinite(msg.timestamp) ? msg.timestamp : Date.now(),
+      attempts: Number.isFinite(metaPatch.attempts) ? metaPatch.attempts : 0,
+      nextRetryAt: Number.isFinite(metaPatch.nextRetryAt) ? metaPatch.nextRetryAt : 0,
+      lastError: metaPatch.lastError || null
+    };
+    const idx = queue.aiMessages.findIndex(m => m && m.convId === entry.convId && m.clientMsgId === entry.clientMsgId);
+    if (idx !== -1) {
+      queue.aiMessages[idx] = Object.assign({}, queue.aiMessages[idx], entry, metaPatch);
+    } else {
+      queue.aiMessages.push(entry);
+    }
+    savePendingWriteQueue(userId, queue);
+  }
+
+  function removePendingAiMsgQueueItem(userId, convId, clientMsgId) {
+    if (!userId || !convId || !clientMsgId) return;
+    const queue = loadPendingWriteQueue(userId);
+    const before = queue.aiMessages.length;
+    queue.aiMessages = queue.aiMessages.filter(m => !(m && m.convId === convId && m.clientMsgId === clientMsgId));
+    if (queue.aiMessages.length !== before) {
+      savePendingWriteQueue(userId, queue);
+    }
+  }
+
+  function purgeConversationFromPendingQueue(userId, convId, options = {}) {
+    if (!userId || !convId) return;
+    const queue = loadPendingWriteQueue(userId);
+    queue.aiConversations = queue.aiConversations.filter(c => c && c.id !== convId && c.clientId !== convId);
+    queue.aiMessages = queue.aiMessages.filter(m => m && m.convId !== convId);
+    if (options.markDeleted) {
+      deletedAiConversationIds.add(convId);
+      if (!queue.deletedConvIds.includes(convId)) {
+        queue.deletedConvIds.push(convId);
+      }
+    }
+    if (options.clearMessagesOnly !== true && options.unmarkDeleted) {
+      deletedAiConversationIds.delete(convId);
+      queue.deletedConvIds = queue.deletedConvIds.filter(id => id !== convId);
+    }
+    savePendingWriteQueue(userId, queue);
+  }
+
+  function getPendingWriteSummary(userId = window.__wayloActiveUserId) {
+    const cleanUid = typeof userId === 'string' ? userId.trim() : '';
+    if (!cleanUid) {
+      return { totalCount: 0, failedCount: 0, inFlightCount: 0, focusCount: 0, aiConvCount: 0, aiMsgCount: 0 };
+    }
+    const queue = loadPendingWriteQueue(cleanUid);
+    const items = [...queue.focusSessions, ...queue.aiConversations, ...queue.aiMessages];
+    const failedCount = items.filter(it => it && ((it.attempts || 0) > 0 || Boolean(it.lastError))).length;
+    return {
+      totalCount: items.length,
+      failedCount,
+      inFlightCount: Math.max(0, items.length - failedCount),
+      focusCount: queue.focusSessions.length,
+      aiConvCount: queue.aiConversations.length,
+      aiMsgCount: queue.aiMessages.length
+    };
+  }
+
+  function discardPendingWritesForUser(userId = window.__wayloActiveUserId) {
+    const key = getPendingQueueStorageKey(userId);
+    if (!key) return;
+    try {
+      localStorage.removeItem(key);
+    } catch (_err) {}
+  }
+
+  function schedulePendingQueueRetry(userId, sessionEpoch) {
+    if (pendingQueueRetryTimerId !== null) {
+      clearTimeout(pendingQueueRetryTimerId);
+      pendingQueueRetryTimerId = null;
+    }
+    if (!isSameUserSession(sessionEpoch, userId)) return;
+    const queue = loadPendingWriteQueue(userId);
+    const retryable = [...queue.aiConversations, ...queue.aiMessages, ...queue.focusSessions]
+      .filter(it => it && (it.attempts || 0) < MAX_QUEUE_RETRY_ATTEMPTS);
+    if (retryable.length === 0) return;
+
+    const now = Date.now();
+    const minRetryAt = retryable.reduce((minTs, it) => {
+      const ts = Number.isFinite(it.nextRetryAt) && it.nextRetryAt > 0 ? it.nextRetryAt : (now + BASE_RETRY_BACKOFF_MS);
+      return Math.min(minTs, ts);
+    }, Infinity);
+    const delayMs = Math.max(250, Math.min(MAX_RETRY_BACKOFF_MS, minRetryAt - now));
+    pendingQueueRetryTimerId = setTimeout(() => {
+      pendingQueueRetryTimerId = null;
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      processPendingWriteQueue({ reason: 'backoff_timer', forceImmediate: false });
+    }, delayMs);
+  }
+
   async function persistFocusSessionToDb(sessionRecord, sessionEpoch, userId) {
     if (!sessionRecord || !isSameUserSession(sessionEpoch, userId)) {
       return { ok: false, reason: 'session_changed' };
     }
 
+    const qBefore = loadPendingWriteQueue(userId);
+    const existingQ = qBefore.focusSessions.find(r => r && (r.clientId === sessionRecord.clientId || r.id === sessionRecord.id));
+    const curAttempts = existingQ ? (existingQ.attempts || 0) : 0;
+
     const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
     if (!dbCtx.ok) {
       if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+        const nextAttempts = curAttempts + 1;
         sessionRecord.pendingSync = false;
         sessionRecord.syncFailed = true;
+        upsertPendingFocusQueueItem(userId, sessionRecord, {
+          attempts: nextAttempts,
+          nextRetryAt: Date.now() + computeRetryBackoffMs(nextAttempts),
+          lastError: dbCtx.reason || 'unavailable'
+        });
         renderWeeklyAnalytics();
         handleUnavailableWriteContext(
           dbCtx,
           sessionEpoch,
           userId,
-          'Focus session kept for this session, but could not be saved because the database is unavailable.'
+          'Focus session saved locally for retry, but could not be saved because the database is unavailable.'
         );
+        schedulePendingQueueRetry(userId, sessionEpoch);
       }
       return { ok: false, reason: dbCtx.reason };
     }
@@ -5308,10 +5620,17 @@
 
     if (error || !data) {
       console.warn('Focus session upsert failed:', error ? error.message : 'Zero rows returned');
+      const nextAttempts = curAttempts + 1;
       sessionRecord.pendingSync = false;
       sessionRecord.syncFailed = true;
+      upsertPendingFocusQueueItem(userId, sessionRecord, {
+        attempts: nextAttempts,
+        nextRetryAt: Date.now() + computeRetryBackoffMs(nextAttempts),
+        lastError: error ? error.message : 'zero_rows'
+      });
       renderWeeklyAnalytics();
-      showToast('Focus time was recorded for this session, but could not be saved to the database.', 'error');
+      showToast('Focus time was recorded and queued for retry, but could not be saved to the database.', 'error');
+      schedulePendingQueueRetry(userId, sessionEpoch);
       return { ok: false, reason: 'focus_insert_failed' };
     }
 
@@ -5325,33 +5644,13 @@
     sessionRecord.createdAt = data.created_at || sessionRecord.createdAt;
     recordedFocusClientIds.add(sessionRecord.clientId);
     recordedFocusClientIds.add(sessionRecord.id);
+    removePendingFocusQueueItem(userId, sessionRecord.clientId);
     return { ok: true, session: sessionRecord };
   }
 
   function retryPendingFocusSessions() {
     if (!ensureCloudReadyForMutation()) return Promise.resolve({ ok: false, reason: 'not_ready' });
-    const userId = window.__wayloActiveUserId;
-    const sessionEpoch = window.__wayloSessionEpoch || 0;
-    const all = (state.analytics && Array.isArray(state.analytics.focusSessions))
-      ? state.analytics.focusSessions
-      : [];
-    const pending = all.filter(fs => fs && (fs.syncFailed || fs.pendingSync));
-    if (pending.length === 0) return Promise.resolve({ ok: true, retried: 0 });
-
-    return enqueueCloudWrite(sessionEpoch, userId, async () => {
-      let savedCount = 0;
-      for (const rec of pending) {
-        if (!isSameUserSession(sessionEpoch, userId)) break;
-        rec.pendingSync = true;
-        rec.syncFailed = false;
-        const res = await persistFocusSessionToDb(rec, sessionEpoch, userId);
-        if (res && res.ok) savedCount++;
-      }
-      if (isSameUserSession(sessionEpoch, userId)) {
-        renderWeeklyAnalytics();
-      }
-      return { ok: savedCount === pending.length, retried: savedCount };
-    });
+    return processPendingWriteQueue({ forceImmediate: true, resetAttempts: true, scope: 'focus' });
   }
 
   function sanitizePlanToken(rawId, fallbackPrefix = 'plan') {
@@ -5583,8 +5882,13 @@
 
   async function ensureAiConversationInDb(dbCtx, conv, userId) {
     if (!conv || !dbCtx || !dbCtx.client) return { ok: false, reason: 'invalid_args' };
+    if (deletedAiConversationIds.has(conv.id)) {
+      removePendingAiConvQueueItem(userId, conv.id);
+      return { ok: false, reason: 'conversation_deleted' };
+    }
     const clientId = conv.clientId || conv.id;
     if (persistedAiConversationIds.has(conv.id) && conv.persistedInCloud) {
+      removePendingAiConvQueueItem(userId, conv.id);
       return { ok: true, id: conv.id };
     }
 
@@ -5617,6 +5921,7 @@
       if (Number.isFinite(ts)) conv.updatedAt = ts;
     }
     persistedAiConversationIds.add(conv.id);
+    removePendingAiConvQueueItem(userId, conv.id);
     return { ok: true, id: conv.id };
   }
 
@@ -5624,19 +5929,40 @@
     if (!conv || !msg || !isSameUserSession(sessionEpoch, userId)) {
       return { ok: false, reason: 'session_changed' };
     }
+    if (deletedAiConversationIds.has(conv.id)) {
+      purgeConversationFromPendingQueue(userId, conv.id, { markDeleted: true });
+      return { ok: false, reason: 'conversation_deleted' };
+    }
+
+    const qBefore = loadPendingWriteQueue(userId);
+    const existingQMsg = qBefore.aiMessages.find(m => m && m.convId === conv.id && m.clientMsgId === (msg.clientMsgId || msg.msgId));
+    const curMsgAttempts = existingQMsg ? (existingQMsg.attempts || 0) : 0;
+
     const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
     if (!dbCtx.ok) {
       if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+        const nextAttempts = curMsgAttempts + 1;
         msg.pendingSync = false;
         msg.syncFailed = true;
+        upsertPendingAiMsgQueueItem(userId, conv, msg, {
+          attempts: nextAttempts,
+          nextRetryAt: Date.now() + computeRetryBackoffMs(nextAttempts),
+          lastError: dbCtx.reason || 'unavailable'
+        });
         handleUnavailableWriteContext(
           dbCtx,
           sessionEpoch,
           userId,
-          options.unavailableToast || 'Message kept in chat, but could not be saved because the database is unavailable.'
+          options.unavailableToast || 'Message kept in chat and queued for retry, but could not be saved because the database is unavailable.'
         );
+        schedulePendingQueueRetry(userId, sessionEpoch);
       }
       return { ok: false, reason: dbCtx.reason };
+    }
+
+    if (deletedAiConversationIds.has(conv.id)) {
+      purgeConversationFromPendingQueue(userId, conv.id, { markDeleted: true });
+      return { ok: false, reason: 'conversation_deleted' };
     }
 
     const convRes = await ensureAiConversationInDb(dbCtx, conv, userId);
@@ -5644,11 +5970,27 @@
       return { ok: false, reason: 'session_changed' };
     }
     if (!convRes.ok) {
+      if (convRes.reason === 'conversation_deleted') {
+        return convRes;
+      }
+      const nextAttempts = curMsgAttempts + 1;
+      const retryAt = Date.now() + computeRetryBackoffMs(nextAttempts);
       conv.pendingSync = false;
       conv.syncFailed = true;
       msg.pendingSync = false;
       msg.syncFailed = true;
-      showToast('Conversation kept in chat, but could not be saved to the database.', 'error');
+      upsertPendingAiConvQueueItem(userId, conv, {
+        attempts: nextAttempts,
+        nextRetryAt: retryAt,
+        lastError: 'conv_upsert_failed'
+      });
+      upsertPendingAiMsgQueueItem(userId, conv, msg, {
+        attempts: nextAttempts,
+        nextRetryAt: retryAt,
+        lastError: 'conv_save_failed'
+      });
+      showToast('Conversation kept in chat and queued for retry, but could not be saved to the database.', 'error');
+      schedulePendingQueueRetry(userId, sessionEpoch);
       return { ok: false, reason: 'conv_save_failed' };
     }
 
@@ -5687,9 +6029,16 @@
 
     if (error || !data) {
       console.warn('AI message upsert failed:', error ? error.message : 'Zero rows returned');
+      const nextAttempts = curMsgAttempts + 1;
       msg.pendingSync = false;
       msg.syncFailed = true;
-      showToast(options.errorToast || 'Message kept in chat, but could not be saved to the database.', 'error');
+      upsertPendingAiMsgQueueItem(userId, conv, msg, {
+        attempts: nextAttempts,
+        nextRetryAt: Date.now() + computeRetryBackoffMs(nextAttempts),
+        lastError: error ? error.message : 'zero_rows'
+      });
+      showToast(options.errorToast || 'Message kept in chat and queued for retry, but could not be saved to the database.', 'error');
+      schedulePendingQueueRetry(userId, sessionEpoch);
       return { ok: false, reason: 'ai_message_upsert_failed' };
     }
 
@@ -5699,6 +6048,7 @@
     msg.pendingSync = false;
     msg.syncFailed = false;
     persistedAiMessageKeys.add(`${conv.id}:${msg.clientMsgId}`);
+    removePendingAiMsgQueueItem(userId, conv.id, msg.clientMsgId);
 
     // Touch conversation title/updated_at so recent threads sort consistently on reload
     if (options.touchConversation !== false) {
@@ -5714,46 +6064,216 @@
     return { ok: true, message: msg };
   }
 
-  function retryPendingAiMessages() {
-    if (!ensureCloudReadyForMutation()) return Promise.resolve({ ok: false, reason: 'not_ready' });
+  function processPendingWriteQueue(options = {}) {
+    if (!window.__wayloActiveUserId) return Promise.resolve({ ok: false, reason: 'unauthenticated' });
+    if (!cloudTasksReady || cloudLoadState !== 'ready') {
+      return Promise.resolve({ ok: false, reason: 'not_ready' });
+    }
+    if (pendingQueueFlushPromise) {
+      return pendingQueueFlushPromise;
+    }
+
     const userId = window.__wayloActiveUserId;
     const sessionEpoch = window.__wayloSessionEpoch || 0;
-    const convs = Array.isArray(state.conversations) ? state.conversations : [];
-    const pendingItems = [];
+    const forceImmediate = Boolean(options.forceImmediate);
+    const resetAttempts = Boolean(options.resetAttempts);
+    const scope = options.scope || 'all'; // 'all' | 'focus' | 'ai'
 
-    convs.forEach(conv => {
-      if (!conv) return;
-      const unsyncedMsgs = (conv.messages || []).filter(m => m && !m.isTyping && (m.syncFailed || m.pendingSync));
-      if (unsyncedMsgs.length > 0 || conv.syncFailed || conv.pendingSync) {
-        pendingItems.push({ conv, unsyncedMsgs });
+    const runPromise = enqueueCloudWrite(sessionEpoch, userId, async () => {
+      if (!isSameUserSession(sessionEpoch, userId)) {
+        return { ok: false, reason: 'session_changed' };
       }
-    });
+      const now = Date.now();
+      let queue = loadPendingWriteQueue(userId);
+      let retriedCount = 0;
+      let totalDueCount = 0;
+      let exhaustedAny = false;
 
-    if (pendingItems.length === 0) return Promise.resolve({ ok: true, retried: 0 });
+      if (resetAttempts) {
+        queue.focusSessions.forEach(r => { if (r) { r.attempts = 0; r.nextRetryAt = 0; } });
+        queue.aiConversations.forEach(c => { if (c) { c.attempts = 0; c.nextRetryAt = 0; } });
+        queue.aiMessages.forEach(m => { if (m) { m.attempts = 0; m.nextRetryAt = 0; } });
+        savePendingWriteQueue(userId, queue);
+      }
 
-    return enqueueCloudWrite(sessionEpoch, userId, async () => {
-      let savedMsgs = 0;
-      let totalMsgs = 0;
-      for (const item of pendingItems) {
-        if (!isSameUserSession(sessionEpoch, userId)) break;
-        if (item.unsyncedMsgs.length === 0 && (item.conv.syncFailed || item.conv.pendingSync)) {
-          const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
-          if (dbCtx.ok) {
-            await ensureAiConversationInDb(dbCtx, item.conv, userId);
+      const isEligible = (entry) => {
+        if (!entry) return false;
+        if ((entry.attempts || 0) >= MAX_QUEUE_RETRY_ATTEMPTS) return false;
+        if (!forceImmediate && Number.isFinite(entry.nextRetryAt) && entry.nextRetryAt > now) return false;
+        return true;
+      };
+
+      // 1. Save pending AI parent conversations BEFORE their messages
+      if (scope === 'all' || scope === 'ai') {
+        const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+        if (dbCtx.ok && isSameUserSession(sessionEpoch, userId)) {
+          for (const qConv of queue.aiConversations.slice()) {
+            if (!isSameUserSession(sessionEpoch, userId)) break;
+            if (deletedAiConversationIds.has(qConv.id) || queue.deletedConvIds.includes(qConv.id)) {
+              purgeConversationFromPendingQueue(userId, qConv.id, { markDeleted: true });
+              continue;
+            }
+            if (!isEligible(qConv)) continue;
+            totalDueCount++;
+            const liveConv = (state.conversations || []).find(c => c && c.id === qConv.id) || {
+              id: qConv.id,
+              clientId: qConv.clientId || qConv.id,
+              title: qConv.title || 'New Conversation',
+              createdAt: qConv.createdAt,
+              updatedAt: qConv.updatedAt,
+              persistedInCloud: false
+            };
+            const convRes = await ensureAiConversationInDb(dbCtx, liveConv, userId);
+            if (!isSameUserSession(sessionEpoch, userId)) break;
+            if (convRes && convRes.ok) {
+              retriedCount++;
+            } else if (convRes && convRes.reason !== 'conversation_deleted') {
+              const nextAttempts = (qConv.attempts || 0) + 1;
+              if (nextAttempts >= MAX_QUEUE_RETRY_ATTEMPTS) exhaustedAny = true;
+              upsertPendingAiConvQueueItem(userId, liveConv, {
+                attempts: nextAttempts,
+                nextRetryAt: Date.now() + computeRetryBackoffMs(nextAttempts),
+                lastError: 'conv_upsert_failed'
+              });
+            }
           }
-          continue;
         }
-        for (const msg of item.unsyncedMsgs) {
+
+        // 2. Save pending AI messages (only when parent is not deleted)
+        queue = loadPendingWriteQueue(userId);
+        const liveConvs = Array.isArray(state.conversations) ? state.conversations : [];
+        const queuedMsgsToTry = queue.aiMessages.slice();
+        for (const qMsg of queuedMsgsToTry) {
           if (!isSameUserSession(sessionEpoch, userId)) break;
-          totalMsgs++;
-          msg.pendingSync = true;
-          msg.syncFailed = false;
-          const res = await persistAiMessageToDb(item.conv, msg, sessionEpoch, userId, { touchConversation: true });
-          if (res && res.ok) savedMsgs++;
+          if (deletedAiConversationIds.has(qMsg.convId) || queue.deletedConvIds.includes(qMsg.convId)) {
+            purgeConversationFromPendingQueue(userId, qMsg.convId, { markDeleted: true });
+            continue;
+          }
+          if (!isEligible(qMsg)) continue;
+          totalDueCount++;
+          const liveConv = liveConvs.find(c => c && c.id === qMsg.convId);
+          if (!liveConv) {
+            // Conversation was removed locally
+            purgeConversationFromPendingQueue(userId, qMsg.convId, { markDeleted: true });
+            continue;
+          }
+          const liveMsg = (liveConv.messages || []).find(m => m && (m.clientMsgId === qMsg.clientMsgId || m.msgId === qMsg.msgId));
+          if (!liveMsg) continue;
+          liveMsg.pendingSync = true;
+          liveMsg.syncFailed = false;
+          const res = await persistAiMessageToDb(liveConv, liveMsg, sessionEpoch, userId, { touchConversation: true });
+          if (!isSameUserSession(sessionEpoch, userId)) break;
+          if (res && res.ok) {
+            retriedCount++;
+          } else {
+            const latestQueue = loadPendingWriteQueue(userId);
+            const updatedQ = latestQueue.aiMessages.find(m => m && m.convId === qMsg.convId && m.clientMsgId === qMsg.clientMsgId);
+            if (updatedQ && (updatedQ.attempts || 0) >= MAX_QUEUE_RETRY_ATTEMPTS) {
+              exhaustedAny = true;
+            }
+          }
+        }
+
+        // Also cover any in-memory unsynced AI messages not yet in queue
+        for (const conv of liveConvs) {
+          if (!conv || deletedAiConversationIds.has(conv.id)) continue;
+          for (const msg of (conv.messages || [])) {
+            if (!msg || msg.isTyping || (!msg.syncFailed && !msg.pendingSync)) continue;
+            const latestQueue = loadPendingWriteQueue(userId);
+            const alreadyTried = latestQueue.aiMessages.some(qm => qm && qm.convId === conv.id && qm.clientMsgId === (msg.clientMsgId || msg.msgId));
+            if (alreadyTried) continue;
+            totalDueCount++;
+            msg.pendingSync = true;
+            msg.syncFailed = false;
+            upsertPendingAiMsgQueueItem(userId, conv, msg, { attempts: 0, nextRetryAt: 0 });
+            const res = await persistAiMessageToDb(conv, msg, sessionEpoch, userId, { touchConversation: true });
+            if (res && res.ok) retriedCount++;
+          }
         }
       }
-      return { ok: savedMsgs === totalMsgs, retried: savedMsgs };
+
+      // 3. Save pending Focus sessions
+      if (scope === 'all' || scope === 'focus') {
+        queue = loadPendingWriteQueue(userId);
+        const focusList = (state.analytics && Array.isArray(state.analytics.focusSessions))
+          ? state.analytics.focusSessions
+          : [];
+        for (const qFs of queue.focusSessions.slice()) {
+          if (!isSameUserSession(sessionEpoch, userId)) break;
+          if (!isEligible(qFs)) continue;
+          totalDueCount++;
+          const liveRec = focusList.find(fs => fs && (fs.clientId === qFs.clientId || fs.id === qFs.id));
+          if (!liveRec) {
+            removePendingFocusQueueItem(userId, qFs.clientId);
+            continue;
+          }
+          liveRec.pendingSync = true;
+          liveRec.syncFailed = false;
+          const res = await persistFocusSessionToDb(liveRec, sessionEpoch, userId);
+          if (!isSameUserSession(sessionEpoch, userId)) break;
+          if (res && res.ok) {
+            retriedCount++;
+          } else {
+            const latestQueue = loadPendingWriteQueue(userId);
+            const updatedQ = latestQueue.focusSessions.find(r => r && r.clientId === qFs.clientId);
+            if (updatedQ && (updatedQ.attempts || 0) >= MAX_QUEUE_RETRY_ATTEMPTS) {
+              exhaustedAny = true;
+            }
+          }
+        }
+
+        // Cover any in-memory unsynced focus records not yet in queue
+        for (const rec of focusList) {
+          if (!rec || (!rec.syncFailed && !rec.pendingSync)) continue;
+          const latestQueue = loadPendingWriteQueue(userId);
+          const alreadyTried = latestQueue.focusSessions.some(r => r && (r.clientId === rec.clientId || r.id === rec.id));
+          if (alreadyTried) continue;
+          totalDueCount++;
+          rec.pendingSync = true;
+          rec.syncFailed = false;
+          upsertPendingFocusQueueItem(userId, rec, { attempts: 0, nextRetryAt: 0 });
+          const res = await persistFocusSessionToDb(rec, sessionEpoch, userId);
+          if (res && res.ok) retriedCount++;
+        }
+
+        if (isSameUserSession(sessionEpoch, userId)) {
+          renderWeeklyAnalytics();
+        }
+      }
+
+      if (isSameUserSession(sessionEpoch, userId)) {
+        const afterQueue = loadPendingWriteQueue(userId);
+        // Prune deletedConvIds once no pending conversations/messages remain
+        if (afterQueue.aiConversations.length === 0 && afterQueue.aiMessages.length === 0 && afterQueue.deletedConvIds.length > 0) {
+          afterQueue.deletedConvIds = [];
+          savePendingWriteQueue(userId, afterQueue);
+        }
+        const remainingCount = afterQueue.focusSessions.length + afterQueue.aiConversations.length + afterQueue.aiMessages.length;
+        if (retriedCount > 0 && remainingCount === 0 && options.reason && options.reason !== 'initial') {
+          showToast('Unsaved changes synced to your account.', 'info');
+        } else if (exhaustedAny && remainingCount > 0) {
+          showToast('Some unsaved changes could not be synced after multiple attempts and remain queued locally.', 'error');
+        }
+        if (remainingCount > 0) {
+          schedulePendingQueueRetry(userId, sessionEpoch);
+        }
+      }
+
+      return { ok: retriedCount === totalDueCount, retried: retriedCount };
     });
+
+    const flushWrapper = runPromise.finally(() => {
+      if (pendingQueueFlushPromise === flushWrapper) {
+        pendingQueueFlushPromise = null;
+      }
+    });
+    pendingQueueFlushPromise = flushWrapper;
+    return flushWrapper;
+  }
+
+  function retryPendingAiMessages() {
+    if (!ensureCloudReadyForMutation()) return Promise.resolve({ ok: false, reason: 'not_ready' });
+    return processPendingWriteQueue({ forceImmediate: true, resetAttempts: true, scope: 'ai' });
   }
 
   const VALID_NOTIFICATION_TYPES = new Set([
@@ -5992,12 +6512,48 @@
       });
 
       // Preserve any unsaved/pending in-session focus records created while initial sync was in flight
+      const pendingQueue = loadPendingWriteQueue(userId);
+      let pendingQueueModified = false;
+      (pendingQueue.deletedConvIds || []).forEach(id => {
+        if (id) deletedAiConversationIds.add(String(id));
+      });
+
       const existingFocusSessions = (state.analytics && Array.isArray(state.analytics.focusSessions))
         ? state.analytics.focusSessions
         : [];
       const preservedPendingSessions = existingFocusSessions.filter(fs =>
         fs && (fs.pendingSync || fs.syncFailed) && fs.clientId && !seenFocusClientIds.has(fs.clientId)
       );
+      const preservedFocusIds = new Set(preservedPendingSessions.map(fs => fs.clientId));
+
+      // Prune focus items already confirmed in DB, restore remaining durable queue items
+      const nextQueuedFocus = [];
+      (pendingQueue.focusSessions || []).forEach(qFs => {
+        if (!qFs || !qFs.clientId) return;
+        if (seenFocusClientIds.has(qFs.clientId)) {
+          pendingQueueModified = true;
+          return;
+        }
+        nextQueuedFocus.push(qFs);
+        if (!preservedFocusIds.has(qFs.clientId)) {
+          preservedFocusIds.add(qFs.clientId);
+          preservedPendingSessions.push({
+            id: qFs.id || qFs.clientId,
+            clientId: qFs.clientId,
+            date: normalizeDeadlineDate(qFs.date) || DateUtils.getLocalDateString(),
+            minutes: Math.max(1, Math.min(1440, Math.round(Number(qFs.minutes) || 1))),
+            mode: normalizeFocusMode(qFs.mode),
+            pendingSync: true,
+            syncFailed: false,
+            createdAt: qFs.createdAt || new Date().toISOString()
+          });
+        }
+      });
+      if (nextQueuedFocus.length !== (pendingQueue.focusSessions || []).length) {
+        pendingQueue.focusSessions = nextQueuedFocus;
+        pendingQueueModified = true;
+      }
+
       const mergedFocusSessions = [...mappedFocusSessions, ...preservedPendingSessions];
       recordedFocusClientIds.clear();
       mergedFocusSessions.forEach(fs => {
@@ -6033,10 +6589,99 @@
         return mapDbAiConversationToApp(row, msgs);
       });
 
+      // Restore unsaved AI conversations from durable queue (skipping deleted conversations and pruning synced ones)
+      const nextQueuedConvs = [];
+      (pendingQueue.aiConversations || []).forEach(qConv => {
+        if (!qConv || !qConv.id) return;
+        if (deletedAiConversationIds.has(qConv.id) || persistedAiConversationIds.has(qConv.id)) {
+          pendingQueueModified = true;
+          return;
+        }
+        nextQueuedConvs.push(qConv);
+        if (!mappedConversations.some(c => c.id === qConv.id)) {
+          mappedConversations.push({
+            id: qConv.id,
+            clientId: qConv.clientId || qConv.id,
+            title: String(qConv.title || 'New Conversation'),
+            createdAt: Number.isFinite(qConv.createdAt) ? qConv.createdAt : Date.now(),
+            updatedAt: Number.isFinite(qConv.updatedAt) ? qConv.updatedAt : Date.now(),
+            persistedInCloud: false,
+            pendingSync: true,
+            syncFailed: false,
+            _resetEpoch: 0,
+            messages: []
+          });
+        }
+      });
+      if (nextQueuedConvs.length !== (pendingQueue.aiConversations || []).length) {
+        pendingQueue.aiConversations = nextQueuedConvs;
+        pendingQueueModified = true;
+      }
+
+      // Restore unsaved AI messages from durable queue (skipping deleted conversations and pruning synced ones)
+      const nextQueuedMsgs = [];
+      (pendingQueue.aiMessages || []).forEach(qMsg => {
+        if (!qMsg || !qMsg.convId || !qMsg.clientMsgId) return;
+        const msgDedupKey = `${qMsg.convId}:${qMsg.clientMsgId}`;
+        if (deletedAiConversationIds.has(qMsg.convId) || seenMsgKeys.has(msgDedupKey)) {
+          pendingQueueModified = true;
+          return;
+        }
+        nextQueuedMsgs.push(qMsg);
+        seenMsgKeys.add(msgDedupKey);
+
+        let parentConv = mappedConversations.find(c => c && c.id === qMsg.convId);
+        if (!parentConv) {
+          parentConv = {
+            id: qMsg.convId,
+            clientId: qMsg.convId,
+            title: String(qMsg.convTitle || 'New Conversation'),
+            createdAt: Number.isFinite(qMsg.timestamp) ? qMsg.timestamp : Date.now(),
+            updatedAt: Number.isFinite(qMsg.timestamp) ? qMsg.timestamp : Date.now(),
+            persistedInCloud: false,
+            pendingSync: true,
+            syncFailed: false,
+            _resetEpoch: 0,
+            messages: []
+          };
+          mappedConversations.push(parentConv);
+        }
+
+        const restoredMsg = mapDbAiMessageToApp({
+          id: qMsg.msgId || qMsg.clientMsgId,
+          conversation_id: qMsg.convId,
+          client_msg_id: qMsg.clientMsgId,
+          sender: qMsg.sender === 'user' ? 'user' : 'bot',
+          content_text: typeof qMsg.text === 'string' ? qMsg.text : '',
+          metadata: sanitizePendingQueueMetadata(qMsg.metadata),
+          message_order: Number.isFinite(qMsg.messageOrder) ? qMsg.messageOrder : 0,
+          created_at: new Date(Number.isFinite(qMsg.timestamp) ? qMsg.timestamp : Date.now()).toISOString()
+        });
+        restoredMsg.pendingSync = true;
+        restoredMsg.syncFailed = false;
+        parentConv.messages.push(restoredMsg);
+        parentConv.messages.sort((a, b) => ((a.messageOrder || 0) - (b.messageOrder || 0)) || ((a.timestamp || 0) - (b.timestamp || 0)));
+        if (Number.isFinite(qMsg.timestamp) && qMsg.timestamp > (parentConv.updatedAt || 0)) {
+          parentConv.updatedAt = qMsg.timestamp;
+        }
+      });
+      if (nextQueuedMsgs.length !== (pendingQueue.aiMessages || []).length) {
+        pendingQueue.aiMessages = nextQueuedMsgs;
+        pendingQueueModified = true;
+      }
+
+      if (pendingQueue.aiConversations.length === 0 && pendingQueue.aiMessages.length === 0 && (pendingQueue.deletedConvIds || []).length > 0) {
+        pendingQueue.deletedConvIds = [];
+        pendingQueueModified = true;
+      }
+      if (pendingQueueModified) {
+        savePendingWriteQueue(userId, pendingQueue);
+      }
+
       // Preserve any unsaved/failed in-session AI conversations or messages (e.g. if syncFromCloud is re-run)
       const existingConvs = Array.isArray(state.conversations) ? state.conversations : [];
       existingConvs.forEach(localConv => {
-        if (!localConv) return;
+        if (!localConv || deletedAiConversationIds.has(localConv.id)) return;
         const unsavedMsgs = (localConv.messages || []).filter(m => m && !m.isTyping && (m.pendingSync || m.syncFailed));
         const existingMapped = mappedConversations.find(c => c.id === localConv.id);
         if (existingMapped) {
@@ -6167,6 +6812,19 @@
       renderCurrentChatTitle();
       updateJourneyProgress(false);
       evaluateNotifications();
+
+      const restoredQueueSummary = getPendingWriteSummary(userId);
+      if (restoredQueueSummary.totalCount > 0) {
+        showToast(
+          `Restoring ${restoredQueueSummary.totalCount} unsaved change${restoredQueueSummary.totalCount > 1 ? 's' : ''}...`,
+          'info'
+        );
+        Promise.resolve().then(() => {
+          if (isSameUserSession(sessionEpoch, userId)) {
+            processPendingWriteQueue({ reason: 'login_restore', forceImmediate: true, resetAttempts: true });
+          }
+        });
+      }
     } catch (err) {
       if (!isSameUserSession(sessionEpoch, userId)) return;
       console.warn('Supabase sync failed:', err);
@@ -10566,10 +11224,19 @@
         state.analytics.focusSessions.push(sessionRecord);
         renderWeeklyAnalytics();
 
+        if (isSameUserSession(sessionEpoch, userId)) {
+          upsertPendingFocusQueueItem(userId, sessionRecord, { attempts: 0, nextRetryAt: 0 });
+        }
+
         if (cloudLoadState === 'error' || (!cloudTasksReady && cloudLoadState !== 'loading')) {
           sessionRecord.pendingSync = false;
           sessionRecord.syncFailed = true;
-          showToast('Focus time recorded for this session, but database sync is currently unavailable.', 'error');
+          upsertPendingFocusQueueItem(userId, sessionRecord, {
+            attempts: 1,
+            nextRetryAt: Date.now() + computeRetryBackoffMs(1),
+            lastError: 'sync_unavailable'
+          });
+          showToast('Focus time recorded and queued locally, but database sync is currently unavailable.', 'error');
         } else {
           enqueueCloudWrite(sessionEpoch, userId, () =>
             persistFocusSessionToDb(sessionRecord, sessionEpoch, userId)
@@ -12394,9 +13061,10 @@
     renderMyChatsList();
     renderCurrentChatTitle();
 
-    if (shouldPersist && activeConv && window.__wayloActiveUserId && cloudTasksReady) {
+    if (shouldPersist && activeConv && window.__wayloActiveUserId && cloudTasksReady && !deletedAiConversationIds.has(activeConv.id)) {
       const userId = window.__wayloActiveUserId;
       const sessionEpoch = window.__wayloSessionEpoch || 0;
+      upsertPendingAiMsgQueueItem(userId, activeConv, msg, { attempts: 0, nextRetryAt: 0 });
       enqueueCloudWrite(sessionEpoch, userId, () =>
         persistAiMessageToDb(activeConv, msg, sessionEpoch, userId, { touchConversation: true })
       );
@@ -14552,12 +15220,18 @@
         }
         renderMyChatsList();
 
-        enqueueCloudWrite(requestSessionEpoch, requestUserId, async () => {
+        if (!deletedAiConversationIds.has(latestConv.id)) {
           if (origUserMsgUpdated) {
-            await persistAiMessageToDb(latestConv, origUserMsgUpdated, requestSessionEpoch, requestUserId, { touchConversation: false });
+            upsertPendingAiMsgQueueItem(requestUserId, latestConv, origUserMsgUpdated, { attempts: 0, nextRetryAt: 0 });
           }
-          return persistAiMessageToDb(latestConv, botMsg, requestSessionEpoch, requestUserId, { touchConversation: true });
-        });
+          upsertPendingAiMsgQueueItem(requestUserId, latestConv, botMsg, { attempts: 0, nextRetryAt: 0 });
+          enqueueCloudWrite(requestSessionEpoch, requestUserId, async () => {
+            if (origUserMsgUpdated) {
+              await persistAiMessageToDb(latestConv, origUserMsgUpdated, requestSessionEpoch, requestUserId, { touchConversation: false });
+            }
+            return persistAiMessageToDb(latestConv, botMsg, requestSessionEpoch, requestUserId, { touchConversation: true });
+          });
+        }
       })
       .catch((err) => {
         if (requestSettled) return;
@@ -14605,12 +15279,18 @@
           }
           renderMyChatsList();
 
-          enqueueCloudWrite(requestSessionEpoch, requestUserId, async () => {
+          if (!deletedAiConversationIds.has(latestConv.id)) {
             if (origUserMsgUpdated) {
-              await persistAiMessageToDb(latestConv, origUserMsgUpdated, requestSessionEpoch, requestUserId, { touchConversation: false });
+              upsertPendingAiMsgQueueItem(requestUserId, latestConv, origUserMsgUpdated, { attempts: 0, nextRetryAt: 0 });
             }
-            return persistAiMessageToDb(latestConv, errMsg, requestSessionEpoch, requestUserId, { touchConversation: true });
-          });
+            upsertPendingAiMsgQueueItem(requestUserId, latestConv, errMsg, { attempts: 0, nextRetryAt: 0 });
+            enqueueCloudWrite(requestSessionEpoch, requestUserId, async () => {
+              if (origUserMsgUpdated) {
+                await persistAiMessageToDb(latestConv, origUserMsgUpdated, requestSessionEpoch, requestUserId, { touchConversation: false });
+              }
+              return persistAiMessageToDb(latestConv, errMsg, requestSessionEpoch, requestUserId, { touchConversation: true });
+            });
+          }
         } else {
           removeAiTypingIndicator(convId, typingId);
         }
@@ -20271,9 +20951,30 @@
     syncPersonalizedAiToggles();
   }
 
+  async function retryPendingWritesForUser(userId = window.__wayloActiveUserId) {
+    const cleanUid = typeof userId === 'string' ? userId.trim() : '';
+    if (!cleanUid || cleanUid !== window.__wayloActiveUserId) {
+      return { ok: false, reason: 'session_changed', summary: getPendingWriteSummary(cleanUid) };
+    }
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    if (cloudLoadState === 'error') {
+      await syncTasksAndJourneysFromSupabase(cleanUid, sessionEpoch);
+    } else {
+      await processPendingWriteQueue({ reason: 'logout_retry', forceImmediate: true, resetAttempts: true });
+    }
+    const summary = getPendingWriteSummary(cleanUid);
+    return {
+      ok: summary.totalCount === 0,
+      summary
+    };
+  }
+
   window.WayloAppSession = {
     activateUserSession,
-    clearUserSession
+    clearUserSession,
+    getPendingWriteSummary,
+    discardPendingWritesForUser,
+    retryPendingWritesForUser
   };
 
   window.WayloCloudTasks = {
@@ -20281,6 +20982,8 @@
     getLoadState: () => cloudLoadState,
     syncFromCloud: () => syncTasksAndJourneysFromSupabase(window.__wayloActiveUserId, window.__wayloSessionEpoch || 0),
     flushWrites: () => cloudWriteChain,
+    flushPendingQueue: (opts) => processPendingWriteQueue(opts),
+    getPendingWriteSummary,
     retryPendingFocusSessions,
     retryPendingAiMessages,
     refreshAvatarSignedUrl: refreshAvatarSignedUrlIfNeeded
@@ -20305,6 +21008,21 @@
       return;
     }
     dashboardDomWired = true;
+
+    window.addEventListener('online', () => {
+      const userId = window.__wayloActiveUserId;
+      if (!userId) return;
+      if (cloudLoadState === 'error') {
+        syncTasksAndJourneysFromSupabase(userId, window.__wayloSessionEpoch || 0);
+        return;
+      }
+      if (cloudTasksReady && cloudLoadState === 'ready') {
+        const summary = getPendingWriteSummary(userId);
+        if (summary.totalCount > 0) {
+          processPendingWriteQueue({ reason: 'online', forceImmediate: true, resetAttempts: true });
+        }
+      }
+    });
 
     if (dom.userAvatarImg) {
       dom.userAvatarImg.addEventListener('error', () => handleAvatarImgError(dom.userAvatarImg));

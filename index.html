@@ -2182,6 +2182,30 @@
       </div>
     </div>
 
+    <!-- Unsaved Pending Writes Logout Confirmation Modal -->
+    <div class="modal-backdrop" id="pendingLogoutModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pendingLogoutModalTitle" aria-describedby="pendingLogoutModalDesc">
+      <div class="modal-card pending-logout-modal-card">
+        <div class="modal-header">
+          <div class="pending-logout-header-row">
+            <span class="pending-logout-icon-badge" aria-hidden="true"><i data-lucide="cloud-off"></i></span>
+            <h3 class="modal-title" id="pendingLogoutModalTitle">Unsaved Changes Pending Sync</h3>
+          </div>
+          <button type="button" class="modal-close-btn" id="closePendingLogoutModalBtn" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="pending-logout-body">
+          <p class="pending-logout-desc" id="pendingLogoutModalDesc">Some recorded changes have not finished saving to your cloud account yet.</p>
+          <div class="pending-logout-summary" id="pendingLogoutSummaryChip"></div>
+          <p class="pending-logout-status" id="pendingLogoutStatusMsg" role="status" aria-live="polite" hidden></p>
+          <p class="pending-logout-privacy-note">For shared-device privacy, signing out now will permanently clear unsynchronized local records from this browser unless you sync them first.</p>
+        </div>
+        <div class="modal-actions pending-logout-actions">
+          <button type="button" class="btn btn-primary modal-btn-primary" id="pendingLogoutRetryBtn">Retry sync</button>
+          <button type="button" class="btn btn-secondary modal-btn-secondary" id="pendingLogoutCancelBtn">Cancel logout</button>
+          <button type="button" class="btn btn-danger modal-btn-danger" id="pendingLogoutDiscardBtn">Discard unsaved changes and sign out</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Toast Notification Container -->
 
     <div class="toast-container" id="toastContainer" aria-live="polite"></div>

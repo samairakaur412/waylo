@@ -25,6 +25,8 @@
   let pendingVerificationEmail = '';
   let resendCooldownRemaining = 0;
   let resendTimerId = null;
+  let pendingLogoutUserId = null;
+  let isPendingLogoutRetrying = false;
 
   const els = {};
 
@@ -70,6 +72,14 @@
     els.menuLogoutBtn = document.getElementById('menuLogoutBtn');
     els.profileDropdown = document.getElementById('profileDropdown');
     els.profileTriggerBtn = document.getElementById('userProfileBtn');
+
+    els.pendingLogoutModal = document.getElementById('pendingLogoutModal');
+    els.closePendingLogoutModalBtn = document.getElementById('closePendingLogoutModalBtn');
+    els.pendingLogoutSummaryChip = document.getElementById('pendingLogoutSummaryChip');
+    els.pendingLogoutStatusMsg = document.getElementById('pendingLogoutStatusMsg');
+    els.pendingLogoutRetryBtn = document.getElementById('pendingLogoutRetryBtn');
+    els.pendingLogoutCancelBtn = document.getElementById('pendingLogoutCancelBtn');
+    els.pendingLogoutDiscardBtn = document.getElementById('pendingLogoutDiscardBtn');
   }
 
   function refreshIcons() {
@@ -468,6 +478,7 @@
   }
 
   function handleSignedOut(options = {}) {
+    closePendingLogoutModal();
     activationNonce += 1;
     pendingActivationUserId = null;
     pendingActivationPromise = null;
@@ -762,9 +773,83 @@
     }
   }
 
-  async function handleLogoutClick() {
-    if (isBusy) return;
+  function formatPendingLogoutSummary(summary) {
+    if (!summary || !summary.totalCount) return '0 unsynchronized records pending.';
+    const parts = [];
+    if (summary.focusCount > 0) {
+      parts.push(`${summary.focusCount} focus session${summary.focusCount === 1 ? '' : 's'}`);
+    }
+    if (summary.aiConvCount > 0) {
+      parts.push(`${summary.aiConvCount} AI conversation${summary.aiConvCount === 1 ? '' : 's'}`);
+    }
+    if (summary.aiMsgCount > 0) {
+      parts.push(`${summary.aiMsgCount} AI message${summary.aiMsgCount === 1 ? '' : 's'}`);
+    }
+    const detail = parts.length > 0 ? `: ${parts.join(', ')}` : '';
+    return `${summary.totalCount} unsynchronized record${summary.totalCount === 1 ? '' : 's'} waiting to sync${detail}.`;
+  }
 
+  function setPendingLogoutBusy(busy) {
+    isPendingLogoutRetrying = Boolean(busy);
+    if (els.pendingLogoutRetryBtn) {
+      els.pendingLogoutRetryBtn.disabled = isPendingLogoutRetrying;
+      els.pendingLogoutRetryBtn.textContent = isPendingLogoutRetrying ? 'Retrying sync...' : 'Retry sync';
+    }
+    if (els.pendingLogoutCancelBtn) {
+      els.pendingLogoutCancelBtn.disabled = isPendingLogoutRetrying;
+    }
+    if (els.pendingLogoutDiscardBtn) {
+      els.pendingLogoutDiscardBtn.disabled = isPendingLogoutRetrying;
+    }
+    if (els.closePendingLogoutModalBtn) {
+      els.closePendingLogoutModalBtn.disabled = isPendingLogoutRetrying;
+    }
+  }
+
+  function openPendingLogoutModal(userId, summary) {
+    if (!els.pendingLogoutModal) return false;
+    pendingLogoutUserId = userId;
+    setPendingLogoutBusy(false);
+    if (els.pendingLogoutSummaryChip) {
+      els.pendingLogoutSummaryChip.textContent = formatPendingLogoutSummary(summary);
+    }
+    if (els.pendingLogoutStatusMsg) {
+      els.pendingLogoutStatusMsg.textContent = '';
+      els.pendingLogoutStatusMsg.hidden = true;
+    }
+    els.pendingLogoutModal.classList.add('show');
+    els.pendingLogoutModal.setAttribute('aria-hidden', 'false');
+    refreshIcons();
+    if (els.pendingLogoutRetryBtn) {
+      els.pendingLogoutRetryBtn.focus();
+    }
+    return true;
+  }
+
+  function closePendingLogoutModal() {
+    pendingLogoutUserId = null;
+    setPendingLogoutBusy(false);
+    if (els.pendingLogoutStatusMsg) {
+      els.pendingLogoutStatusMsg.textContent = '';
+      els.pendingLogoutStatusMsg.hidden = true;
+    }
+    if (els.pendingLogoutModal) {
+      els.pendingLogoutModal.classList.remove('show');
+      els.pendingLogoutModal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  async function executeSignOut(options = {}) {
+    const discardUserId = options && options.discardUserId ? String(options.discardUserId).trim() : '';
+    if (
+      discardUserId &&
+      window.WayloAppSession &&
+      typeof window.WayloAppSession.discardPendingWritesForUser === 'function'
+    ) {
+      window.WayloAppSession.discardPendingWritesForUser(discardUserId);
+    }
+
+    closePendingLogoutModal();
     if (els.profileDropdown) {
       els.profileDropdown.classList.remove('active');
     }
@@ -782,7 +867,13 @@
     clearWorkspaceState();
     clearSensitiveInputs();
     if (els.loginPassword) els.loginPassword.value = '';
-    showAuthScreen('login');
+
+    const hasAlert = Boolean(options && options.alertMessage);
+    if (hasAlert) {
+      preserveNextSignOutAlert = true;
+      showAlert(options.alertMessage, options.alertType || 'info');
+    }
+    showAuthScreen('login', { preserveAlert: hasAlert });
 
     const client = await ensureAuthClientReady();
     if (!client) return;
@@ -795,6 +886,109 @@
     } catch (err) {
       console.warn('Supabase signOut error:', err);
     }
+  }
+
+  async function handlePendingLogoutRetry() {
+    if (isPendingLogoutRetrying) return;
+    const targetUserId = pendingLogoutUserId || activeSessionUserId;
+    if (!targetUserId || targetUserId !== activeSessionUserId) {
+      closePendingLogoutModal();
+      return;
+    }
+
+    if (els.pendingLogoutStatusMsg) {
+      els.pendingLogoutStatusMsg.textContent = '';
+      els.pendingLogoutStatusMsg.hidden = true;
+    }
+    setPendingLogoutBusy(true);
+
+    let retryResult = null;
+    try {
+      if (
+        window.WayloAppSession &&
+        typeof window.WayloAppSession.retryPendingWritesForUser === 'function'
+      ) {
+        retryResult = await window.WayloAppSession.retryPendingWritesForUser(targetUserId);
+      }
+    } catch (err) {
+      console.warn('Pending logout retry failed:', err);
+    } finally {
+      setPendingLogoutBusy(false);
+    }
+
+    if (activeSessionUserId !== targetUserId || !pendingLogoutUserId) {
+      closePendingLogoutModal();
+      return;
+    }
+
+    const afterSummary =
+      retryResult && retryResult.summary
+        ? retryResult.summary
+        : window.WayloAppSession && typeof window.WayloAppSession.getPendingWriteSummary === 'function'
+          ? window.WayloAppSession.getPendingWriteSummary(targetUserId)
+          : { totalCount: 0, failedCount: 0, inFlightCount: 0 };
+
+    if (afterSummary.totalCount === 0) {
+      await executeSignOut({
+        alertMessage: 'All pending changes were synced to your account. You have been signed out.',
+        alertType: 'success'
+      });
+      return;
+    }
+
+    if (els.pendingLogoutSummaryChip) {
+      els.pendingLogoutSummaryChip.textContent = formatPendingLogoutSummary(afterSummary);
+    }
+    if (els.pendingLogoutStatusMsg) {
+      els.pendingLogoutStatusMsg.textContent =
+        `Could not sync ${afterSummary.totalCount} pending record(s) yet. Please check your connection to retry again, cancel logout to keep your changes locally, or discard them and sign out.`;
+      els.pendingLogoutStatusMsg.hidden = false;
+    }
+  }
+
+  function handlePendingLogoutCancel() {
+    if (isPendingLogoutRetrying) return;
+    closePendingLogoutModal();
+  }
+
+  async function handlePendingLogoutDiscard() {
+    if (isPendingLogoutRetrying) return;
+    const targetUserId = pendingLogoutUserId || activeSessionUserId;
+    if (!targetUserId || targetUserId !== activeSessionUserId) {
+      closePendingLogoutModal();
+      return;
+    }
+    await executeSignOut({
+      discardUserId: targetUserId,
+      alertMessage: 'Signed out. Unsynchronized local records were discarded from this browser for privacy.',
+      alertType: 'info'
+    });
+  }
+
+  async function handleLogoutClick() {
+    if (isBusy || isPendingLogoutRetrying) return;
+
+    if (els.profileDropdown) {
+      els.profileDropdown.classList.remove('active');
+    }
+    if (els.profileTriggerBtn) {
+      els.profileTriggerBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    const logoutUserId = activeSessionUserId;
+    const pendingSummary =
+      logoutUserId &&
+      window.WayloAppSession &&
+      typeof window.WayloAppSession.getPendingWriteSummary === 'function'
+        ? window.WayloAppSession.getPendingWriteSummary(logoutUserId)
+        : { totalCount: 0, failedCount: 0, inFlightCount: 0 };
+
+    if (logoutUserId && pendingSummary.totalCount > 0 && els.pendingLogoutModal) {
+      openPendingLogoutModal(logoutUserId, pendingSummary);
+      return;
+    }
+
+    await executeSignOut();
   }
 
   function handlePasswordToggleClick(event) {
@@ -885,6 +1079,34 @@
     if (els.menuLogoutBtn) {
       els.menuLogoutBtn.addEventListener('click', handleLogoutClick);
     }
+    if (els.pendingLogoutRetryBtn) {
+      els.pendingLogoutRetryBtn.addEventListener('click', handlePendingLogoutRetry);
+    }
+    if (els.pendingLogoutCancelBtn) {
+      els.pendingLogoutCancelBtn.addEventListener('click', handlePendingLogoutCancel);
+    }
+    if (els.closePendingLogoutModalBtn) {
+      els.closePendingLogoutModalBtn.addEventListener('click', handlePendingLogoutCancel);
+    }
+    if (els.pendingLogoutDiscardBtn) {
+      els.pendingLogoutDiscardBtn.addEventListener('click', handlePendingLogoutDiscard);
+    }
+    if (els.pendingLogoutModal) {
+      els.pendingLogoutModal.addEventListener('click', (event) => {
+        if (event.target === els.pendingLogoutModal) {
+          handlePendingLogoutCancel();
+        }
+      });
+    }
+    document.addEventListener('keydown', (event) => {
+      if (
+        event.key === 'Escape' &&
+        els.pendingLogoutModal &&
+        els.pendingLogoutModal.classList.contains('show')
+      ) {
+        handlePendingLogoutCancel();
+      }
+    });
   }
 
   async function bootstrapAuth() {
@@ -1053,6 +1275,7 @@
   }
 
   async function handleSessionExpired(message = 'Your session has expired. Please sign in again.') {
+    closePendingLogoutModal();
     if (els.profileDropdown) {
       els.profileDropdown.classList.remove('active');
     }

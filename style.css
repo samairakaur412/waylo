@@ -53464,3 +53464,116 @@ body:not(.waylo-authenticated) .toast-container {
     border-radius: 16px;
   }
 }
+
+/* Pending-Write Logout Confirmation Modal */
+.modal-card.pending-logout-modal-card {
+  max-width: 460px;
+  width: min(460px, 92vw);
+  padding: 26px 28px;
+  gap: 14px;
+}
+
+.pending-logout-header-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 28px;
+}
+
+.pending-logout-icon-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background-color: #EDE8F5;
+  color: #7E5EB6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pending-logout-icon-badge svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pending-logout-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pending-logout-desc {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--color-deep-navy, #24344D);
+}
+
+.pending-logout-summary {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: #FAF8F5;
+  border: 1px solid rgba(183, 167, 216, 0.45);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #4A3E70;
+}
+
+.pending-logout-status {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.45;
+  background-color: #FEE2E2;
+  border: 1px solid #FCA5A5;
+  color: #991B1B;
+}
+
+.pending-logout-privacy-note {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #52627A;
+}
+
+.modal-actions.pending-logout-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pending-logout-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.modal-btn-danger {
+  height: 38px !important;
+  padding: 0 16px !important;
+  border-radius: 10px !important;
+  border: 1px solid #FCA5A5 !important;
+  background-color: #FEF2F2 !important;
+  color: #DC2626 !important;
+  font-family: var(--font-body, "DM Sans", sans-serif) !important;
+  font-size: 0.85rem !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  outline: none !important;
+  transition: all 0.15s ease !important;
+}
+
+.modal-btn-danger:hover:not(:disabled) {
+  background-color: #FEE2E2 !important;
+  border-color: #F87171 !important;
+  color: #B91C1C !important;
+}
+
+.pending-logout-actions button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
