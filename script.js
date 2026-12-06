@@ -1115,383 +1115,384 @@
 
 
 
-  function createNewConversationObj(title = 'New Conversation') {
-
+  function createNewConversationObj(title = 'New Conversation', options = {}) {
+    const id = generateUuid();
     return {
-
-      id: 'conv_' + Date.now() + '_' + (window.__wayloConvSeq = (window.__wayloConvSeq || 0) + 1) + '_' + Math.random().toString(36).substring(2, 7),
-
+      id,
+      clientId: id,
       title: title,
-
       createdAt: Date.now(),
-
       updatedAt: Date.now(),
-
+      persistedInCloud: Boolean(options && options.persistedInCloud),
+      pendingSync: Boolean(options && options.pendingSync),
+      syncFailed: Boolean(options && options.syncFailed),
+      _resetEpoch: 0,
       messages: []
-
     };
-
   }
-
-
 
   function loadConversations() {
-
-    try {
-
-      const raw = loadData(STORAGE_KEYS.AI_CONVERSATIONS, null);
-
-      if (Array.isArray(raw) && raw.length > 0) {
-
-        return raw.map(conv => ({
-
-          id: conv.id || ('conv_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7)),
-
-          title: conv.title || 'Conversation',
-
-          createdAt: conv.createdAt || Date.now(),
-
-          updatedAt: conv.updatedAt || Date.now(),
-
-          messages: Array.isArray(conv.messages) ? conv.messages
-            .filter(m => m && !m.isTyping && !(m.html && m.html.includes('ai-typing-indicator')))
-            .map(m => {
-              const hydrated = {
-                sender: m.sender || 'user',
-                html: m.html || '',
-                text: m.text || stripHtmlToText(m.html || ''),
-                timestamp: m.timestamp || Date.now(),
-                planId: m.planId,
-                journeyPlan: m.journeyPlan,
-                habitPlanId: m.habitPlanId,
-                habitPlan: m.habitPlan
-              };
-              if (m.msgId) hydrated.msgId = m.msgId;
-              if (m.failed) hydrated.failed = true;
-              if (m.isError) hydrated.isError = true;
-              if (m.retryRequestId) hydrated.retryRequestId = m.retryRequestId;
-              if (m.failedPrompt) hydrated.failedPrompt = m.failedPrompt;
-              if (m.failedUserMsgId) hydrated.failedUserMsgId = m.failedUserMsgId;
-              if (m.convId) hydrated.convId = m.convId;
-              return hydrated;
-            }) : []
-
-        })).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-
-      }
-
-
-
-      // Check legacy migration from unstuck_ai_chat_v1
-
-      const legacy = loadData(STORAGE_KEYS.AI_CHAT, null);
-
-      if (Array.isArray(legacy) && legacy.length > 0) {
-
-        const firstUser = legacy.find(m => m.sender === 'user');
-
-        const legacyConv = {
-
-          id: 'conv_' + Date.now(),
-
-          title: generateAutoTitle(firstUser ? (firstUser.text || stripHtmlToText(firstUser.html)) : 'Previous Chat'),
-
-          createdAt: Date.now() - 3600000,
-
-          updatedAt: Date.now(),
-
-          messages: legacy.map(m => ({
-
-            sender: m.sender || 'user',
-
-            html: m.html || '',
-
-            text: m.text || stripHtmlToText(m.html || ''),
-
-            timestamp: Date.now()
-
-          }))
-
-        };
-
-        saveData(STORAGE_KEYS.AI_CONVERSATIONS, [legacyConv]);
-
-        return [legacyConv];
-
-      }
-
-    } catch (e) {
-
-      console.warn('Could not load AI conversations:', e);
-
-    }
-
-
-
-    const defaultConv = createNewConversationObj('New Conversation');
-
-    return [defaultConv];
-
+    // Cloud ai_conversations + ai_messages are authoritative after login.
+    // Legacy localStorage keys are preserved untouched as backups and never migrated automatically.
+    return [createNewConversationObj('New Conversation', { persistedInCloud: false })];
   }
-
-
 
   function saveConversations() {
-
-    try {
-
-      if (!state || !Array.isArray(state.conversations)) return;
-
-      saveData(STORAGE_KEYS.AI_CONVERSATIONS, state.conversations);
-
-
-
-      // Keep legacy storage key updated with current chat messages
-
-      const active = getActiveConversation();
-
-      if (active && Array.isArray(active.messages)) {
-
-        const cleanToSave = active.messages
-
-          .filter(m => m && m.html && !m.html.includes('ai-typing-indicator') && !m.html.includes('ai-error-text'))
-
-          .slice(-30);
-
-        saveData(STORAGE_KEYS.AI_CHAT, cleanToSave);
-
-      }
-
-    } catch (e) {
-
-      console.warn('Could not save AI conversations:', e);
-
-      if (e && e.name === 'QuotaExceededError') {
-
-        showToast('Storage limit reached; older chat logs may not be saved.', 'warning');
-
-      }
-
-    }
-
+    // No-op for localStorage so legacy backups in STORAGE_KEYS.AI_CONVERSATIONS / AI_CHAT remain untouched.
   }
-
-
 
   function saveChatHistory() {
-
     saveConversations();
-
   }
-
-
 
   function getActiveConversation() {
-
     if (!state || !Array.isArray(state.conversations) || state.conversations.length === 0) {
-
       return null;
-
     }
-
     const found = state.conversations.find(c => c.id === state.activeConversationId);
-
     return found || state.conversations[0];
-
   }
-
-
 
   function setActiveConversation(convId) {
-
     if (!state || !Array.isArray(state.conversations)) return;
-
     const conv = state.conversations.find(c => c.id === convId);
-
     if (!conv) return;
-
-
 
     state.activeConversationId = conv.id;
-
     state.chatMessages = conv.messages || [];
 
-
-
     // Re-hydrate any interactive plans in this conversation
-
-    (conv.messages || []).forEach(msg => {
-
-      if (msg.planId && msg.journeyPlan) {
-
-        state.aiGeneratedPlans[msg.planId] = msg.journeyPlan;
-
-      }
-
-      if (msg.habitPlanId && msg.habitPlan) {
-
-        state.aiGeneratedHabitPlans[msg.habitPlanId] = msg.habitPlan;
-
-      }
-
-    });
-
-
-
-    saveConversations();
+    hydratePlanRegistriesForConversation(conv);
 
     renderAiChatbox();
-
     renderMyChatsList();
-
     renderCurrentChatTitle();
-
-
 
     if (dom.aiChatInput) dom.aiChatInput.focus();
-
     if (dom.cardAiChatInput) dom.cardAiChatInput.focus();
-
   }
-
-
 
   function startNewConversation() {
+    if (!state || !Array.isArray(state.conversations)) return null;
+    if (!ensureCloudReadyForMutation()) return null;
 
-    if (!state || !Array.isArray(state.conversations)) return;
-
-    saveConversations();
-
-    const newConv = createNewConversationObj('New Conversation');
-
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const prevActiveId = state.activeConversationId;
+    const newConv = createNewConversationObj('New Conversation', { persistedInCloud: false, pendingSync: true });
     state.conversations.unshift(newConv);
-
     setActiveConversation(newConv.id);
 
-  }
+    const revertCreate = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      const liveConv = state.conversations.find(c => c.id === newConv.id);
+      if (liveConv && Array.isArray(liveConv.messages) && liveConv.messages.length > 0) {
+        liveConv.pendingSync = false;
+        liveConv.syncFailed = true;
+        return;
+      }
+      state.conversations = state.conversations.filter(c => c.id !== newConv.id);
+      if (state.conversations.length === 0) {
+        const draft = createNewConversationObj('New Conversation', { persistedInCloud: false });
+        state.conversations.push(draft);
+        state.activeConversationId = draft.id;
+        state.chatMessages = draft.messages;
+      } else if (state.activeConversationId === newConv.id) {
+        const fallback = (prevActiveId && state.conversations.find(c => c.id === prevActiveId)) || state.conversations[0];
+        state.activeConversationId = fallback.id;
+        state.chatMessages = fallback.messages || [];
+        hydratePlanRegistriesForConversation(fallback);
+      }
+      renderMyChatsList();
+      renderAiChatbox();
+      renderCurrentChatTitle();
+    };
 
-
-
-  function renameConversation(convId) {
-
-    if (!state || !Array.isArray(state.conversations)) return;
-
-    const conv = state.conversations.find(c => c.id === convId);
-
-    if (!conv) return;
-
-
-
-    const entered = window.prompt('Rename conversation:', conv.title);
-
-    if (entered !== null) {
-
-      const clean = entered.trim();
-
-      if (clean) {
-
-        conv.title = clean;
-
-        conv.updatedAt = Date.now();
-
-        state.conversations.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-
-        saveConversations();
-
-        renderMyChatsList();
-
-        renderCurrentChatTitle();
-
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          revertCreate();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not create conversation in database. Changes reverted.');
+        }
+        return { ok: false };
       }
 
-    }
+      const res = await ensureAiConversationInDb(dbCtx, newConv, userId);
+      if (!res.ok && isSameUserSession(sessionEpoch, userId)) {
+        revertCreate();
+        showToast('Could not create conversation in database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+      return { ok: true };
+    });
 
+    return newConv;
   }
 
-
-
-  function deleteConversation(convId) {
-
+  function renameConversation(convId) {
     if (!state || !Array.isArray(state.conversations)) return;
-
     const conv = state.conversations.find(c => c.id === convId);
-
     if (!conv) return;
+    if (!ensureCloudReadyForMutation()) return;
 
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
 
+    const entered = window.prompt('Rename conversation:', conv.title);
+    if (entered === null) return;
+    if (!isSameUserSession(sessionEpoch, userId) || !ensureCloudReadyForMutation()) return;
 
-    if (!window.confirm(`Delete conversation "${conv.title}"?`)) return;
+    const liveConv = state.conversations.find(c => c.id === convId);
+    if (!liveConv) return;
 
+    const clean = entered.trim();
+    if (!clean) return;
 
+    const prevTitle = liveConv.title;
+    const prevUpdatedAt = liveConv.updatedAt;
+    const myRenameSeq = ++cloudMutationSeq;
+    aiConversationRenameVersions.set(convId, myRenameSeq);
 
-    state.conversations = state.conversations.filter(c => c.id !== convId);
-
-    if (state.conversations.length === 0) {
-
-      const fresh = createNewConversationObj('New Conversation');
-
-      state.conversations.push(fresh);
-
-      state.activeConversationId = fresh.id;
-
-      state.chatMessages = fresh.messages;
-
-    } else if (state.activeConversationId === convId) {
-
-      state.activeConversationId = state.conversations[0].id;
-
-      if (!Array.isArray(state.conversations[0].messages)) state.conversations[0].messages = [];
-      state.chatMessages = state.conversations[0].messages;
-      state.chatMessages.forEach(msg => {
-        if (msg.planId && msg.journeyPlan) state.aiGeneratedPlans[msg.planId] = msg.journeyPlan;
-        if (msg.habitPlanId && msg.habitPlan) state.aiGeneratedHabitPlans[msg.habitPlanId] = msg.habitPlan;
-      });
-
-    }
-
-
-
-    saveConversations();
-
+    liveConv.title = clean;
+    liveConv.updatedAt = Date.now();
+    state.conversations.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     renderMyChatsList();
-
-    renderAiChatbox();
-
     renderCurrentChatTitle();
 
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (aiConversationRenameVersions.get(convId) !== myRenameSeq) return;
+      const target = state.conversations.find(c => c.id === convId);
+      if (target) {
+        target.title = prevTitle;
+        target.updatedAt = prevUpdatedAt;
+        state.conversations.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      }
+      renderMyChatsList();
+      renderCurrentChatTitle();
+    };
 
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not rename conversation in database. Changes reverted.');
+        }
+        return { ok: false };
+      }
+
+      if (!liveConv.persistedInCloud && !persistedAiConversationIds.has(convId)) {
+        const upsertRes = await ensureAiConversationInDb(dbCtx, liveConv, userId);
+        if (!upsertRes.ok && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          showToast('Could not rename conversation in database. Changes reverted.', 'error');
+          return { ok: false };
+        }
+        return { ok: true };
+      }
+
+      const { data, error } = await dbCtx.client
+        .from('ai_conversations')
+        .update({ title: clean })
+        .eq('id', convId)
+        .eq('user_id', userId)
+        .select('id, title, updated_at')
+        .maybeSingle();
+
+      if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Conversation rename failed:', error ? error.message : 'Zero rows updated');
+        applyRevert();
+        showToast('Could not rename conversation in database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+      if (data && data.updated_at && isSameUserSession(sessionEpoch, userId) && aiConversationRenameVersions.get(convId) === myRenameSeq) {
+        const ts = new Date(data.updated_at).getTime();
+        if (Number.isFinite(ts)) liveConv.updatedAt = ts;
+      }
+      return { ok: true };
+    });
   }
 
+  function deleteConversation(convId) {
+    if (!state || !Array.isArray(state.conversations)) return;
+    const conv = state.conversations.find(c => c.id === convId);
+    if (!conv) return;
+    if (!ensureCloudReadyForMutation()) return;
 
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
 
-  function clearActiveConversation() {
+    if (!window.confirm(`Delete conversation "${conv.title}"?`)) return;
+    if (!isSameUserSession(sessionEpoch, userId) || !ensureCloudReadyForMutation()) return;
 
-    const active = getActiveConversation();
+    const idx = state.conversations.findIndex(c => c.id === convId);
+    if (idx === -1) return;
+    const convSnapshot = state.conversations[idx];
+    const wasPersisted = Boolean(convSnapshot.persistedInCloud || persistedAiConversationIds.has(convId));
+    const prevActiveId = state.activeConversationId;
+    const myDeleteSeq = ++cloudMutationSeq;
+    aiConversationDeleteVersions.set(convId, myDeleteSeq);
 
-    if (!active) return;
+    state.conversations = state.conversations.filter(c => c.id !== convId);
+    let placeholderDraft = null;
 
-
-
-    if (active.messages && active.messages.length > 0) {
-
-      if (!window.confirm('Clear all messages in this conversation?')) return;
-
-      active._resetEpoch = (active._resetEpoch || 0) + 1;
-      active.messages = [];
-
-      active.updatedAt = Date.now();
-
-      state.chatMessages = [];
-
-      saveConversations();
-
-      renderAiChatbox();
-
-      renderMyChatsList();
-
-
+    if (state.conversations.length === 0) {
+      placeholderDraft = createNewConversationObj('New Conversation', { persistedInCloud: false });
+      state.conversations.push(placeholderDraft);
+      state.activeConversationId = placeholderDraft.id;
+      state.chatMessages = placeholderDraft.messages;
+      state.aiGeneratedPlans = {};
+      state.aiGeneratedHabitPlans = {};
+    } else if (state.activeConversationId === convId) {
+      state.activeConversationId = state.conversations[0].id;
+      if (!Array.isArray(state.conversations[0].messages)) state.conversations[0].messages = [];
+      state.chatMessages = state.conversations[0].messages;
+      state.aiGeneratedPlans = {};
+      state.aiGeneratedHabitPlans = {};
+      hydratePlanRegistriesForConversation(state.conversations[0]);
     }
 
+    renderMyChatsList();
+    renderAiChatbox();
+    renderCurrentChatTitle();
+
+    if (!wasPersisted) {
+      return;
+    }
+
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (aiConversationDeleteVersions.get(convId) !== myDeleteSeq) return;
+      if (!state.conversations.some(c => c.id === convId)) {
+        if (placeholderDraft && state.conversations.length === 1 && state.conversations[0].id === placeholderDraft.id && placeholderDraft.messages.length === 0) {
+          state.conversations = [];
+        }
+        const insertIdx = Math.min(idx, state.conversations.length);
+        state.conversations.splice(insertIdx, 0, convSnapshot);
+      }
+      if (prevActiveId === convId || (placeholderDraft && state.activeConversationId === placeholderDraft.id)) {
+        state.activeConversationId = convSnapshot.id;
+        state.chatMessages = convSnapshot.messages || [];
+        hydratePlanRegistriesForConversation(convSnapshot);
+      }
+      renderMyChatsList();
+      renderAiChatbox();
+      renderCurrentChatTitle();
+    };
+
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not delete conversation from database. Changes reverted.');
+        }
+        return { ok: false };
+      }
+
+      const { data, error } = await dbCtx.client
+        .from('ai_conversations')
+        .delete()
+        .eq('id', convId)
+        .eq('user_id', userId)
+        .select('id')
+        .maybeSingle();
+
+      if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Conversation delete failed:', error ? error.message : 'Zero rows deleted');
+        applyRevert();
+        showToast('Could not delete conversation from database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+
+      persistedAiConversationIds.delete(convId);
+      for (const key of Array.from(persistedAiMessageKeys)) {
+        if (key.startsWith(`${convId}:`)) {
+          persistedAiMessageKeys.delete(key);
+        }
+      }
+      return { ok: true };
+    });
+  }
+
+  function clearActiveConversation() {
+    const active = getActiveConversation();
+    if (!active) return;
+    if (!active.messages || active.messages.length === 0) return;
+    if (!ensureCloudReadyForMutation()) return;
+
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+
+    if (!window.confirm('Clear all messages in this conversation?')) return;
+    if (!isSameUserSession(sessionEpoch, userId) || !ensureCloudReadyForMutation()) return;
+
+    const prevMessages = active.messages.slice();
+    const prevUpdatedAt = active.updatedAt;
+    const prevResetEpoch = active._resetEpoch || 0;
+    const nextResetEpoch = prevResetEpoch + 1;
+
+    active._resetEpoch = nextResetEpoch;
+    active.messages = [];
+    active.updatedAt = Date.now();
+    if (state.activeConversationId === active.id) {
+      state.chatMessages = [];
+      state.aiGeneratedPlans = {};
+      state.aiGeneratedHabitPlans = {};
+    }
+
+    renderAiChatbox();
+    renderMyChatsList();
+
+    if (!active.persistedInCloud && !persistedAiConversationIds.has(active.id)) {
+      return;
+    }
+
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if ((active._resetEpoch || 0) !== nextResetEpoch) return;
+      active.messages = prevMessages;
+      active.updatedAt = prevUpdatedAt;
+      if (state.activeConversationId === active.id) {
+        state.chatMessages = active.messages;
+        hydratePlanRegistriesForConversation(active);
+      }
+      renderAiChatbox();
+      renderMyChatsList();
+    };
+
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not clear conversation messages in database. Changes reverted.');
+        }
+        return { ok: false };
+      }
+
+      const { error } = await dbCtx.client
+        .from('ai_messages')
+        .delete()
+        .eq('conversation_id', active.id)
+        .eq('user_id', userId);
+
+      if (error && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Clear conversation messages failed:', error.message || error);
+        applyRevert();
+        showToast('Could not clear conversation messages in database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+
+      for (const key of Array.from(persistedAiMessageKeys)) {
+        if (key.startsWith(`${active.id}:`)) {
+          persistedAiMessageKeys.delete(key);
+        }
+      }
+      return { ok: true };
+    });
   }
 
 
@@ -4503,6 +4504,9 @@
   const inFlightTaskToggleIds = new Set();
   const inFlightHabitToggleIds = new Set();
   const recordedFocusClientIds = new Set();
+  const persistedAiConversationIds = new Set();
+  const persistedAiMessageKeys = new Set();
+  const inFlightAiRetryIds = new Set();
   let cloudTasksReady = false;
   let cloudLoadState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
 
@@ -4516,8 +4520,11 @@
   const journeyRenameVersions = new Map();
   const journeyCollapseVersions = new Map();
   const journeyDeleteVersions = new Map();
+  const aiConversationRenameVersions = new Map();
+  const aiConversationDeleteVersions = new Map();
   let activeJourneySelectionVersion = 0;
   let quickTasksCollapseVersion = 0;
+  let aiPersonalizationVersion = 0;
 
   function resetCloudMutationState() {
     cloudLoadState = 'idle';
@@ -4525,6 +4532,9 @@
     inFlightTaskToggleIds.clear();
     inFlightHabitToggleIds.clear();
     recordedFocusClientIds.clear();
+    persistedAiConversationIds.clear();
+    persistedAiMessageKeys.clear();
+    inFlightAiRetryIds.clear();
     taskEditVersions.clear();
     taskCompletionVersions.clear();
     taskDeleteVersions.clear();
@@ -4534,8 +4544,11 @@
     journeyRenameVersions.clear();
     journeyCollapseVersions.clear();
     journeyDeleteVersions.clear();
+    aiConversationRenameVersions.clear();
+    aiConversationDeleteVersions.clear();
     activeJourneySelectionVersion = 0;
     quickTasksCollapseVersion = 0;
+    aiPersonalizationVersion = 0;
   }
 
   function ensureCloudReadyForMutation() {
@@ -4855,6 +4868,408 @@
     });
   }
 
+  function sanitizePlanToken(rawId, fallbackPrefix = 'plan') {
+    const clean = String(rawId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    return clean || `${fallbackPrefix}-${Date.now()}`;
+  }
+
+  function normalizeStructuredHabitPlan(planId, rawPlan) {
+    const safePlanId = sanitizePlanToken(planId, 'ai-habits');
+    const items = rawPlan && Array.isArray(rawPlan.habits) ? rawPlan.habits : [];
+    return {
+      planId: safePlanId,
+      plan: {
+        goal: String((rawPlan && rawPlan.goal) || ''),
+        habits: items.map((h, idx) => ({
+          id: sanitizePlanToken((h && h.id) || `${safePlanId}-habit-${idx}`, safePlanId),
+          name: String((h && h.name) || `Habit ${idx + 1}`),
+          category: normalizeCategory((h && h.category) || 'wellness'),
+          frequency: normalizeHabitFrequency((h && h.frequency) || 'daily'),
+          selected: Boolean(h && h.selected)
+        }))
+      }
+    };
+  }
+
+  function normalizeStructuredJourneyPlan(planId, rawPlan) {
+    const safePlanId = sanitizePlanToken(planId, 'ai-plan');
+    const items = rawPlan && Array.isArray(rawPlan.steps) ? rawPlan.steps : [];
+    return {
+      planId: safePlanId,
+      plan: {
+        title: String((rawPlan && rawPlan.title) || 'New Journey'),
+        steps: items.map((s, idx) => ({
+          id: sanitizePlanToken((s && s.id) || `${safePlanId}-step-${idx}`, safePlanId),
+          title: String((s && s.title) || `Step ${idx + 1}`),
+          description: String((s && s.description) || ''),
+          selected: Boolean(s && s.selected)
+        }))
+      }
+    };
+  }
+
+  function buildSafeStructuredMetadata(msg) {
+    if (!msg || typeof msg !== 'object') return { kind: 'text' };
+    const sender = msg.sender === 'user' ? 'user' : 'bot';
+    if (sender === 'user') {
+      const meta = {
+        kind: 'user',
+        failed: Boolean(msg.failed)
+      };
+      if (msg.promptText && String(msg.promptText) !== String(msg.text || '')) {
+        meta.promptText = String(msg.promptText);
+      }
+      return meta;
+    }
+
+    if (msg.isError) {
+      return {
+        kind: 'error',
+        retryRequestId: String(msg.retryRequestId || ('retry-' + Date.now())),
+        failedPrompt: String(msg.failedPrompt || ''),
+        failedUserMsgId: msg.failedUserMsgId ? String(msg.failedUserMsgId) : null
+      };
+    }
+
+    if (msg.habitPlanId && msg.habitPlan) {
+      const norm = normalizeStructuredHabitPlan(msg.habitPlanId, msg.habitPlan);
+      return {
+        kind: 'habit_plan',
+        habitPlanId: norm.planId,
+        habitPlan: norm.plan
+      };
+    }
+
+    if (msg.planId && msg.journeyPlan) {
+      const norm = normalizeStructuredJourneyPlan(msg.planId, msg.journeyPlan);
+      return {
+        kind: 'journey_plan',
+        planId: norm.planId,
+        journeyPlan: norm.plan
+      };
+    }
+
+    if (msg.structuredNotice && typeof msg.structuredNotice === 'object') {
+      if (msg.structuredNotice.kind === 'habits_created') {
+        return {
+          kind: 'habits_created',
+          count: Math.max(1, Math.round(Number(msg.structuredNotice.count) || 1))
+        };
+      }
+      if (msg.structuredNotice.kind === 'journey_created') {
+        return {
+          kind: 'journey_created',
+          journeyTitle: String(msg.structuredNotice.journeyTitle || 'New Journey'),
+          stepCount: Math.max(0, Math.round(Number(msg.structuredNotice.stepCount) || 0)),
+          isActive: Boolean(msg.structuredNotice.isActive)
+        };
+      }
+    }
+
+    return {
+      kind: msg.unclear ? 'clarification' : 'text'
+    };
+  }
+
+  function renderAiMessageHtmlFromCanonical(sender, contentText, metadata) {
+    const cleanText = String(contentText || '');
+    const meta = metadata && typeof metadata === 'object' ? metadata : {};
+
+    if (sender === 'user') {
+      return escapeHtml(cleanText);
+    }
+
+    if (meta.kind === 'error') {
+      const retryId = String(meta.retryRequestId || ('retry-' + Date.now()));
+      return buildAiErrorRowHtml(retryId, cleanText || DEFAULT_AI_UNAVAILABLE_TEXT);
+    }
+
+    if (meta.kind === 'habit_plan' && meta.habitPlan && Array.isArray(meta.habitPlan.habits)) {
+      const norm = normalizeStructuredHabitPlan(meta.habitPlanId || 'ai-habits', meta.habitPlan);
+      return renderStructuredHabitPlanHtml(norm.planId, norm.plan.habits, norm.plan.goal);
+    }
+
+    if (meta.kind === 'journey_plan' && meta.journeyPlan && Array.isArray(meta.journeyPlan.steps)) {
+      const norm = normalizeStructuredJourneyPlan(meta.planId || 'ai-plan', meta.journeyPlan);
+      return renderStructuredJourneyPlanHtml(norm.planId, norm.plan);
+    }
+
+    if (meta.kind === 'habits_created') {
+      const cnt = Math.max(1, Math.round(Number(meta.count) || 1));
+      return `<p>🌿 Added <strong>${cnt} habit${cnt > 1 ? 's' : ''}</strong> to your Daily Habits checklist!</p>`;
+    }
+
+    if (meta.kind === 'journey_created') {
+      const titleEsc = escapeHtml(String(meta.journeyTitle || 'New Journey'));
+      const stepCnt = Math.max(0, Math.round(Number(meta.stepCount) || 0));
+      const activeClause = meta.isActive ? ' It is now your active climbing mountain!' : '';
+      return `<p>🚀 Created your new journey: <strong>${titleEsc}</strong> with <strong>${stepCnt} actionable steps</strong>!${activeClause}</p>`;
+    }
+
+    return formatAiReply(cleanText);
+  }
+
+  function hydratePlanRegistriesForConversation(conv) {
+    if (!conv || !Array.isArray(conv.messages)) return;
+    conv.messages.forEach(msg => {
+      if (!msg) return;
+      if (msg.planId && msg.journeyPlan) {
+        state.aiGeneratedPlans[msg.planId] = msg.journeyPlan;
+      }
+      if (msg.habitPlanId && msg.habitPlan) {
+        state.aiGeneratedHabitPlans[msg.habitPlanId] = msg.habitPlan;
+      }
+    });
+  }
+
+  function mapDbAiConversationToApp(row, messages = []) {
+    const createdAtMs = row.created_at ? new Date(row.created_at).getTime() : Date.now();
+    const updatedAtMs = row.updated_at ? new Date(row.updated_at).getTime() : createdAtMs;
+    return {
+      id: row.id,
+      clientId: row.client_id || row.id,
+      title: String(row.title || 'New Conversation'),
+      createdAt: Number.isFinite(createdAtMs) ? createdAtMs : Date.now(),
+      updatedAt: Number.isFinite(updatedAtMs) ? updatedAtMs : Date.now(),
+      persistedInCloud: true,
+      pendingSync: false,
+      syncFailed: false,
+      _resetEpoch: 0,
+      messages
+    };
+  }
+
+  function mapDbAiMessageToApp(row) {
+    const sender = row.sender === 'user' ? 'user' : 'bot';
+    const contentText = typeof row.content_text === 'string' ? row.content_text : '';
+    const rawMeta = (row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata))
+      ? row.metadata
+      : {};
+    const clientMsgId = String(row.client_msg_id || row.id);
+    const tsMs = row.created_at ? new Date(row.created_at).getTime() : Date.now();
+    const msg = {
+      msgId: row.id,
+      clientMsgId,
+      convId: row.conversation_id,
+      sender,
+      text: contentText,
+      html: renderAiMessageHtmlFromCanonical(sender, contentText, rawMeta),
+      timestamp: Number.isFinite(tsMs) ? tsMs : Date.now(),
+      messageOrder: Number.isFinite(row.message_order) ? row.message_order : 0,
+      pendingSync: false,
+      syncFailed: false
+    };
+
+    if (sender === 'user') {
+      msg.failed = Boolean(rawMeta.failed);
+      if (typeof rawMeta.promptText === 'string' && rawMeta.promptText) {
+        msg.promptText = rawMeta.promptText;
+      }
+    } else if (rawMeta.kind === 'error') {
+      msg.isError = true;
+      msg.retryRequestId = String(rawMeta.retryRequestId || ('retry-' + Date.now()));
+      msg.failedPrompt = String(rawMeta.failedPrompt || '');
+      msg.failedUserMsgId = rawMeta.failedUserMsgId ? String(rawMeta.failedUserMsgId) : null;
+    } else if (rawMeta.kind === 'habit_plan' && rawMeta.habitPlan) {
+      const norm = normalizeStructuredHabitPlan(rawMeta.habitPlanId || 'ai-habits', rawMeta.habitPlan);
+      msg.habitPlanId = norm.planId;
+      msg.habitPlan = norm.plan;
+    } else if (rawMeta.kind === 'journey_plan' && rawMeta.journeyPlan) {
+      const norm = normalizeStructuredJourneyPlan(rawMeta.planId || 'ai-plan', rawMeta.journeyPlan);
+      msg.planId = norm.planId;
+      msg.journeyPlan = norm.plan;
+    } else if (rawMeta.kind === 'habits_created' || rawMeta.kind === 'journey_created') {
+      msg.structuredNotice = Object.assign({}, rawMeta);
+    } else if (rawMeta.kind === 'clarification') {
+      msg.unclear = true;
+    }
+
+    return msg;
+  }
+
+  function getNextAiMessageOrder(conv) {
+    if (!conv || !Array.isArray(conv.messages)) return 0;
+    return conv.messages.reduce((max, m) => {
+      if (!m || m.isTyping) return max;
+      return Math.max(max, Number.isFinite(m.messageOrder) ? m.messageOrder : -1);
+    }, -1) + 1;
+  }
+
+  async function ensureAiConversationInDb(dbCtx, conv, userId) {
+    if (!conv || !dbCtx || !dbCtx.client) return { ok: false, reason: 'invalid_args' };
+    const clientId = conv.clientId || conv.id;
+    if (persistedAiConversationIds.has(conv.id) && conv.persistedInCloud) {
+      return { ok: true, id: conv.id };
+    }
+
+    const { data, error } = await dbCtx.client
+      .from('ai_conversations')
+      .upsert(
+        {
+          id: conv.id,
+          user_id: userId,
+          client_id: clientId,
+          title: String(conv.title || 'New Conversation')
+        },
+        { onConflict: 'user_id,client_id' }
+      )
+      .select('id, client_id, title, created_at, updated_at')
+      .maybeSingle();
+
+    if (error || !data) {
+      return { ok: false, reason: 'conv_upsert_failed', error };
+    }
+
+    conv.id = data.id;
+    conv.clientId = data.client_id || data.id;
+    conv.title = String(data.title || conv.title || 'New Conversation');
+    conv.persistedInCloud = true;
+    conv.pendingSync = false;
+    conv.syncFailed = false;
+    if (data.updated_at) {
+      const ts = new Date(data.updated_at).getTime();
+      if (Number.isFinite(ts)) conv.updatedAt = ts;
+    }
+    persistedAiConversationIds.add(conv.id);
+    return { ok: true, id: conv.id };
+  }
+
+  async function persistAiMessageToDb(conv, msg, sessionEpoch, userId, options = {}) {
+    if (!conv || !msg || !isSameUserSession(sessionEpoch, userId)) {
+      return { ok: false, reason: 'session_changed' };
+    }
+    const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+    if (!dbCtx.ok) {
+      if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+        msg.pendingSync = false;
+        msg.syncFailed = true;
+        handleUnavailableWriteContext(
+          dbCtx,
+          sessionEpoch,
+          userId,
+          options.unavailableToast || 'Message kept in chat, but could not be saved because the database is unavailable.'
+        );
+      }
+      return { ok: false, reason: dbCtx.reason };
+    }
+
+    const convRes = await ensureAiConversationInDb(dbCtx, conv, userId);
+    if (!isSameUserSession(sessionEpoch, userId)) {
+      return { ok: false, reason: 'session_changed' };
+    }
+    if (!convRes.ok) {
+      conv.pendingSync = false;
+      conv.syncFailed = true;
+      msg.pendingSync = false;
+      msg.syncFailed = true;
+      showToast('Conversation kept in chat, but could not be saved to the database.', 'error');
+      return { ok: false, reason: 'conv_save_failed' };
+    }
+
+    const clientMsgId = String(msg.clientMsgId || msg.msgId || generateUuid());
+    const rowId = msg.msgId && /^[0-9a-f-]{36}$/i.test(String(msg.msgId)) ? String(msg.msgId) : generateUuid();
+    msg.msgId = rowId;
+    msg.clientMsgId = clientMsgId;
+    msg.convId = conv.id;
+
+    const sender = msg.sender === 'user' ? 'user' : 'bot';
+    const contentText = typeof msg.text === 'string' ? msg.text : stripHtmlToText(msg.html || '');
+    const metadata = buildSafeStructuredMetadata(msg);
+    const messageOrder = Number.isFinite(msg.messageOrder) ? Math.max(0, Math.round(msg.messageOrder)) : 0;
+
+    const { data, error } = await dbCtx.client
+      .from('ai_messages')
+      .upsert(
+        {
+          id: rowId,
+          user_id: userId,
+          conversation_id: conv.id,
+          client_msg_id: clientMsgId,
+          sender,
+          content_text: contentText,
+          metadata,
+          message_order: messageOrder
+        },
+        { onConflict: 'conversation_id,client_msg_id' }
+      )
+      .select('id, conversation_id, client_msg_id, sender, content_text, metadata, message_order, created_at')
+      .maybeSingle();
+
+    if (!isSameUserSession(sessionEpoch, userId)) {
+      return { ok: false, reason: 'session_changed' };
+    }
+
+    if (error || !data) {
+      console.warn('AI message upsert failed:', error ? error.message : 'Zero rows returned');
+      msg.pendingSync = false;
+      msg.syncFailed = true;
+      showToast(options.errorToast || 'Message kept in chat, but could not be saved to the database.', 'error');
+      return { ok: false, reason: 'ai_message_upsert_failed' };
+    }
+
+    msg.msgId = data.id;
+    msg.clientMsgId = data.client_msg_id || clientMsgId;
+    msg.messageOrder = Number.isFinite(data.message_order) ? data.message_order : messageOrder;
+    msg.pendingSync = false;
+    msg.syncFailed = false;
+    persistedAiMessageKeys.add(`${conv.id}:${msg.clientMsgId}`);
+
+    // Touch conversation title/updated_at so recent threads sort consistently on reload
+    if (options.touchConversation !== false) {
+      await dbCtx.client
+        .from('ai_conversations')
+        .update({ title: String(conv.title || 'New Conversation') })
+        .eq('id', conv.id)
+        .eq('user_id', userId)
+        .select('id, updated_at')
+        .maybeSingle();
+    }
+
+    return { ok: true, message: msg };
+  }
+
+  function retryPendingAiMessages() {
+    if (!ensureCloudReadyForMutation()) return Promise.resolve({ ok: false, reason: 'not_ready' });
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const convs = Array.isArray(state.conversations) ? state.conversations : [];
+    const pendingItems = [];
+
+    convs.forEach(conv => {
+      if (!conv) return;
+      const unsyncedMsgs = (conv.messages || []).filter(m => m && !m.isTyping && (m.syncFailed || m.pendingSync));
+      if (unsyncedMsgs.length > 0 || conv.syncFailed || conv.pendingSync) {
+        pendingItems.push({ conv, unsyncedMsgs });
+      }
+    });
+
+    if (pendingItems.length === 0) return Promise.resolve({ ok: true, retried: 0 });
+
+    return enqueueCloudWrite(sessionEpoch, userId, async () => {
+      let savedMsgs = 0;
+      let totalMsgs = 0;
+      for (const item of pendingItems) {
+        if (!isSameUserSession(sessionEpoch, userId)) break;
+        if (item.unsyncedMsgs.length === 0 && (item.conv.syncFailed || item.conv.pendingSync)) {
+          const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+          if (dbCtx.ok) {
+            await ensureAiConversationInDb(dbCtx, item.conv, userId);
+          }
+          continue;
+        }
+        for (const msg of item.unsyncedMsgs) {
+          if (!isSameUserSession(sessionEpoch, userId)) break;
+          totalMsgs++;
+          msg.pendingSync = true;
+          msg.syncFailed = false;
+          const res = await persistAiMessageToDb(item.conv, msg, sessionEpoch, userId, { touchConversation: true });
+          if (res && res.ok) savedMsgs++;
+        }
+      }
+      return { ok: savedMsgs === totalMsgs, retried: savedMsgs };
+    });
+  }
+
   function applyQuickTasksCollapsedUi() {
     if (dom.quickTasksBody) {
       dom.quickTasksBody.classList.toggle('collapsed', Boolean(state.quickTasksCollapsed));
@@ -4905,7 +5320,17 @@
 
     const { client } = dbCtx;
     try {
-      const [journeysRes, tasksRes, completionsRes, settingsRes, habitsRes, habitCompletionsRes, focusSessionsRes] = await Promise.all([
+      const [
+        journeysRes,
+        tasksRes,
+        completionsRes,
+        settingsRes,
+        habitsRes,
+        habitCompletionsRes,
+        focusSessionsRes,
+        aiConvsRes,
+        aiMsgsRes
+      ] = await Promise.all([
         client
           .from('journeys')
           .select('id, user_id, client_id, title, is_collapsed, sort_order, created_at')
@@ -4944,6 +5369,18 @@
           .select('id, user_id, client_id, session_date, minutes, mode, created_at')
           .eq('user_id', userId)
           .order('session_date', { ascending: true })
+          .order('created_at', { ascending: true }),
+        client
+          .from('ai_conversations')
+          .select('id, user_id, client_id, title, created_at, updated_at')
+          .eq('user_id', userId)
+          .order('updated_at', { ascending: false })
+          .order('created_at', { ascending: false }),
+        client
+          .from('ai_messages')
+          .select('id, user_id, conversation_id, client_msg_id, sender, content_text, metadata, message_order, created_at')
+          .eq('user_id', userId)
+          .order('message_order', { ascending: true })
           .order('created_at', { ascending: true })
       ]);
 
@@ -4956,12 +5393,14 @@
         settingsRes.error ||
         habitsRes.error ||
         habitCompletionsRes.error ||
-        focusSessionsRes.error;
+        focusSessionsRes.error ||
+        aiConvsRes.error ||
+        aiMsgsRes.error;
       if (loadError) {
         console.warn('Supabase workspace load error:', loadError.message || loadError);
         cloudTasksReady = false;
         cloudLoadState = 'error';
-        showToast('Could not load tasks, journeys, habits, and focus history from database.', 'error');
+        showToast('Could not load workspace data from database.', 'error');
         return;
       }
 
@@ -5008,6 +5447,68 @@
         if (fs.id) recordedFocusClientIds.add(fs.id);
       });
 
+      // Map authoritative AI conversations & messages
+      const messagesByConvId = new Map();
+      const seenMsgKeys = new Set();
+      persistedAiMessageKeys.clear();
+      (Array.isArray(aiMsgsRes.data) ? aiMsgsRes.data : []).forEach(row => {
+        if (!row || !row.conversation_id) return;
+        const mappedMsg = mapDbAiMessageToApp(row);
+        const dedupKey = `${row.conversation_id}:${mappedMsg.clientMsgId || mappedMsg.msgId}`;
+        if (seenMsgKeys.has(dedupKey)) return;
+        seenMsgKeys.add(dedupKey);
+        persistedAiMessageKeys.add(dedupKey);
+        if (!messagesByConvId.has(row.conversation_id)) {
+          messagesByConvId.set(row.conversation_id, []);
+        }
+        messagesByConvId.get(row.conversation_id).push(mappedMsg);
+      });
+
+      persistedAiConversationIds.clear();
+      const mappedConversations = (Array.isArray(aiConvsRes.data) ? aiConvsRes.data : []).map(row => {
+        persistedAiConversationIds.add(row.id);
+        const msgs = (messagesByConvId.get(row.id) || []).slice().sort((a, b) => {
+          const orderDiff = (a.messageOrder || 0) - (b.messageOrder || 0);
+          if (orderDiff !== 0) return orderDiff;
+          return (a.timestamp || 0) - (b.timestamp || 0);
+        });
+        return mapDbAiConversationToApp(row, msgs);
+      });
+
+      // Preserve any unsaved/failed in-session AI conversations or messages (e.g. if syncFromCloud is re-run)
+      const existingConvs = Array.isArray(state.conversations) ? state.conversations : [];
+      existingConvs.forEach(localConv => {
+        if (!localConv) return;
+        const unsavedMsgs = (localConv.messages || []).filter(m => m && !m.isTyping && (m.pendingSync || m.syncFailed));
+        const existingMapped = mappedConversations.find(c => c.id === localConv.id);
+        if (existingMapped) {
+          unsavedMsgs.forEach(um => {
+            const key = `${existingMapped.id}:${um.clientMsgId || um.msgId}`;
+            if (!seenMsgKeys.has(key)) {
+              seenMsgKeys.add(key);
+              existingMapped.messages.push(um);
+            }
+          });
+          existingMapped.messages.sort((a, b) => ((a.messageOrder || 0) - (b.messageOrder || 0)) || ((a.timestamp || 0) - (b.timestamp || 0)));
+          if (localConv.updatedAt && localConv.updatedAt > (existingMapped.updatedAt || 0)) {
+            existingMapped.updatedAt = localConv.updatedAt;
+          }
+        } else if (unsavedMsgs.length > 0 || localConv.pendingSync || localConv.syncFailed) {
+          mappedConversations.push(localConv);
+        }
+      });
+
+      mappedConversations.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+      let resolvedConversations = mappedConversations;
+      if (resolvedConversations.length === 0) {
+        resolvedConversations = [createNewConversationObj('New Conversation', { persistedInCloud: false })];
+      }
+
+      const prevActiveConvId = state.activeConversationId;
+      const nextActiveConv = (prevActiveConvId && resolvedConversations.find(c => c.id === prevActiveConvId))
+        || resolvedConversations[0];
+
       let resolvedActiveJourneyId = null;
       if (
         settingsRow &&
@@ -5024,10 +5525,18 @@
       state.habits = mappedHabits;
       state.activeJourneyId = resolvedActiveJourneyId;
       state.quickTasksCollapsed = Boolean(settingsRow && settingsRow.quick_tasks_collapsed);
-      if (settingsRow && typeof settingsRow.ai_personalization_enabled === 'boolean') {
-        state.aiPersonalizationEnabled = settingsRow.ai_personalization_enabled;
-        syncPersonalizedAiToggles();
+      state.aiPersonalizationEnabled = Boolean(settingsRow && settingsRow.ai_personalization_enabled === true);
+      syncPersonalizedAiToggles();
+
+      state.conversations = resolvedConversations;
+      state.activeConversationId = nextActiveConv ? nextActiveConv.id : null;
+      state.chatMessages = nextActiveConv && Array.isArray(nextActiveConv.messages) ? nextActiveConv.messages : [];
+      state.aiGeneratedPlans = {};
+      state.aiGeneratedHabitPlans = {};
+      if (nextActiveConv) {
+        hydratePlanRegistriesForConversation(nextActiveConv);
       }
+
       if (!state.analytics || typeof state.analytics !== 'object') {
         state.analytics = { focusSessions: [], taskCompletions: [] };
       }
@@ -5043,6 +5552,9 @@
       renderTasks(true);
       renderHabits();
       renderWeeklyAnalytics();
+      renderAiChatbox();
+      renderMyChatsList();
+      renderCurrentChatTitle();
       updateJourneyProgress(false);
       evaluateNotifications();
     } catch (err) {
@@ -11245,53 +11757,55 @@
 
 
   function appendChatMessage(sender, htmlContent, rawText = null, metadata = null) {
+    const activeConv = getActiveConversation();
+    const msgId = (metadata && metadata.msgId) ? String(metadata.msgId) : generateUuid();
+    const msgOrder = (metadata && Number.isFinite(metadata.messageOrder))
+      ? metadata.messageOrder
+      : getNextAiMessageOrder(activeConv);
+    const shouldPersist = !(metadata && metadata.skipCloudPersist === true);
 
-    const msg = { 
-
-      sender, 
-
-      html: htmlContent, 
-
+    const msg = {
+      msgId,
+      clientMsgId: msgId,
+      sender,
+      html: htmlContent,
       text: rawText !== null ? rawText : stripHtmlToText(htmlContent),
-
-      timestamp: Date.now()
-
+      timestamp: Date.now(),
+      messageOrder: msgOrder,
+      pendingSync: Boolean(shouldPersist && window.__wayloActiveUserId && cloudTasksReady),
+      syncFailed: false
     };
 
     if (metadata && typeof metadata === 'object') {
-
       Object.assign(msg, metadata);
-
+      delete msg.skipCloudPersist;
     }
-
-
-
-    const activeConv = getActiveConversation();
+    msg.msgId = msgId;
+    msg.clientMsgId = msg.clientMsgId || msgId;
+    msg.messageOrder = msgOrder;
 
     if (activeConv) {
-
+      msg.convId = activeConv.id;
       activeConv.messages.push(msg);
-
       activeConv.updatedAt = Date.now();
-
       state.chatMessages = activeConv.messages;
-
-      saveConversations();
-
     } else {
-
       state.chatMessages.push(msg);
-
     }
 
-
-
     renderAiChatbox();
-
     renderMyChatsList();
-
     renderCurrentChatTitle();
 
+    if (shouldPersist && activeConv && window.__wayloActiveUserId && cloudTasksReady) {
+      const userId = window.__wayloActiveUserId;
+      const sessionEpoch = window.__wayloSessionEpoch || 0;
+      enqueueCloudWrite(sessionEpoch, userId, () =>
+        persistAiMessageToDb(activeConv, msg, sessionEpoch, userId, { touchConversation: true })
+      );
+    }
+
+    return msg;
   }
 
 
@@ -11570,7 +12084,10 @@
 
 
 
-    text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" style="color: #9373c8; text-decoration: underline;">$1</a>');
+    text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, (_m, label, url) => {
+      const safeUrl = String(url).replace(/"/g, '%22').replace(/'/g, '%27');
+      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: #9373c8; text-decoration: underline;">${label}</a>`;
+    });
 
 
 
@@ -12138,97 +12655,57 @@
 
 
   function renderStructuredHabitPlanHtml(planId, habits, goal) {
-
+    const safePlanId = escapeHtml(planId);
     let rowsHtml = '';
+    let selectedCount = 0;
 
     habits.forEach((habit, idx) => {
-
       const catKey = normalizeCategory(habit.category || 'wellness');
-
       const catMeta = CATEGORIES[catKey] || CATEGORIES.other;
-
       let freqLabel = habit.frequency || 'daily';
-
       if (freqLabel === 'weekdays') freqLabel = 'Mon–Fri';
-
       else if (freqLabel === 'weekends') freqLabel = 'Sat–Sun';
-
       else freqLabel = 'Daily';
 
-
+      const isSelected = Boolean(habit.selected);
+      if (isSelected) selectedCount++;
 
       rowsHtml += `
-
-        <div class="ai-habit-suggestion-row" data-plan-id="${planId}" data-habit-idx="${idx}">
-
+        <div class="ai-habit-suggestion-row${isSelected ? ' selected' : ''}" data-plan-id="${safePlanId}" data-habit-idx="${idx}">
           <div class="ai-habit-suggestion-left">
-
             <span class="ai-habit-suggestion-name">${escapeHtml(habit.name)}</span>
-
             <div class="ai-habit-suggestion-meta">
-
-              <span class="category-badge ${catMeta.className}">${catMeta.name}</span>
-
+              <span class="category-badge ${escapeHtml(catMeta.className)}">${escapeHtml(catMeta.name)}</span>
               <span class="habit-freq-pill">${escapeHtml(freqLabel)}</span>
-
             </div>
-
           </div>
-
-          <button type="button" class="ai-habit-toggle-draft-btn" data-plan-id="${planId}" data-habit-idx="${idx}">
-
-            + Add
-
+          <button type="button" class="ai-habit-toggle-draft-btn${isSelected ? ' added' : ''}" data-plan-id="${safePlanId}" data-habit-idx="${idx}">
+            ${isSelected ? 'Added ✓' : '+ Add'}
           </button>
-
         </div>
-
       `;
-
     });
 
-
-
     return `
-
-      <div class="ai-habit-plan" data-habit-plan-id="${planId}">
-
+      <div class="ai-habit-plan" data-habit-plan-id="${safePlanId}">
         <div class="ai-habit-plan-header">
-
           <div class="ai-habit-plan-tag">🌿 Suggested Habits</div>
-
           <h4 class="ai-habit-plan-title">Daily Routine Recommendations</h4>
-
           <p class="ai-habit-plan-subtitle">${habits.length} sustainable habits tailored for your routine</p>
-
         </div>
-
         <div class="ai-habit-steps-list">
-
           ${rowsHtml}
-
         </div>
-
         <div class="ai-habit-actions-bar">
-
-          <button type="button" class="ai-habit-add-all-btn" data-plan-id="${planId}">
-
+          <button type="button" class="ai-habit-add-all-btn" data-plan-id="${safePlanId}">
             + Add All as Habits
-
           </button>
-
-          <button type="button" class="ai-habit-review-draft-btn" data-plan-id="${planId}" style="display: none;">
-
-            Review & Add Habits (0) &rarr;
-
+          <button type="button" class="ai-habit-review-draft-btn" data-plan-id="${safePlanId}" style="display: ${selectedCount > 0 ? 'inline-flex' : 'none'};">
+            Review & Add Habits (${selectedCount}) &rarr;
           </button>
-
         </div>
-
       </div>
-
     `;
-
   }
 
 
@@ -12463,7 +12940,13 @@
 
       closeAiHabitPreviewModal();
 
-      appendChatMessage('bot', `<p>🌿 Added <strong>${validHabits.length} habit${validHabits.length > 1 ? 's' : ''}</strong> to your Daily Habits checklist!</p>`);
+      const habitNoticeText = `🌿 Added ${validHabits.length} habit${validHabits.length > 1 ? 's' : ''} to your Daily Habits checklist!`;
+      appendChatMessage(
+        'bot',
+        `<p>🌿 Added <strong>${validHabits.length} habit${validHabits.length > 1 ? 's' : ''}</strong> to your Daily Habits checklist!</p>`,
+        habitNoticeText,
+        { structuredNotice: { kind: 'habits_created', count: validHabits.length } }
+      );
 
       const habitsCard = document.getElementById('habitsCard');
       if (habitsCard) {
@@ -12550,79 +13033,47 @@
 
 
   function renderStructuredJourneyPlanHtml(planId, data) {
-
+    const safePlanId = escapeHtml(planId);
     let stepsHtml = '';
+    let selectedCount = 0;
 
     data.steps.forEach((step, idx) => {
-
+      const isSelected = Boolean(step.selected);
+      if (isSelected) selectedCount++;
       stepsHtml += `
-
-        <div class="ai-journey-step-row" data-plan-id="${planId}" data-step-idx="${idx}">
-
+        <div class="ai-journey-step-row${isSelected ? ' selected' : ''}" data-plan-id="${safePlanId}" data-step-idx="${idx}">
           <span class="ai-journey-step-num">${idx + 1}</span>
-
           <div class="ai-journey-step-content">
-
             <span class="ai-journey-step-title">${escapeHtml(step.title)}</span>
-
             ${step.description ? `<span class="ai-journey-step-desc">${escapeHtml(step.description)}</span>` : ''}
-
           </div>
-
-          <button type="button" class="ai-journey-step-add-btn" data-plan-id="${planId}" data-step-idx="${idx}">
-
-            + Add
-
+          <button type="button" class="ai-journey-step-add-btn${isSelected ? ' added' : ''}" data-plan-id="${safePlanId}" data-step-idx="${idx}">
+            ${isSelected ? 'Added ✓' : '+ Add'}
           </button>
-
         </div>
-
       `;
-
     });
 
-
-
     return `
-
-      <div class="ai-journey-plan" data-plan-id="${planId}">
-
+      <div class="ai-journey-plan" data-plan-id="${safePlanId}">
         <div class="ai-journey-plan-header">
-
           <div class="ai-journey-plan-tag">✨ Proposed Journey</div>
-
           <h4 class="ai-journey-plan-title">${escapeHtml(data.title)}</h4>
-
           <p class="ai-journey-plan-subtitle">${data.steps.length} actionable steps ready to climb the floating islands</p>
-
         </div>
-
         <div class="ai-journey-steps-list">
-
           ${stepsHtml}
-
         </div>
-
         <div class="ai-journey-actions-bar">
-
-          <button type="button" class="ai-journey-add-all-btn" data-plan-id="${planId}">
-
+          <button type="button" class="ai-journey-add-all-btn" data-plan-id="${safePlanId}">
             + Add All as Journey
-
           </button>
-
-          <button type="button" class="ai-journey-review-draft-btn" data-plan-id="${planId}" style="display: none;">
-
-            Review & Create Journey (0) &rarr;
-
+          <button type="button" class="ai-journey-review-draft-btn" data-plan-id="${safePlanId}" style="display: ${selectedCount > 0 ? 'inline-flex' : 'none'};">
+            Review & Create Journey (${selectedCount}) &rarr;
           </button>
-
         </div>
-
       </div>
-
     `;
-
   }
 
 
@@ -12795,7 +13246,20 @@
       const activeClause = outcome.activeSettingSaved === false
         ? ''
         : ' It is now loaded as your active journey.';
-      appendChatMessage('bot', `<p>🚀 Created your new journey: <strong>${escapeHtml(created.journey.title)}</strong> with <strong>${validSteps.length} actionable steps</strong>!${activeClause}</p>`);
+      const journeyNoticeText = `🚀 Created your new journey: ${created.journey.title} with ${validSteps.length} actionable steps!${activeClause}`;
+      appendChatMessage(
+        'bot',
+        `<p>🚀 Created your new journey: <strong>${escapeHtml(created.journey.title)}</strong> with <strong>${validSteps.length} actionable steps</strong>!${activeClause}</p>`,
+        journeyNoticeText,
+        {
+          structuredNotice: {
+            kind: 'journey_created',
+            journeyTitle: created.journey.title,
+            stepCount: validSteps.length,
+            isActive: outcome.activeSettingSaved !== false
+          }
+        }
+      );
 
       const journeysContainer = document.getElementById('journeysList');
       if (journeysContainer) {
@@ -12829,9 +13293,56 @@
   }
 
   function setPersonalizedAiEnabled(enabled) {
-    state.aiPersonalizationEnabled = !!enabled;
-    saveData(STORAGE_KEYS.AI_PERSONALIZATION_ENABLED, state.aiPersonalizationEnabled);
+    if (!ensureCloudReadyForMutation()) {
+      syncPersonalizedAiToggles();
+      return false;
+    }
+
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const prevEnabled = Boolean(state.aiPersonalizationEnabled);
+    const nextEnabled = !!enabled;
+    const myPrefSeq = ++aiPersonalizationVersion;
+
+    state.aiPersonalizationEnabled = nextEnabled;
     syncPersonalizedAiToggles();
+
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (aiPersonalizationVersion !== myPrefSeq) return;
+      state.aiPersonalizationEnabled = prevEnabled;
+      syncPersonalizedAiToggles();
+    };
+
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save AI personalization setting. Changes reverted.');
+        }
+        return { ok: false };
+      }
+
+      const { data, error } = await dbCtx.client
+        .from('user_settings')
+        .upsert(
+          { user_id: userId, ai_personalization_enabled: nextEnabled },
+          { onConflict: 'user_id' }
+        )
+        .select('user_id, ai_personalization_enabled')
+        .maybeSingle();
+
+      if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('AI personalization update failed:', error ? error.message : 'Zero rows updated');
+        applyRevert();
+        showToast('Could not save AI personalization setting. Changes reverted.', 'error');
+        return { ok: false };
+      }
+      return { ok: true };
+    });
+
+    return true;
   }
 
   function isPersonalizedAiEnabled() {
@@ -13274,10 +13785,21 @@
     // 2. Insert or swap typing indicator directly into targetConv
     const typingId = 'typing-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
     const thinkingHtml = '<div class="ai-typing-indicator"><span></span><span></span><span></span></div>';
+    let replacedMsgId = null;
+    let replacedMsgOrder = null;
+    if (replaceErrorId) {
+      const errSlot = targetConv.messages.find(m => m && m.retryRequestId === replaceErrorId);
+      if (errSlot) {
+        replacedMsgId = errSlot.msgId || null;
+        replacedMsgOrder = Number.isFinite(errSlot.messageOrder) ? errSlot.messageOrder : null;
+      }
+    }
     const typingMsg = {
       sender: 'bot',
       isTyping: true,
       typingId,
+      replacedMsgId,
+      replacedMsgOrder,
       html: thinkingHtml,
       text: '...',
       timestamp: Date.now()
@@ -13332,63 +13854,65 @@
       payload = { goal: clean, history: chatHistory };
     }
 
+    let requestSettled = false;
+
     fetchAiJsonWithTimeout(endpoint, payload, AI_REQUEST_TIMEOUT_MS, {
       sessionEpoch: requestSessionEpoch,
       userId: requestUserId
     })
       .then((data) => {
+        if (requestSettled) return;
+        requestSettled = true;
         if ((window.__wayloSessionEpoch || 0) !== requestSessionEpoch || window.__wayloActiveUserId !== requestUserId) {
           return;
         }
         const latestConv = state.conversations.find(c => c.id === convId);
         if (!latestConv || (latestConv._resetEpoch || 0) !== resetEpoch) return;
 
+        let origUserMsgUpdated = null;
         if (userMsgId) {
           const origUserMsg = latestConv.messages.find(m => m && m.msgId === userMsgId);
-          if (origUserMsg) origUserMsg.failed = false;
+          if (origUserMsg && origUserMsg.failed) {
+            origUserMsg.failed = false;
+            origUserMsg.pendingSync = true;
+            origUserMsg.syncFailed = false;
+            origUserMsgUpdated = origUserMsg;
+          }
         }
+
+        const existingTypingSlot = latestConv.messages.find(m => m && m.typingId === typingId) || typingMsg;
+        const botMsgId = (existingTypingSlot && existingTypingSlot.replacedMsgId) ? existingTypingSlot.replacedMsgId : generateUuid();
+        const botMsgOrder = (existingTypingSlot && Number.isFinite(existingTypingSlot.replacedMsgOrder))
+          ? existingTypingSlot.replacedMsgOrder
+          : getNextAiMessageOrder(latestConv);
 
         let botHtml = '';
         let botText = '';
         let metadata = null;
+        let isClarification = false;
 
         if (isHabit && data && data.unclear && data.clarification_question) {
           botText = data.clarification_question;
           botHtml = formatAiReply(data.clarification_question);
+          isClarification = true;
         } else if (isHabit && data && Array.isArray(data.habits) && data.habits.length > 0) {
           const planId = 'ai-habits-' + Date.now();
-          const habitPlanData = {
-            goal: clean,
-            habits: data.habits.map((h, idx) => ({
-              id: `${planId}-habit-${idx}`,
-              name: h.name || `Habit ${idx + 1}`,
-              category: normalizeCategory(h.category || 'wellness'),
-              frequency: h.frequency || 'daily',
-              selected: false
-            }))
-          };
-          state.aiGeneratedHabitPlans[planId] = habitPlanData;
-          botHtml = renderStructuredHabitPlanHtml(planId, data.habits, clean);
-          botText = `Proposed Habits:\n` + data.habits.map((h, idx) => `${idx + 1}. ${h.name} (${h.category}, ${h.frequency})`).join('\n');
-          metadata = { habitPlanId: planId, habitPlan: habitPlanData };
+          const norm = normalizeStructuredHabitPlan(planId, { goal: clean, habits: data.habits });
+          state.aiGeneratedHabitPlans[norm.planId] = norm.plan;
+          botHtml = renderStructuredHabitPlanHtml(norm.planId, norm.plan.habits, clean);
+          botText = `Proposed Habits:\n` + norm.plan.habits.map((h, idx) => `${idx + 1}. ${h.name} (${h.category}, ${h.frequency})`).join('\n');
+          metadata = { habitPlanId: norm.planId, habitPlan: norm.plan };
         } else if (isJourney && data && data.unclear && data.clarification_question) {
           botText = data.clarification_question;
           botHtml = formatAiReply(data.clarification_question);
+          isClarification = true;
         } else if (isJourney && data && data.title && Array.isArray(data.steps) && data.steps.length > 0) {
           const planId = 'ai-plan-' + Date.now();
-          const journeyPlanData = {
-            title: data.title,
-            steps: data.steps.map((s, idx) => ({
-              id: `${planId}-step-${idx}`,
-              title: s.title || `Step ${idx + 1}`,
-              description: s.description || '',
-              selected: false
-            }))
-          };
-          state.aiGeneratedPlans[planId] = journeyPlanData;
-          botHtml = renderStructuredJourneyPlanHtml(planId, data);
-          botText = `Proposed Journey: ${data.title}\nSteps:\n` + data.steps.map((s, idx) => `${idx + 1}. ${s.title}${s.description ? ' - ' + s.description : ''}`).join('\n');
-          metadata = { planId: planId, journeyPlan: journeyPlanData };
+          const norm = normalizeStructuredJourneyPlan(planId, data);
+          state.aiGeneratedPlans[norm.planId] = norm.plan;
+          botHtml = renderStructuredJourneyPlanHtml(norm.planId, norm.plan);
+          botText = `Proposed Journey: ${norm.plan.title}\nSteps:\n` + norm.plan.steps.map((s, idx) => `${idx + 1}. ${s.title}${s.description ? ' - ' + s.description : ''}`).join('\n');
+          metadata = { planId: norm.planId, journeyPlan: norm.plan };
         } else if (data && typeof data.reply === 'string' && data.reply.trim()) {
           botText = data.reply;
           botHtml = formatAiReply(data.reply);
@@ -13398,16 +13922,23 @@
         }
 
         const botMsg = {
+          msgId: botMsgId,
+          clientMsgId: botMsgId,
+          convId: latestConv.id,
           sender: 'bot',
           html: botHtml,
           text: botText,
-          timestamp: Date.now()
+          unclear: isClarification,
+          timestamp: Date.now(),
+          messageOrder: botMsgOrder,
+          pendingSync: true,
+          syncFailed: false
         };
         if (metadata) Object.assign(botMsg, metadata);
 
         replaceTypingSlotInConversation(latestConv, typingId, botMsg);
         latestConv.updatedAt = Date.now();
-        saveConversations();
+        state.conversations.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
         if (state.activeConversationId === convId) {
           state.chatMessages = latestConv.messages;
@@ -13425,36 +13956,74 @@
           }
         }
         renderMyChatsList();
+
+        enqueueCloudWrite(requestSessionEpoch, requestUserId, async () => {
+          if (origUserMsgUpdated) {
+            await persistAiMessageToDb(latestConv, origUserMsgUpdated, requestSessionEpoch, requestUserId, { touchConversation: false });
+          }
+          return persistAiMessageToDb(latestConv, botMsg, requestSessionEpoch, requestUserId, { touchConversation: true });
+        });
       })
       .catch((err) => {
+        if (requestSettled) return;
+        requestSettled = true;
         if ((window.__wayloSessionEpoch || 0) !== requestSessionEpoch || window.__wayloActiveUserId !== requestUserId) {
           return;
         }
         if (err && (err.isSessionChanged || err.isAuthExpired)) {
+          removeAiTypingIndicator(convId, typingId);
           return;
         }
         console.warn('Waylo AI request failed:', err && err.userMessage ? err.userMessage : DEFAULT_AI_UNAVAILABLE_TEXT);
         const latestConv = state.conversations.find(c => c.id === convId);
         if (latestConv && (latestConv._resetEpoch || 0) === resetEpoch) {
+          let origUserMsgUpdated = null;
           if (userMsgId) {
             const origUserMsg = latestConv.messages.find(m => m && m.msgId === userMsgId);
-            if (origUserMsg) origUserMsg.failed = true;
+            if (origUserMsg) {
+              origUserMsg.failed = true;
+              origUserMsg.pendingSync = true;
+              origUserMsg.syncFailed = false;
+              origUserMsgUpdated = origUserMsg;
+            }
           }
+          const existingTypingSlot = latestConv.messages.find(m => m && m.typingId === typingId) || typingMsg;
+          const errMsgId = (existingTypingSlot && existingTypingSlot.replacedMsgId) ? existingTypingSlot.replacedMsgId : generateUuid();
+          const errMsgOrder = (existingTypingSlot && Number.isFinite(existingTypingSlot.replacedMsgOrder))
+            ? existingTypingSlot.replacedMsgOrder
+            : getNextAiMessageOrder(latestConv);
+
           const userErrText = (err && err.userMessage) ? err.userMessage : DEFAULT_AI_UNAVAILABLE_TEXT;
           const errMsg = createAiErrorMessage(convId, clean, userMsgId, userErrText);
+          errMsg.msgId = errMsgId;
+          errMsg.clientMsgId = errMsgId;
+          errMsg.messageOrder = errMsgOrder;
+          errMsg.pendingSync = true;
+          errMsg.syncFailed = false;
+
           replaceTypingSlotInConversation(latestConv, typingId, errMsg);
-          saveConversations();
+          latestConv.updatedAt = Date.now();
 
           if (state.activeConversationId === convId) {
             state.chatMessages = latestConv.messages;
             renderAiChatbox();
           }
           renderMyChatsList();
+
+          enqueueCloudWrite(requestSessionEpoch, requestUserId, async () => {
+            if (origUserMsgUpdated) {
+              await persistAiMessageToDb(latestConv, origUserMsgUpdated, requestSessionEpoch, requestUserId, { touchConversation: false });
+            }
+            return persistAiMessageToDb(latestConv, errMsg, requestSessionEpoch, requestUserId, { touchConversation: true });
+          });
         } else {
           removeAiTypingIndicator(convId, typingId);
         }
       })
       .finally(() => {
+        if (replaceErrorId) {
+          inFlightAiRetryIds.delete(replaceErrorId);
+        }
         if ((window.__wayloSessionEpoch || 0) === requestSessionEpoch && window.__wayloActiveUserId === requestUserId) {
           state.aiRetryingRequestId = null;
           setAiLoading(false);
@@ -13535,7 +14104,8 @@
   }
 
   function retryAiPromptById(retryId) {
-    if (!retryId || state.isAiLoading || state.aiRetryingRequestId || !window.__wayloActiveUserId) return;
+    if (!retryId || state.isAiLoading || state.aiRetryingRequestId || inFlightAiRetryIds.has(retryId) || !window.__wayloActiveUserId) return;
+    if (!ensureCloudReadyForMutation()) return;
     let foundConv = null;
     let foundErrMsg = null;
     for (const conv of (state.conversations || [])) {
@@ -13549,6 +14119,7 @@
     }
     if (!foundConv || !foundErrMsg) return;
 
+    inFlightAiRetryIds.add(retryId);
     state.aiRetryingRequestId = retryId;
     executeAiPromptRequest({
       convId: foundConv.id,
@@ -13560,37 +14131,37 @@
   }
 
   function handleAiPrompt(promptText, displayText = null) {
-
     if (!promptText || !promptText.trim()) return;
-
     if (state.isAiLoading || state.aiRetryingRequestId) return;
+    if (!ensureCloudReadyForMutation()) return;
 
     const clean = promptText.trim();
-
     const userDisplay = displayText ? displayText : clean;
-
-    const activeConv = getActiveConversation();
-
-    if (!activeConv) return;
+    let activeConv = getActiveConversation();
+    if (!activeConv) {
+      activeConv = createNewConversationObj('New Conversation', { persistedInCloud: false });
+      if (!Array.isArray(state.conversations)) state.conversations = [];
+      state.conversations.unshift(activeConv);
+      state.activeConversationId = activeConv.id;
+      state.chatMessages = activeConv.messages;
+    }
 
     const requestConvId = activeConv.id;
-
     const requestResetEpoch = activeConv._resetEpoch || 0;
 
     // Auto-update conversation title if it is still default
     if (activeConv.title === 'New Conversation' || !activeConv.title) {
-
       activeConv.title = generateAutoTitle(userDisplay);
-
       renderCurrentChatTitle();
-
     }
 
-    // Append user message cleanly with unique ID before starting async request
-    const userMsgId = 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+    // Append user message cleanly with unique UUID before starting async request
+    const userMsgId = generateUuid();
     appendChatMessage('user', escapeHtml(userDisplay), userDisplay, {
       msgId: userMsgId,
-      failed: false
+      clientMsgId: userMsgId,
+      failed: false,
+      promptText: clean !== userDisplay ? clean : undefined
     });
 
     executeAiPromptRequest({
@@ -13600,7 +14171,6 @@
       userMsgId: userMsgId,
       replaceErrorId: null
     });
-
   }
 
 
@@ -18994,10 +19564,7 @@
       saveData(STORAGE_KEYS.USER_NAME, resolvedName);
     }
 
-    const storedPersonalization = loadData(STORAGE_KEYS.AI_PERSONALIZATION_ENABLED, null);
-    const resolvedPersonalization = storedPersonalization !== null
-      ? (storedPersonalization === true)
-      : (dbAiPersonalizationEnabled === true);
+    const resolvedPersonalization = dbAiPersonalizationEnabled === true;
 
     tasks = nextTasks;
     journeys = nextJourneys;
@@ -19020,16 +19587,11 @@
     state.selectedWeeklyDay = DateUtils.getLocalDateString();
     state.completedJourneysCollapsed = true;
 
-    state.conversations = loadConversations();
-    if (state.conversations && state.conversations.length > 0) {
-      state.activeConversationId = state.conversations[0].id;
-      state.chatMessages = state.conversations[0].messages || [];
-    } else {
-      const initConv = createNewConversationObj('New Conversation');
-      state.conversations = [initConv];
-      state.activeConversationId = initConv.id;
-      state.chatMessages = initConv.messages;
-    }
+    // Conversations & messages are loaded authoritatively from Supabase in syncTasksAndJourneysFromSupabase
+    const initConv = createNewConversationObj('New Conversation', { persistedInCloud: false });
+    state.conversations = [initConv];
+    state.activeConversationId = initConv.id;
+    state.chatMessages = initConv.messages;
   }
 
   function renderAuthenticatedDashboard() {
@@ -19118,11 +19680,13 @@
     getLoadState: () => cloudLoadState,
     syncFromCloud: () => syncTasksAndJourneysFromSupabase(window.__wayloActiveUserId, window.__wayloSessionEpoch || 0),
     flushWrites: () => cloudWriteChain,
-    retryPendingFocusSessions
+    retryPendingFocusSessions,
+    retryPendingAiMessages
   };
 
   window.WayloCloudHabits = window.WayloCloudTasks;
   window.WayloCloudFocus = window.WayloCloudTasks;
+  window.WayloCloudAi = window.WayloCloudTasks;
 
   function init() {
 
