@@ -1784,15 +1784,13 @@
 
   const state = {
 
-
-
     userName: null,
-
-
 
     userAvatar: null,
 
+    userAvatarPath: null,
 
+    userAvatarSignedAt: 0,
 
     notifications: [],
 
@@ -3318,20 +3316,60 @@
 
 
   function saveProfileName(name) {
+    const clean = (name || '').trim().slice(0, 120);
+    if (!clean) return false;
+    if (!ensureCloudReadyForMutation()) return false;
 
-    const clean = (name || '').trim();
-
-    if (!clean) return;
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const prevName = state.userName;
+    const mySeq = ++cloudMutationSeq;
+    profileNameVersion = mySeq;
 
     state.userName = clean;
-
-    saveData(STORAGE_KEYS.USER_NAME, clean);
-
     syncDateTimeAndGreeting();
-
     updateUserAvatar();
 
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (profileNameVersion !== mySeq) return;
+      state.userName = prevName;
+      syncDateTimeAndGreeting();
+      updateUserAvatar();
+    };
 
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save display name in database. Changes reverted.');
+        }
+        return { ok: false };
+      }
+
+      const { data, error } = await persistProfilePatch(
+        dbCtx.client,
+        userId,
+        { display_name: clean },
+        'user_id, display_name'
+      );
+
+      if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Profile display_name save failed:', error ? error.message : 'Zero rows updated');
+        applyRevert();
+        showToast('Could not save display name in database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+      if (data && data.display_name && isSameUserSession(sessionEpoch, userId) && profileNameVersion === mySeq) {
+        state.userName = String(data.display_name).trim().slice(0, 120);
+        syncDateTimeAndGreeting();
+        updateUserAvatar();
+      }
+      return { ok: true };
+    });
+
+    return true;
   }
 
 
@@ -4294,129 +4332,184 @@
 
 
 
+  const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+  const AVATAR_ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  const AVATAR_SIGNED_URL_TTL_SEC = 3600;
+  const AVATAR_SIGNED_URL_REFRESH_MS = 45 * 60 * 1000;
+
+  function normalizeAvatarMimeType(rawType) {
+    const clean = String(rawType || '').toLowerCase().trim();
+    if (clean === 'image/jpg') return 'image/jpeg';
+    if (AVATAR_ALLOWED_MIME_TYPES.has(clean)) return clean;
+    return null;
+  }
+
+  function isOwnAvatarStoragePath(avatarPath, userId) {
+    return Boolean(
+      userId &&
+      typeof avatarPath === 'string' &&
+      avatarPath.startsWith(`${userId}/`) &&
+      avatarPath.length <= 512 &&
+      !avatarPath.includes('..')
+    );
+  }
+
+  async function createSignedAvatarUrl(client, avatarPath, userId) {
+    if (!client || !client.storage || !isOwnAvatarStoragePath(avatarPath, userId)) {
+      return { ok: false, reason: 'invalid_path' };
+    }
+    try {
+      const { data, error } = await client.storage
+        .from('avatars')
+        .createSignedUrl(avatarPath, AVATAR_SIGNED_URL_TTL_SEC);
+      const signedUrl = data && (data.signedUrl || data.signedURL) ? String(data.signedUrl || data.signedURL) : '';
+      if (error || !signedUrl) {
+        return { ok: false, error };
+      }
+      return { ok: true, signedUrl };
+    } catch (err) {
+      return { ok: false, error: err };
+    }
+  }
+
+  async function refreshAvatarSignedUrlIfNeeded(forceRefresh = false) {
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const targetPath = state && state.userAvatarPath ? state.userAvatarPath : null;
+    if (!userId || !targetPath || !isOwnAvatarStoragePath(targetPath, userId)) {
+      return { ok: false, reason: 'no_avatar_path' };
+    }
+    if (!forceRefresh && state.userAvatar && (Date.now() - (state.userAvatarSignedAt || 0) < AVATAR_SIGNED_URL_REFRESH_MS)) {
+      return { ok: true, signedUrl: state.userAvatar };
+    }
+    if (state.avatarRefreshInFlight) {
+      return { ok: false, reason: 'in_flight' };
+    }
+
+    state.avatarRefreshInFlight = true;
+    try {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok || !isSameUserSession(sessionEpoch, userId) || state.userAvatarPath !== targetPath) {
+        return { ok: false, reason: dbCtx.reason || 'session_changed' };
+      }
+      const res = await createSignedAvatarUrl(dbCtx.client, targetPath, userId);
+      if (!isSameUserSession(sessionEpoch, userId) || state.userAvatarPath !== targetPath) {
+        return { ok: false, reason: 'session_changed' };
+      }
+      if (!res.ok) {
+        return res;
+      }
+      state.userAvatar = res.signedUrl;
+      state.userAvatarSignedAt = Date.now();
+      state.avatarSignedRetryUsed = false;
+      updateUserAvatar();
+      return { ok: true, signedUrl: res.signedUrl };
+    } finally {
+      if (isSameUserSession(sessionEpoch, userId)) {
+        state.avatarRefreshInFlight = false;
+      }
+    }
+  }
+
+  function handleAvatarImgError(imgEl) {
+    if (!imgEl || !state.userAvatarPath || !window.__wayloActiveUserId) return;
+    if (!state.avatarSignedRetryUsed) {
+      state.avatarSignedRetryUsed = true;
+      refreshAvatarSignedUrlIfNeeded(true).then((res) => {
+        if (!res || !res.ok) {
+          imgEl.style.display = 'none';
+        }
+      });
+      return;
+    }
+    imgEl.style.display = 'none';
+  }
+
+  function canvasToBlobAsync(canvas, mimeType, quality) {
+    return new Promise((resolve) => {
+      if (typeof canvas.toBlob !== 'function') {
+        resolve(null);
+        return;
+      }
+      canvas.toBlob((blob) => resolve(blob || null), mimeType, quality);
+    });
+  }
+
+  async function renderCroppedAvatarBlob(canvas, preferredMime) {
+    const targetMime = normalizeAvatarMimeType(preferredMime) || 'image/jpeg';
+    let blob = await canvasToBlobAsync(canvas, targetMime, 0.88);
+    let actualMime = blob && blob.type ? (normalizeAvatarMimeType(blob.type) || targetMime) : targetMime;
+    if (!blob || blob.size === 0 || blob.size > AVATAR_MAX_BYTES || !AVATAR_ALLOWED_MIME_TYPES.has(actualMime)) {
+      blob = await canvasToBlobAsync(canvas, 'image/jpeg', 0.88);
+      if (blob && blob.size > AVATAR_MAX_BYTES) {
+        blob = await canvasToBlobAsync(canvas, 'image/jpeg', 0.72);
+      }
+      actualMime = 'image/jpeg';
+    }
+    return { blob, mimeType: actualMime };
+  }
+
   // Avatar Image Upload & Crop Controller
 
   function handleAvatarFileSelected(e) {
-
     const file = e.target.files && e.target.files[0];
-
     if (!file) return;
-
-
-
     e.target.value = '';
 
-
-
-    const MAX_SIZE = 3 * 1024 * 1024;
-
-    if (file.size > MAX_SIZE) {
-
-      showToast('Image exceeds 3 MB limit. Please select a smaller photo.', 'error');
-
+    if (file.size > AVATAR_MAX_BYTES) {
+      showToast('Image exceeds 2 MiB limit. Please select a smaller photo.', 'error');
       return;
-
     }
 
-
-
-    const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-
-    if (!validTypes.includes(file.type.toLowerCase())) {
-
-      showToast('Unsupported format. Please choose a PNG, JPG, or WebP image.', 'error');
-
+    const normalizedMime = normalizeAvatarMimeType(file.type);
+    if (!normalizedMime) {
+      showToast('Unsupported format. Please choose a JPEG, PNG, or WebP image.', 'error');
       return;
-
     }
-
-
 
     const reader = new FileReader();
-
     reader.onload = function(evt) {
-
       const dataUrl = evt.target.result;
-
       const img = new Image();
-
       img.onload = function() {
-
-        initCropModal(img, dataUrl);
-
+        initCropModal(img, dataUrl, normalizedMime);
       };
-
       img.onerror = function() {
-
         showToast('Corrupted or invalid image file.', 'error');
-
       };
-
       img.src = dataUrl;
-
     };
-
     reader.onerror = function() {
-
       showToast('Failed to read image file.', 'error');
-
     };
-
     reader.readAsDataURL(file);
-
   }
 
-
-
-  function initCropModal(img, dataUrl) {
-
+  function initCropModal(img, dataUrl, mimeType = 'image/jpeg') {
     if (!dom.avatarCropModal || !dom.avatarCropImage) return;
 
-
-
     const vpSize = 200;
-
     const natW = img.naturalWidth || 200;
-
     const natH = img.naturalHeight || 200;
-
     const baseScale = Math.max(vpSize / natW, vpSize / natH);
 
-
-
     state.avatarCrop = {
-
       img: img,
-
       dataUrl: dataUrl,
-
+      mimeType: normalizeAvatarMimeType(mimeType) || 'image/jpeg',
       naturalWidth: natW,
-
       naturalHeight: natH,
-
       baseScale: baseScale,
-
       scale: baseScale,
-
       zoom: 1.0,
-
       offsetX: 0,
-
       offsetY: 0,
-
       isDragging: false,
-
       startPointerX: 0,
-
       startPointerY: 0,
-
       startOffsetX: 0,
-
       startOffsetY: 0
-
     };
-
-
 
     dom.avatarCropImage.src = dataUrl;
     if (dom.avatarZoomSlider) {
@@ -4430,7 +4523,6 @@
     closeProfileDropdown();
     dom.avatarCropModal.classList.add('show');
     dom.avatarCropModal.setAttribute('aria-hidden', 'false');
-
   }
 
 
@@ -4487,92 +4579,225 @@
 
 
 
-  function saveCroppedAvatar() {
+  async function saveCroppedAvatar() {
+    if (!state.avatarCrop || !state.avatarCrop.img) return false;
+    if (!ensureCloudReadyForMutation()) return false;
 
-    if (!state.avatarCrop || !state.avatarCrop.img) return;
-
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
     const c = state.avatarCrop;
 
-
+    if (dom.saveAvatarCropBtn) {
+      dom.saveAvatarCropBtn.disabled = true;
+      dom.saveAvatarCropBtn.textContent = 'Saving...';
+    }
 
     try {
-
       const canvas = document.createElement('canvas');
-
       const outSize = 160;
-
       canvas.width = outSize;
-
       canvas.height = outSize;
-
       const ctx = canvas.getContext('2d');
 
-
-
       ctx.beginPath();
-
       ctx.arc(outSize / 2, outSize / 2, outSize / 2, 0, Math.PI * 2);
-
       ctx.closePath();
-
       ctx.clip();
 
-
-
       const vpSize = 200;
-
       const sFactor = outSize / vpSize;
-
       const drawnW = c.naturalWidth * c.baseScale * c.zoom * sFactor;
-
       const drawnH = c.naturalHeight * c.baseScale * c.zoom * sFactor;
-
       const drawnX = (outSize / 2) - (drawnW / 2) + (c.offsetX * sFactor);
-
       const drawnY = (outSize / 2) - (drawnH / 2) + (c.offsetY * sFactor);
-
-
 
       ctx.drawImage(c.img, drawnX, drawnY, drawnW, drawnH);
 
+      const { blob, mimeType } = await renderCroppedAvatarBlob(canvas, c.mimeType);
+      if (!isSameUserSession(sessionEpoch, userId)) return false;
 
+      if (!blob || blob.size === 0) {
+        showToast('Could not encode avatar image.', 'error');
+        return false;
+      }
+      if (blob.size > AVATAR_MAX_BYTES) {
+        showToast('Cropped image exceeds 2 MiB limit.', 'error');
+        return false;
+      }
 
-      const optimized = canvas.toDataURL('image/jpeg', 0.88);
+      const ext = mimeType === 'image/png' ? 'png' : (mimeType === 'image/webp' ? 'webp' : 'jpg');
+      const nextPath = `${userId}/avatar-${generateUuid()}.${ext}`;
+      const previewDataUrl = canvas.toDataURL(mimeType, 0.88);
 
-      state.userAvatar = optimized;
+      const prevAvatarUrl = state.userAvatar;
+      const prevAvatarPath = state.userAvatarPath;
+      const prevSignedAt = state.userAvatarSignedAt || 0;
+      const myAvatarSeq = ++cloudMutationSeq;
+      profileAvatarVersion = myAvatarSeq;
 
-      saveData(STORAGE_KEYS.USER_AVATAR, optimized);
-
-
+      state.userAvatar = previewDataUrl;
+      state.userAvatarPath = nextPath;
+      state.userAvatarSignedAt = Date.now();
+      state.avatarSignedRetryUsed = false;
 
       updateUserAvatar();
-
       closeAvatarCropModal();
 
+      const applyRevert = () => {
+        if (!isSameUserSession(sessionEpoch, userId)) return;
+        if (profileAvatarVersion !== myAvatarSeq) return;
+        state.userAvatar = prevAvatarUrl;
+        state.userAvatarPath = prevAvatarPath;
+        state.userAvatarSignedAt = prevSignedAt;
+        updateUserAvatar();
+      };
 
+      const outcome = await enqueueCloudWrite(sessionEpoch, userId, async () => {
+        const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+        if (!dbCtx.ok) {
+          if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+            applyRevert();
+            handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not upload profile picture. Previous avatar restored.');
+          }
+          return { ok: false };
+        }
+
+        const { error: uploadError } = await dbCtx.client.storage
+          .from('avatars')
+          .upload(nextPath, blob, { contentType: mimeType, upsert: false });
+
+        if (!isSameUserSession(sessionEpoch, userId)) {
+          if (!uploadError) {
+            try { await dbCtx.client.storage.from('avatars').remove([nextPath]); } catch (_cleanupErr) {}
+          }
+          return { ok: false, reason: 'session_changed' };
+        }
+
+        if (uploadError) {
+          console.warn('Avatar storage upload failed:', uploadError.message || uploadError);
+          applyRevert();
+          showToast('Could not upload profile picture. Previous avatar restored.', 'error');
+          return { ok: false, reason: 'upload_failed' };
+        }
+
+        const { data: profData, error: profErr } = await persistProfilePatch(
+          dbCtx.client,
+          userId,
+          { avatar_path: nextPath },
+          'user_id, avatar_path'
+        );
+
+        if (!isSameUserSession(sessionEpoch, userId)) {
+          return { ok: false, reason: 'session_changed' };
+        }
+
+        if (profErr || !profData) {
+          console.warn('Profile avatar_path update failed:', profErr ? profErr.message : 'Zero rows updated');
+          try { await dbCtx.client.storage.from('avatars').remove([nextPath]); } catch (_cleanupErr) {}
+          applyRevert();
+          showToast('Could not save profile picture in database. Previous avatar restored.', 'error');
+          return { ok: false, reason: 'db_update_failed' };
+        }
+
+        const signedRes = await createSignedAvatarUrl(dbCtx.client, nextPath, userId);
+        if (isSameUserSession(sessionEpoch, userId) && profileAvatarVersion === myAvatarSeq) {
+          if (signedRes.ok) {
+            state.userAvatar = signedRes.signedUrl;
+            state.userAvatarSignedAt = Date.now();
+            state.avatarSignedRetryUsed = false;
+            updateUserAvatar();
+          }
+        }
+
+        // Remove previous avatar object only after new upload + DB pointer update both succeeded
+        if (prevAvatarPath && prevAvatarPath !== nextPath && isOwnAvatarStoragePath(prevAvatarPath, userId)) {
+          try {
+            await dbCtx.client.storage.from('avatars').remove([prevAvatarPath]);
+          } catch (cleanupErr) {
+            console.warn('Old avatar cleanup warning:', cleanupErr);
+          }
+        }
+
+        return { ok: true, avatarPath: nextPath };
+      });
+
+      return Boolean(outcome && outcome.ok);
     } catch (err) {
-
       console.error('Failed to crop avatar:', err);
-
-      showToast('Could not save avatar image.', 'error');
-
+      if (isSameUserSession(sessionEpoch, userId)) {
+        showToast('Could not save avatar image.', 'error');
+      }
+      return false;
+    } finally {
+      if (dom.saveAvatarCropBtn) {
+        dom.saveAvatarCropBtn.disabled = false;
+        dom.saveAvatarCropBtn.textContent = 'Save Photo';
+      }
     }
-
   }
 
-
-
   function removeProfilePicture() {
+    if (!ensureCloudReadyForMutation()) return false;
+
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const prevAvatarUrl = state.userAvatar;
+    const prevAvatarPath = state.userAvatarPath;
+    const prevSignedAt = state.userAvatarSignedAt || 0;
+    const myAvatarSeq = ++cloudMutationSeq;
+    profileAvatarVersion = myAvatarSeq;
 
     state.userAvatar = null;
-
-    removeData(STORAGE_KEYS.USER_AVATAR);
-
+    state.userAvatarPath = null;
+    state.userAvatarSignedAt = 0;
+    state.avatarSignedRetryUsed = false;
     updateUserAvatar();
-
     closeProfileDropdown();
 
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      if (profileAvatarVersion !== myAvatarSeq) return;
+      state.userAvatar = prevAvatarUrl;
+      state.userAvatarPath = prevAvatarPath;
+      state.userAvatarSignedAt = prevSignedAt;
+      updateUserAvatar();
+    };
 
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not remove profile picture. Previous avatar restored.');
+        }
+        return { ok: false };
+      }
+
+      const { data: profData, error: profErr } = await persistProfilePatch(
+        dbCtx.client,
+        userId,
+        { avatar_path: null },
+        'user_id, avatar_path'
+      );
+
+      if ((profErr || !profData) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Remove avatar DB update failed:', profErr ? profErr.message : 'Zero rows updated');
+        applyRevert();
+        showToast('Could not remove profile picture. Previous avatar restored.', 'error');
+        return { ok: false };
+      }
+
+      if (prevAvatarPath && isOwnAvatarStoragePath(prevAvatarPath, userId)) {
+        try {
+          await dbCtx.client.storage.from('avatars').remove([prevAvatarPath]);
+        } catch (cleanupErr) {
+          console.warn('Avatar storage delete warning:', cleanupErr);
+        }
+      }
+      return { ok: true };
+    });
+
+    return true;
   }
 
 
@@ -4760,6 +4985,8 @@
   let activeJourneySelectionVersion = 0;
   let quickTasksCollapseVersion = 0;
   let aiPersonalizationVersion = 0;
+  let profileNameVersion = 0;
+  let profileAvatarVersion = 0;
 
   function resetCloudMutationState() {
     cloudLoadState = 'idle';
@@ -4788,6 +5015,8 @@
     activeJourneySelectionVersion = 0;
     quickTasksCollapseVersion = 0;
     aiPersonalizationVersion = 0;
+    profileNameVersion = 0;
+    profileAvatarVersion = 0;
   }
 
   function ensureCloudReadyForMutation() {
@@ -4904,6 +5133,24 @@
         }
       });
     return cloudWriteChain;
+  }
+
+  function persistProfilePatch(client, userId, patch, selectCols = 'user_id, display_name, avatar_path') {
+    const payload = Object.assign({ user_id: userId }, patch || {});
+    return client
+      .from('profiles')
+      .upsert(payload, { onConflict: 'user_id' })
+      .select(selectCols)
+      .maybeSingle();
+  }
+
+  function persistUserSettingsPatch(client, userId, patch, selectCols = 'user_id, active_journey_id, quick_tasks_collapsed, ai_personalization_enabled') {
+    const payload = Object.assign({ user_id: userId }, patch || {});
+    return client
+      .from('user_settings')
+      .upsert(payload, { onConflict: 'user_id' })
+      .select(selectCols)
+      .maybeSingle();
   }
 
   function mapDbJourneyToApp(row, fallbackIdx = 0) {
@@ -5612,6 +5859,7 @@
     const { client } = dbCtx;
     try {
       const [
+        profileRes,
         journeysRes,
         tasksRes,
         completionsRes,
@@ -5624,6 +5872,11 @@
         notifsRes,
         dismissedNotifsRes
       ] = await Promise.all([
+        client
+          .from('profiles')
+          .select('user_id, display_name, avatar_path')
+          .eq('user_id', userId)
+          .maybeSingle(),
         client
           .from('journeys')
           .select('id, user_id, client_id, title, is_collapsed, sort_order, created_at')
@@ -5689,6 +5942,7 @@
       if (!isSameUserSession(sessionEpoch, userId)) return;
 
       const loadError =
+        profileRes.error ||
         journeysRes.error ||
         tasksRes.error ||
         completionsRes.error ||
@@ -5873,9 +6127,37 @@
       state.dismissedNotifs = Array.from(dismissedNotifSet);
       state.notifications = mappedNotifications.slice(0, 30);
 
+      // Apply authoritative profile (display_name + private signed avatar_path URL)
+      const profileRow = profileRes && profileRes.data ? profileRes.data : null;
+      if (profileRow && profileRow.display_name && String(profileRow.display_name).trim()) {
+        state.userName = String(profileRow.display_name).trim().slice(0, 120);
+      }
+
+      const rawAvatarPath = profileRow && profileRow.avatar_path ? String(profileRow.avatar_path).trim() : '';
+      if (rawAvatarPath && isOwnAvatarStoragePath(rawAvatarPath, userId)) {
+        state.userAvatarPath = rawAvatarPath;
+        const signedRes = await createSignedAvatarUrl(client, rawAvatarPath, userId);
+        if (!isSameUserSession(sessionEpoch, userId)) return;
+        if (signedRes.ok) {
+          state.userAvatar = signedRes.signedUrl;
+          state.userAvatarSignedAt = Date.now();
+          state.avatarSignedRetryUsed = false;
+        } else {
+          state.userAvatar = null;
+          state.userAvatarSignedAt = 0;
+        }
+      } else {
+        state.userAvatarPath = null;
+        state.userAvatar = null;
+        state.userAvatarSignedAt = 0;
+        state.avatarSignedRetryUsed = false;
+      }
+
       cloudTasksReady = true;
       cloudLoadState = 'ready';
 
+      syncDateTimeAndGreeting();
+      updateUserAvatar();
       applyQuickTasksCollapsedUi();
       renderTasks(true);
       renderHabits();
@@ -6064,14 +6346,7 @@
 
         const { client } = dbCtx;
         const [settingsRes, ...collapseResults] = await Promise.all([
-          client
-            .from('user_settings')
-            .upsert(
-              { user_id: userId, active_journey_id: journeyId },
-              { onConflict: 'user_id' }
-            )
-            .select('user_id, active_journey_id')
-            .maybeSingle(),
+          persistUserSettingsPatch(client, userId, { active_journey_id: journeyId }, 'user_id, active_journey_id'),
           ...changedCollapseItems.map(item =>
             client
               .from('journeys')
@@ -6304,14 +6579,12 @@
         }
       }
 
-      const { data: settingsData, error: settingsErr } = await client
-        .from('user_settings')
-        .upsert(
-          { user_id: userId, active_journey_id: newJourneyId },
-          { onConflict: 'user_id' }
-        )
-        .select('user_id, active_journey_id')
-        .maybeSingle();
+      const { data: settingsData, error: settingsErr } = await persistUserSettingsPatch(
+        client,
+        userId,
+        { active_journey_id: newJourneyId },
+        'user_id, active_journey_id'
+      );
 
       const activeSettingSaved = !settingsErr && Boolean(settingsData);
       if (!activeSettingSaved && isSameUserSession(sessionEpoch, userId)) {
@@ -6509,14 +6782,12 @@
       }
 
       if (wasActive) {
-        const { data: settingsData, error: settingsErr } = await client
-          .from('user_settings')
-          .upsert(
-            { user_id: userId, active_journey_id: nextActiveJourneyId },
-            { onConflict: 'user_id' }
-          )
-          .select('user_id, active_journey_id')
-          .maybeSingle();
+        const { data: settingsData, error: settingsErr } = await persistUserSettingsPatch(
+          client,
+          userId,
+          { active_journey_id: nextActiveJourneyId },
+          'user_id, active_journey_id'
+        );
 
         if ((settingsErr || !settingsData) && isSameUserSession(sessionEpoch, userId)) {
           console.warn('Could not update active_journey_id after delete:', settingsErr ? settingsErr.message : 'Zero rows updated');
@@ -6565,14 +6836,12 @@
         return { ok: false };
       }
 
-      const { data, error } = await dbCtx.client
-        .from('user_settings')
-        .upsert(
-          { user_id: userId, quick_tasks_collapsed: Boolean(state.quickTasksCollapsed) },
-          { onConflict: 'user_id' }
-        )
-        .select('user_id, quick_tasks_collapsed')
-        .maybeSingle();
+      const { data, error } = await persistUserSettingsPatch(
+        dbCtx.client,
+        userId,
+        { quick_tasks_collapsed: Boolean(state.quickTasksCollapsed) },
+        'user_id, quick_tasks_collapsed'
+      );
 
       if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
         console.warn('Failed to save quick_tasks_collapsed:', error ? error.message : 'Zero rows updated');
@@ -13652,14 +13921,12 @@
         return { ok: false };
       }
 
-      const { data, error } = await dbCtx.client
-        .from('user_settings')
-        .upsert(
-          { user_id: userId, ai_personalization_enabled: nextEnabled },
-          { onConflict: 'user_id' }
-        )
-        .select('user_id, ai_personalization_enabled')
-        .maybeSingle();
+      const { data, error } = await persistUserSettingsPatch(
+        dbCtx.client,
+        userId,
+        { ai_personalization_enabled: nextEnabled },
+        'user_id, ai_personalization_enabled'
+      );
 
       if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
         console.warn('AI personalization update failed:', error ? error.message : 'Zero rows updated');
@@ -19886,12 +20153,7 @@
     const nextHabits = [];
     const nextAnalytics = { focusSessions: [], taskCompletions: [] };
 
-    const storedName = loadData(STORAGE_KEYS.USER_NAME, null);
-    const resolvedName = storedName || (defaultDisplayName && String(defaultDisplayName).trim()) || null;
-    if (!storedName && resolvedName) {
-      saveData(STORAGE_KEYS.USER_NAME, resolvedName);
-    }
-
+    const resolvedName = (defaultDisplayName && String(defaultDisplayName).trim()) || null;
     const resolvedPersonalization = dbAiPersonalizationEnabled === true;
 
     tasks = nextTasks;
@@ -19906,7 +20168,11 @@
     state.habits = nextHabits;
     state.analytics = nextAnalytics;
     state.userName = resolvedName;
-    state.userAvatar = loadData(STORAGE_KEYS.USER_AVATAR, null);
+    state.userAvatar = null;
+    state.userAvatarPath = null;
+    state.userAvatarSignedAt = 0;
+    state.avatarSignedRetryUsed = false;
+    state.avatarRefreshInFlight = false;
     state.notifications = [];
     state.dismissedNotifs = [];
     state.quickTasksCollapsed = false;
@@ -19981,6 +20247,10 @@
     state.analytics = { focusSessions: [], taskCompletions: [] };
     state.userName = null;
     state.userAvatar = null;
+    state.userAvatarPath = null;
+    state.userAvatarSignedAt = 0;
+    state.avatarSignedRetryUsed = false;
+    state.avatarRefreshInFlight = false;
     state.notifications = [];
     state.dismissedNotifs = [];
     state.quickTasksCollapsed = false;
@@ -19996,6 +20266,7 @@
     if (dom.aiChatsList) dom.aiChatsList.innerHTML = '';
     if (dom.notifList) dom.notifList.innerHTML = '';
     updateNotifBadge();
+    syncDateTimeAndGreeting();
     updateUserAvatar();
     syncPersonalizedAiToggles();
   }
@@ -20011,18 +20282,22 @@
     syncFromCloud: () => syncTasksAndJourneysFromSupabase(window.__wayloActiveUserId, window.__wayloSessionEpoch || 0),
     flushWrites: () => cloudWriteChain,
     retryPendingFocusSessions,
-    retryPendingAiMessages
+    retryPendingAiMessages,
+    refreshAvatarSignedUrl: refreshAvatarSignedUrlIfNeeded
   };
 
   window.WayloCloudHabits = window.WayloCloudTasks;
   window.WayloCloudFocus = window.WayloCloudTasks;
   window.WayloCloudAi = window.WayloCloudTasks;
   window.WayloCloudNotifications = window.WayloCloudTasks;
+  window.WayloCloudProfile = window.WayloCloudTasks;
   window.clearAllNotifications = clearAllNotifications;
   window.clearReadNotifications = clearReadNotifications;
   window.markAllNotificationsRead = markAllNotificationsRead;
   window.dismissNotification = dismissNotification;
   window.handleNotificationClick = handleNotificationClick;
+  window.saveProfileName = saveProfileName;
+  window.removeProfilePicture = removeProfilePicture;
 
   function init() {
 
@@ -20030,6 +20305,13 @@
       return;
     }
     dashboardDomWired = true;
+
+    if (dom.userAvatarImg) {
+      dom.userAvatarImg.addEventListener('error', () => handleAvatarImgError(dom.userAvatarImg));
+    }
+    if (dom.profilePreviewImg) {
+      dom.profilePreviewImg.addEventListener('error', () => handleAvatarImgError(dom.profilePreviewImg));
+    }
 
     refreshIcons();
 
