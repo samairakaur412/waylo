@@ -3407,14 +3407,13 @@
 
 
   function evaluateNotifications() {
-
-    if (!window.__wayloActiveUserId) return;
+    if (!window.__wayloActiveUserId || !cloudTasksReady || cloudLoadState !== 'ready') return;
 
     if (!Array.isArray(state.notifications)) state.notifications = [];
-
     if (!Array.isArray(state.dismissedNotifs)) state.dismissedNotifs = [];
 
-
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
 
     const todayStr = DateUtils.getLocalDateString();
 
@@ -3701,44 +3700,102 @@
 
 
 
-    // Deduplicate against existing notifications and dismissed list
-
+    // Deduplicate against existing notifications, dismissed list, and in-flight inserts
     const existingIds = new Set(state.notifications.map(n => n.id));
-
     const dismissedIds = new Set(state.dismissedNotifs);
-
     const newItems = [];
 
-
-
     candidates.forEach(cand => {
-
-      if (!existingIds.has(cand.id) && !dismissedIds.has(cand.id)) {
-
+      if (!existingIds.has(cand.id) && !dismissedIds.has(cand.id) && !inFlightNotifInsertKeys.has(cand.id)) {
         newItems.push(cand);
-
         existingIds.add(cand.id);
-
       }
-
     });
 
-
-
     if (newItems.length > 0) {
-
       state.notifications = [...newItems, ...state.notifications].slice(0, 30);
+      const insertedKeys = newItems.map(n => n.id);
+      insertedKeys.forEach(k => inFlightNotifInsertKeys.add(k));
 
-      saveData(STORAGE_KEYS.NOTIFICATIONS, state.notifications);
+      enqueueCloudWrite(sessionEpoch, userId, async () => {
+        try {
+          if (!isSameUserSession(sessionEpoch, userId)) {
+            return { ok: false, reason: 'session_changed' };
+          }
+          const dismissedNow = new Set(state.dismissedNotifs || []);
+          const itemsToPersist = newItems.filter(item => !dismissedNow.has(item.id));
+          if (itemsToPersist.length === 0) {
+            return { ok: true, skipped: true };
+          }
 
+          const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+          if (!dbCtx.ok) {
+            if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+              const failedSet = new Set(itemsToPersist.map(i => i.id));
+              state.notifications = (state.notifications || []).filter(n => !failedSet.has(n.id));
+              renderNotifications();
+              updateNotifBadge();
+              handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save notifications because the database is unavailable.');
+            }
+            return { ok: false };
+          }
+
+          const payloads = itemsToPersist
+            .map(item => buildDbNotificationPayload(item, userId))
+            .filter(Boolean);
+          if (payloads.length === 0) return { ok: true };
+
+          const { data, error } = await dbCtx.client
+            .from('notifications')
+            .upsert(payloads, { onConflict: 'user_id,dedup_key', ignoreDuplicates: true })
+            .select('id, dedup_key, read, created_at');
+
+          if (!isSameUserSession(sessionEpoch, userId)) {
+            return { ok: false, reason: 'session_changed' };
+          }
+
+          if (error) {
+            console.warn('Notification insert failed:', error.message || error);
+            const failedSet = new Set(itemsToPersist.map(i => i.id));
+            state.notifications = (state.notifications || []).filter(n => !failedSet.has(n.id));
+            renderNotifications();
+            updateNotifBadge();
+            showToast('Could not save notifications to the database.', 'error');
+            return { ok: false };
+          }
+
+          const returnedByKey = new Map();
+          if (Array.isArray(data)) {
+            data.forEach(r => {
+              if (r && r.dedup_key) returnedByKey.set(r.dedup_key, r);
+            });
+          }
+          itemsToPersist.forEach(item => {
+            persistedNotifKeys.add(item.id);
+            const row = returnedByKey.get(item.id);
+            const live = (state.notifications || []).find(n => n.id === item.id);
+            if (row && live) {
+              live.dbId = row.id || live.dbId;
+              if (typeof row.read === 'boolean') live.read = row.read;
+              if (row.created_at) {
+                const ts = new Date(row.created_at).getTime();
+                if (Number.isFinite(ts)) live.timestamp = ts;
+              }
+            }
+          });
+          renderNotifications();
+          updateNotifBadge();
+          return { ok: true };
+        } finally {
+          if (isSameUserSession(sessionEpoch, userId)) {
+            insertedKeys.forEach(k => inFlightNotifInsertKeys.delete(k));
+          }
+        }
+      });
     }
 
-
-
     renderNotifications();
-
     updateNotifBadge();
-
   }
 
   window.evaluateNotifications = evaluateNotifications;
@@ -3759,6 +3816,8 @@
 
       if (dom.notifEmptyState) dom.notifEmptyState.style.display = 'flex';
 
+      updateNotifActionButtons();
+
       return;
 
     }
@@ -3767,61 +3826,72 @@
 
     if (dom.notifEmptyState) dom.notifEmptyState.style.display = 'none';
 
+    const unreadNotifs = notifs.filter(n => n && !n.read);
+    const readNotifs = notifs.filter(n => n && n.read);
 
-
-    dom.notifList.innerHTML = notifs.map(n => {
-
+    const renderNotifRow = (n) => {
       const timeStr = formatTimeAgo(n.timestamp);
-
+      const safeId = escapeHtml(n.id);
+      const safeColor = escapeHtml(n.colorClass || 'clock');
+      const safeIcon = escapeHtml(n.icon || 'bell');
       return `
-
-        <li class="notif-item ${n.read ? 'read' : 'unread'}" data-notif-id="${n.id}" role="listitem">
-
-          <div class="notif-icon-bubble ${n.colorClass || 'clock'}">
-
-            <i data-lucide="${n.icon || 'bell'}"></i>
-
+        <li class="notif-item ${n.read ? 'read' : 'unread'}" data-notif-id="${safeId}" role="listitem">
+          <div class="notif-icon-bubble ${safeColor}">
+            <i data-lucide="${safeIcon}"></i>
           </div>
-
           <div class="notif-text">
-
             <strong>${escapeHtml(n.title)}</strong>
-
             <span>${escapeHtml(n.message)}</span>
-
             <div class="notif-meta-row">
-
-              <span class="notif-time-ago">${timeStr}</span>
-
+              <span class="notif-time-ago">${escapeHtml(timeStr)}</span>
               ${!n.read ? '<span class="notif-unread-dot" title="Unread notification"></span>' : ''}
-
             </div>
-
           </div>
-
-          <button type="button" class="notif-dismiss-btn" data-dismiss-id="${n.id}" title="Dismiss" aria-label="Dismiss notification">&times;</button>
-
+          <button type="button" class="notif-dismiss-btn" data-dismiss-id="${safeId}" title="Dismiss" aria-label="Dismiss notification">&times;</button>
         </li>
-
       `;
+    };
 
-    }).join('');
+    const parts = [];
+    if (unreadNotifs.length > 0) {
+      parts.push('<li class="notif-section-label notif-section-label-unread" role="presentation" data-notif-section="unread"><span>Unread</span></li>');
+      parts.push(unreadNotifs.map(renderNotifRow).join(''));
+    }
+    if (readNotifs.length > 0) {
+      parts.push('<li class="notif-section-label notif-section-label-read" role="presentation" data-notif-section="read"><span>Read</span></li>');
+      parts.push(readNotifs.map(renderNotifRow).join(''));
+    }
 
-
+    dom.notifList.innerHTML = parts.join('');
 
     refreshIcons();
+    updateNotifActionButtons();
 
   }
 
+  function updateNotifActionButtons() {
+    const notifs = state.notifications || [];
+    const unreadCount = notifs.filter(n => n && !n.read).length;
+    const readCount = notifs.filter(n => n && n.read).length;
 
+    if (dom.markAllReadBtn) {
+      const disableMarkAll = unreadCount === 0;
+      dom.markAllReadBtn.disabled = disableMarkAll;
+      dom.markAllReadBtn.setAttribute('aria-disabled', disableMarkAll ? 'true' : 'false');
+    }
+
+    if (dom.clearReadNotifsBtn) {
+      const disableClearRead = readCount === 0;
+      dom.clearReadNotifsBtn.disabled = disableClearRead;
+      dom.clearReadNotifsBtn.setAttribute('aria-disabled', disableClearRead ? 'true' : 'false');
+    }
+  }
 
   function updateNotifBadge() {
 
     const notifs = state.notifications || [];
 
-    const unreadCount = notifs.filter(n => !n.read).length;
-
-
+    const unreadCount = notifs.filter(n => n && !n.read).length;
 
     if (dom.notifBadge) {
 
@@ -3839,21 +3909,19 @@
 
     }
 
-
-
     if (dom.notifUnreadCountPill) {
 
       dom.notifUnreadCountPill.textContent = unreadCount;
 
     }
 
-
-
     if (dom.notifBtn) {
 
       dom.notifBtn.setAttribute('aria-label', unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications');
 
     }
+
+    updateNotifActionButtons();
 
   }
 
@@ -3910,105 +3978,268 @@
 
 
   function markAllNotificationsRead() {
+    if (!Array.isArray(state.notifications)) return false;
+    if (!ensureCloudReadyForMutation()) return false;
 
-    if (!Array.isArray(state.notifications)) return;
+    const unreadItems = state.notifications.filter(n => n && !n.read);
+    if (unreadItems.length === 0) return true;
 
-    state.notifications.forEach(n => { n.read = true; });
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const targetKeys = unreadItems.map(n => n.id);
+    const mySeq = ++cloudMutationSeq;
+    targetKeys.forEach(k => notifReadVersions.set(k, mySeq));
 
-    saveData(STORAGE_KEYS.NOTIFICATIONS, state.notifications);
-
+    unreadItems.forEach(n => { n.read = true; });
     renderNotifications();
-
     updateNotifBadge();
 
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      targetKeys.forEach(k => {
+        if (notifReadVersions.get(k) === mySeq) {
+          const live = (state.notifications || []).find(n => n.id === k);
+          if (live) live.read = false;
+        }
+      });
+      renderNotifications();
+      updateNotifBadge();
+    };
 
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not mark notifications as read in database. Changes reverted.');
+        }
+        return { ok: false };
+      }
+
+      const persistedKeys = targetKeys.filter(k => persistedNotifKeys.has(k));
+      if (persistedKeys.length === 0) {
+        return { ok: true };
+      }
+
+      const { data, error } = await dbCtx.client
+        .from('notifications')
+        .update({ read: true })
+        .eq('user_id', userId)
+        .in('dedup_key', persistedKeys)
+        .select('dedup_key');
+
+      if ((error || !Array.isArray(data) || data.length === 0) && isSameUserSession(sessionEpoch, userId)) {
+        console.warn('Mark all notifications read failed:', error ? error.message : 'Zero rows updated');
+        applyRevert();
+        showToast('Could not mark notifications as read in database. Changes reverted.', 'error');
+        return { ok: false };
+      }
+      return { ok: true };
+    });
+
+    return true;
   }
 
+  function dismissNotificationsBatch(targetIds, failToastText) {
+    if (!Array.isArray(targetIds) || targetIds.length === 0 || !Array.isArray(state.notifications)) return false;
+    if (!ensureCloudReadyForMutation()) return false;
 
+    const uniqueKeys = Array.from(new Set(targetIds.map(id => String(id || '').trim()).filter(Boolean)));
+    const keySet = new Set(uniqueKeys);
+    const removedSnapshots = [];
+    state.notifications.forEach((n, idx) => {
+      if (n && keySet.has(n.id)) {
+        removedSnapshots.push({ index: idx, notif: n });
+      }
+    });
+    if (removedSnapshots.length === 0) return false;
+
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const targetKeys = removedSnapshots.map(s => s.notif.id);
+    const prevDismissedSet = new Set(state.dismissedNotifs || []);
+    const newlyDismissedKeys = targetKeys.filter(k => !prevDismissedSet.has(k));
+    const persistedKeys = targetKeys.filter(k => persistedNotifKeys.has(k));
+
+    const myDismissSeq = ++cloudMutationSeq;
+    targetKeys.forEach(k => notifDismissVersions.set(k, myDismissSeq));
+
+    state.notifications = state.notifications.filter(n => n && !keySet.has(n.id));
+    state.dismissedNotifs = Array.from(new Set([...(state.dismissedNotifs || []), ...targetKeys]));
+    renderNotifications();
+    updateNotifBadge();
+
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      const liveIds = new Set((state.notifications || []).map(n => n.id));
+      const revertDismissKeys = new Set();
+
+      removedSnapshots
+        .slice()
+        .sort((a, b) => a.index - b.index)
+        .forEach(({ index, notif }) => {
+          if (notifDismissVersions.get(notif.id) === myDismissSeq) {
+            revertDismissKeys.add(notif.id);
+            if (!liveIds.has(notif.id)) {
+              const insertAt = Math.min(index, state.notifications.length);
+              state.notifications.splice(insertAt, 0, notif);
+              liveIds.add(notif.id);
+            }
+          }
+        });
+
+      state.dismissedNotifs = (state.dismissedNotifs || []).filter(k => {
+        if (!revertDismissKeys.has(k)) return true;
+        return prevDismissedSet.has(k);
+      });
+      renderNotifications();
+      updateNotifBadge();
+    };
+
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, failToastText);
+        }
+        return { ok: false };
+      }
+
+      const dismissRows = targetKeys.map(k => ({ user_id: userId, dedup_key: k }));
+      const { data: dismissData, error: dismissErr } = await dbCtx.client
+        .from('dismissed_notifications')
+        .upsert(dismissRows, { onConflict: 'user_id,dedup_key' })
+        .select('dedup_key');
+
+      if (dismissErr || !Array.isArray(dismissData) || dismissData.length < targetKeys.length) {
+        if (isSameUserSession(sessionEpoch, userId)) {
+          console.warn('Dismiss notifications upsert failed:', dismissErr ? dismissErr.message : 'Incomplete rows returned');
+          applyRevert();
+          showToast(failToastText, 'error');
+        }
+        return { ok: false };
+      }
+
+      if (persistedKeys.length > 0) {
+        const { data: delData, error: delErr } = await dbCtx.client
+          .from('notifications')
+          .delete()
+          .eq('user_id', userId)
+          .in('dedup_key', persistedKeys)
+          .select('dedup_key');
+
+        if (delErr || !Array.isArray(delData) || delData.length < persistedKeys.length) {
+          console.warn('Notification delete failed:', delErr ? delErr.message : 'Zero or partial rows deleted');
+          if (newlyDismissedKeys.length > 0) {
+            try {
+              await dbCtx.client
+                .from('dismissed_notifications')
+                .delete()
+                .eq('user_id', userId)
+                .in('dedup_key', newlyDismissedKeys);
+            } catch (_cleanupErr) {}
+          }
+          if (isSameUserSession(sessionEpoch, userId)) {
+            applyRevert();
+            showToast(failToastText, 'error');
+          }
+          return { ok: false };
+        }
+        persistedKeys.forEach(k => persistedNotifKeys.delete(k));
+      }
+
+      return { ok: true };
+    });
+
+    return true;
+  }
 
   function clearReadNotifications() {
-
-    if (!Array.isArray(state.notifications)) return;
-
-    const readIds = state.notifications.filter(n => n.read).map(n => n.id);
-
-    state.dismissedNotifs = Array.from(new Set([...state.dismissedNotifs, ...readIds]));
-
-    saveData(STORAGE_KEYS.DISMISSED_NOTIFS, state.dismissedNotifs);
-
-
-
-    state.notifications = state.notifications.filter(n => !n.read);
-
-    saveData(STORAGE_KEYS.NOTIFICATIONS, state.notifications);
-
-    renderNotifications();
-
-    updateNotifBadge();
-
-
+    if (!Array.isArray(state.notifications)) return false;
+    const readIds = state.notifications.filter(n => n && n.read).map(n => n.id);
+    if (readIds.length === 0) return true;
+    return dismissNotificationsBatch(readIds, 'Could not clear read notifications in database. Changes reverted.');
   }
 
-
+  function clearAllNotifications() {
+    if (!Array.isArray(state.notifications)) return false;
+    const allIds = state.notifications.filter(Boolean).map(n => n.id);
+    if (allIds.length === 0) return true;
+    return dismissNotificationsBatch(allIds, 'Could not clear notifications in database. Changes reverted.');
+  }
 
   function dismissNotification(id) {
-
-    if (!id || !Array.isArray(state.notifications)) return;
-
-    state.notifications = state.notifications.filter(n => n.id !== id);
-
-    state.dismissedNotifs = Array.from(new Set([...state.dismissedNotifs, id]));
-
-    saveData(STORAGE_KEYS.NOTIFICATIONS, state.notifications);
-
-    saveData(STORAGE_KEYS.DISMISSED_NOTIFS, state.dismissedNotifs);
-
-    renderNotifications();
-
-    updateNotifBadge();
-
+    if (!id || !Array.isArray(state.notifications)) return false;
+    return dismissNotificationsBatch([id], 'Could not dismiss notification in database. Changes reverted.');
   }
 
-
-
   function handleNotificationClick(id) {
-
     if (!id || !Array.isArray(state.notifications)) return;
-
     const notif = state.notifications.find(n => n.id === id);
-
     if (!notif) return;
 
+    if (!notif.read) {
+      if (!ensureCloudReadyForMutation()) return;
+      const userId = window.__wayloActiveUserId;
+      const sessionEpoch = window.__wayloSessionEpoch || 0;
+      const mySeq = ++cloudMutationSeq;
+      notifReadVersions.set(id, mySeq);
+      notif.read = true;
+      renderNotifications();
+      updateNotifBadge();
 
+      const applyRevert = () => {
+        if (!isSameUserSession(sessionEpoch, userId)) return;
+        if (notifReadVersions.get(id) !== mySeq) return;
+        const live = (state.notifications || []).find(n => n.id === id);
+        if (live) live.read = false;
+        renderNotifications();
+        updateNotifBadge();
+      };
 
-    notif.read = true;
+      enqueueCloudWrite(sessionEpoch, userId, async () => {
+        const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+        if (!dbCtx.ok) {
+          if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+            applyRevert();
+            handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not update notification status in database. Changes reverted.');
+          }
+          return { ok: false };
+        }
 
-    saveData(STORAGE_KEYS.NOTIFICATIONS, state.notifications);
+        if (!persistedNotifKeys.has(id)) {
+          return { ok: true };
+        }
 
-    renderNotifications();
+        const { data, error } = await dbCtx.client
+          .from('notifications')
+          .update({ read: true })
+          .eq('user_id', userId)
+          .eq('dedup_key', id)
+          .select('id, dedup_key, read')
+          .maybeSingle();
 
-    updateNotifBadge();
+        if ((error || !data) && isSameUserSession(sessionEpoch, userId)) {
+          console.warn('Notification read update failed:', error ? error.message : 'Zero rows updated');
+          applyRevert();
+          showToast('Could not update notification status in database. Changes reverted.', 'error');
+          return { ok: false };
+        }
+        return { ok: true };
+      });
+    }
 
     closeNotificationDropdown();
 
-
-
     if (notif.targetSection) {
-
       const sectionEl = document.getElementById(notif.targetSection);
-
       if (sectionEl) {
-
         sectionEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
         sectionEl.classList.add('highlight-section-pulse');
-
         setTimeout(() => sectionEl.classList.remove('highlight-section-pulse'), 2500);
-
       }
-
     }
-
   }
 
 
@@ -4507,6 +4738,8 @@
   const persistedAiConversationIds = new Set();
   const persistedAiMessageKeys = new Set();
   const inFlightAiRetryIds = new Set();
+  const persistedNotifKeys = new Set();
+  const inFlightNotifInsertKeys = new Set();
   let cloudTasksReady = false;
   let cloudLoadState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
 
@@ -4522,6 +4755,8 @@
   const journeyDeleteVersions = new Map();
   const aiConversationRenameVersions = new Map();
   const aiConversationDeleteVersions = new Map();
+  const notifReadVersions = new Map();
+  const notifDismissVersions = new Map();
   let activeJourneySelectionVersion = 0;
   let quickTasksCollapseVersion = 0;
   let aiPersonalizationVersion = 0;
@@ -4535,6 +4770,8 @@
     persistedAiConversationIds.clear();
     persistedAiMessageKeys.clear();
     inFlightAiRetryIds.clear();
+    persistedNotifKeys.clear();
+    inFlightNotifInsertKeys.clear();
     taskEditVersions.clear();
     taskCompletionVersions.clear();
     taskDeleteVersions.clear();
@@ -4546,6 +4783,8 @@
     journeyDeleteVersions.clear();
     aiConversationRenameVersions.clear();
     aiConversationDeleteVersions.clear();
+    notifReadVersions.clear();
+    notifDismissVersions.clear();
     activeJourneySelectionVersion = 0;
     quickTasksCollapseVersion = 0;
     aiPersonalizationVersion = 0;
@@ -5270,6 +5509,58 @@
     });
   }
 
+  const VALID_NOTIFICATION_TYPES = new Set([
+    'task_due',
+    'task_overdue',
+    'journey_complete',
+    'habit_reminder',
+    'habit_streak'
+  ]);
+  const VALID_NOTIFICATION_SECTIONS = new Set([
+    'tasksCard',
+    'journeysSection',
+    'habitsCard'
+  ]);
+
+  function mapDbNotificationToApp(row) {
+    const dedupKey = String((row && (row.dedup_key || row.id)) || '');
+    const tsMs = row && row.created_at ? new Date(row.created_at).getTime() : Date.now();
+    return {
+      id: dedupKey,
+      dedupKey,
+      dbId: (row && row.id) || null,
+      type: (row && VALID_NOTIFICATION_TYPES.has(row.type)) ? row.type : 'task_due',
+      title: String((row && row.title) || ''),
+      message: String((row && row.message) || ''),
+      timestamp: Number.isFinite(tsMs) ? tsMs : Date.now(),
+      read: Boolean(row && row.read),
+      targetId: (row && row.target_client_id) || null,
+      targetSection: (row && VALID_NOTIFICATION_SECTIONS.has(row.target_section)) ? row.target_section : null,
+      icon: (row && row.icon) || 'bell',
+      colorClass: (row && row.color_class) || 'clock'
+    };
+  }
+
+  function buildDbNotificationPayload(notif, userId) {
+    const dedupKey = String((notif && (notif.dedupKey || notif.id)) || '').trim();
+    if (!dedupKey) return null;
+    const cleanType = VALID_NOTIFICATION_TYPES.has(notif.type) ? notif.type : 'task_due';
+    const cleanSection = VALID_NOTIFICATION_SECTIONS.has(notif.targetSection) ? notif.targetSection : null;
+    return {
+      id: (notif.dbId && /^[0-9a-f-]{36}$/i.test(String(notif.dbId))) ? String(notif.dbId) : generateUuid(),
+      user_id: userId,
+      dedup_key: dedupKey,
+      type: cleanType,
+      title: String(notif.title || 'Notification'),
+      message: String(notif.message || ''),
+      read: Boolean(notif.read),
+      target_client_id: notif.targetId ? String(notif.targetId) : null,
+      target_section: cleanSection,
+      icon: notif.icon ? String(notif.icon) : 'bell',
+      color_class: notif.colorClass ? String(notif.colorClass) : 'clock'
+    };
+  }
+
   function applyQuickTasksCollapsedUi() {
     if (dom.quickTasksBody) {
       dom.quickTasksBody.classList.toggle('collapsed', Boolean(state.quickTasksCollapsed));
@@ -5329,7 +5620,9 @@
         habitCompletionsRes,
         focusSessionsRes,
         aiConvsRes,
-        aiMsgsRes
+        aiMsgsRes,
+        notifsRes,
+        dismissedNotifsRes
       ] = await Promise.all([
         client
           .from('journeys')
@@ -5381,7 +5674,16 @@
           .select('id, user_id, conversation_id, client_msg_id, sender, content_text, metadata, message_order, created_at')
           .eq('user_id', userId)
           .order('message_order', { ascending: true })
-          .order('created_at', { ascending: true })
+          .order('created_at', { ascending: true }),
+        client
+          .from('notifications')
+          .select('id, user_id, dedup_key, type, title, message, read, target_client_id, target_section, icon, color_class, created_at')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false }),
+        client
+          .from('dismissed_notifications')
+          .select('user_id, dedup_key, dismissed_at')
+          .eq('user_id', userId)
       ]);
 
       if (!isSameUserSession(sessionEpoch, userId)) return;
@@ -5395,7 +5697,9 @@
         habitCompletionsRes.error ||
         focusSessionsRes.error ||
         aiConvsRes.error ||
-        aiMsgsRes.error;
+        aiMsgsRes.error ||
+        notifsRes.error ||
+        dismissedNotifsRes.error;
       if (loadError) {
         console.warn('Supabase workspace load error:', loadError.message || loadError);
         cloudTasksReady = false;
@@ -5544,6 +5848,30 @@
       state.analytics.focusSessions = mergedFocusSessions;
       analytics = state.analytics;
       syncGlobalTaskAliases();
+
+      // Map authoritative notifications & dismissed_notifications
+      const dismissedNotifSet = new Set();
+      (Array.isArray(dismissedNotifsRes.data) ? dismissedNotifsRes.data : []).forEach(row => {
+        if (row && row.dedup_key) {
+          dismissedNotifSet.add(String(row.dedup_key));
+        }
+      });
+
+      persistedNotifKeys.clear();
+      const seenNotifKeys = new Set();
+      const mappedNotifications = [];
+      (Array.isArray(notifsRes.data) ? notifsRes.data : []).forEach(row => {
+        if (!row || !row.dedup_key) return;
+        const key = String(row.dedup_key);
+        persistedNotifKeys.add(key);
+        if (dismissedNotifSet.has(key) || seenNotifKeys.has(key)) return;
+        seenNotifKeys.add(key);
+        mappedNotifications.push(mapDbNotificationToApp(row));
+      });
+      mappedNotifications.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+      state.dismissedNotifs = Array.from(dismissedNotifSet);
+      state.notifications = mappedNotifications.slice(0, 30);
 
       cloudTasksReady = true;
       cloudLoadState = 'ready';
@@ -19579,8 +19907,8 @@
     state.analytics = nextAnalytics;
     state.userName = resolvedName;
     state.userAvatar = loadData(STORAGE_KEYS.USER_AVATAR, null);
-    state.notifications = loadData(STORAGE_KEYS.NOTIFICATIONS, []);
-    state.dismissedNotifs = loadData(STORAGE_KEYS.DISMISSED_NOTIFS, []);
+    state.notifications = [];
+    state.dismissedNotifs = [];
     state.quickTasksCollapsed = false;
     state.aiPersonalizationEnabled = resolvedPersonalization;
     state.aiSearchQuery = '';
@@ -19600,7 +19928,8 @@
     updateUserAvatar();
     syncPersonalizedAiToggles();
     applyQuickTasksCollapsedUi();
-    evaluateNotifications();
+    renderNotifications();
+    updateNotifBadge();
     renderDailyQuote();
     renderTasks();
     renderHabits();
@@ -19666,6 +19995,7 @@
     if (dom.aiChatMessages) dom.aiChatMessages.innerHTML = '';
     if (dom.aiChatsList) dom.aiChatsList.innerHTML = '';
     if (dom.notifList) dom.notifList.innerHTML = '';
+    updateNotifBadge();
     updateUserAvatar();
     syncPersonalizedAiToggles();
   }
@@ -19687,6 +20017,12 @@
   window.WayloCloudHabits = window.WayloCloudTasks;
   window.WayloCloudFocus = window.WayloCloudTasks;
   window.WayloCloudAi = window.WayloCloudTasks;
+  window.WayloCloudNotifications = window.WayloCloudTasks;
+  window.clearAllNotifications = clearAllNotifications;
+  window.clearReadNotifications = clearReadNotifications;
+  window.markAllNotificationsRead = markAllNotificationsRead;
+  window.dismissNotification = dismissNotification;
+  window.handleNotificationClick = handleNotificationClick;
 
   function init() {
 

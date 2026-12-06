@@ -48207,37 +48207,26 @@ a {
 
 
 .notif-action-text-btn {
-
   border: none;
-
   background: transparent;
-
   color: #704DA8;
-
   font-size: 0.75rem;
-
   font-weight: 600;
-
   cursor: pointer;
-
   padding: 3px 6px;
-
   border-radius: 6px;
-
-  transition: all 0.15s ease;
-
   font-family: var(--font-body, "DM Sans", sans-serif);
-
 }
 
-
-
-.notif-action-text-btn:hover {
-
+.notif-action-text-btn:hover:not(:disabled) {
   background: rgba(147, 115, 200, 0.12);
-
   color: #55358A;
+}
 
+.notif-action-text-btn:disabled {
+  color: #94A3B8;
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 
@@ -48267,73 +48256,71 @@ a {
 
 
 .notif-list {
-
   list-style: none;
-
   margin: 0;
-
-  padding: 4px 0;
-
+  padding: 0;
   display: flex;
-
   flex-direction: column;
-
 }
 
+.notif-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px 6px;
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #5C6B80;
+  background-color: #F9F8F5;
+  border-bottom: 1px solid rgba(183, 167, 216, 0.22);
+}
 
+.notif-section-label-unread {
+  color: #5B3D8E;
+  background-color: #F6F3FC;
+}
+
+.notif-section-label-read {
+  border-top: 1px solid rgba(183, 167, 216, 0.22);
+}
+
+.notif-section-label:first-child {
+  border-top: none;
+}
 
 .notif-item {
-
   display: flex;
-
   align-items: flex-start;
-
   gap: 12px;
-
   padding: 11px 16px;
-
   border-bottom: 1px solid rgba(183, 167, 216, 0.18);
-
+  background-color: #FFFFFF;
   cursor: pointer;
-
-  transition: background-color 0.15s ease;
-
   position: relative;
-
   text-align: left;
-
 }
-
-
 
 .notif-item:last-child {
-
   border-bottom: none;
-
 }
 
+.notif-item.read {
+  background-color: #FFFFFF;
+}
 
-
-.notif-item:hover {
-
+.notif-item.read:hover {
   background-color: #F8F6F2;
-
 }
-
-
 
 .notif-item.unread {
-
-  background-color: #FAF7FE;
-
+  background-color: #F4EFFC;
 }
 
-
-
 .notif-item.unread:hover {
-
-  background-color: #F3EDFC;
-
+  background-color: #ECE3FA;
 }
 
 
@@ -48395,81 +48382,52 @@ a {
 
 
 .notif-text strong {
-
   font-size: 0.82rem;
-
-  color: #2E4057;
-
+  color: #4A5B72;
   line-height: 1.25;
-
   word-break: break-word;
-
-  font-weight: 600;
-
+  font-weight: 500;
 }
-
-
 
 .notif-item.unread .notif-text strong {
-
   font-weight: 700;
-
-  color: #1E293B;
-
+  color: #24344D;
 }
-
-
 
 .notif-text span {
-
   font-size: 0.74rem;
-
   color: #64748B;
-
   line-height: 1.35;
-
 }
 
+.notif-item.unread .notif-text span {
+  color: #475569;
+}
 
+.notif-item.read .notif-icon-bubble {
+  opacity: 0.85;
+}
 
 .notif-meta-row {
-
   display: flex;
-
   align-items: center;
-
   gap: 8px;
-
   margin-top: 3px;
-
 }
-
-
 
 .notif-time-ago {
-
   font-size: 0.68rem;
-
-  color: #94A3B8;
-
+  color: #6B7A8F;
   font-weight: 500;
-
 }
 
-
-
 .notif-unread-dot {
-
   width: 7px;
-
   height: 7px;
-
   border-radius: 50%;
-
   background: #9373C8;
-
   display: inline-block;
-
+  flex-shrink: 0;
 }
 
 
