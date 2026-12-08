@@ -16,6 +16,10 @@ env/
 *.log
 *.bak
 *.bak*
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+.rate_limit_state.sqlite3*
 scratch/
 .DS_Store
 Thumbs.db

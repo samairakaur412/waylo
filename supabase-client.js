@@ -18,15 +18,148 @@
     publishableKey: 'YOUR_SUPABASE_PUBLISHABLE_KEY'
   };
 
-  const DEFAULT_BACKEND_CONFIG_URL = 'http://127.0.0.1:8000/api/supabase/config';
+  // Optional production/non-local API origin (e.g. "https://api.waylo.app" or "/" for same-origin proxy).
+  // Can also be supplied via <meta name="waylo-api-base-url" content="..."> or window.__WAYLO_CONFIG__.apiBaseUrl.
+  const WAYLO_DEFAULT_API_BASE_URL = '';
 
   let activeConfig = {
     url: WAYLO_SUPABASE_CONFIG.url,
     publishableKey: WAYLO_SUPABASE_CONFIG.publishableKey
   };
+  let explicitApiBaseUrl = null;
   let supabaseClientInstance = null;
   let lastInitError = null;
   let backendConfigLoaded = false;
+
+  function readMetaContent(metaName) {
+    try {
+      if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return '';
+      const el = document.querySelector(`meta[name="${metaName}"]`);
+      return el && typeof el.content === 'string' ? el.content.trim() : '';
+    } catch (_err) {
+      return '';
+    }
+  }
+
+  function isLocalDevHost(hostname) {
+    const clean = String(hostname || '').trim().toLowerCase();
+    return clean === 'localhost' || clean === '127.0.0.1' || clean === '::1' || clean === '[::1]';
+  }
+
+  function isProductionBrowserContext() {
+    try {
+      if (!global.location) return false;
+      const proto = String(global.location.protocol || '').toLowerCase();
+      const host = String(global.location.hostname || '').toLowerCase();
+      if (proto === 'https:') return true;
+      if (proto === 'http:' && host && !isLocalDevHost(host)) return true;
+      return false;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function resolveApiBaseConfig() {
+    const runtimeCfg = (global.__WAYLO_CONFIG__ && typeof global.__WAYLO_CONFIG__ === 'object')
+      ? global.__WAYLO_CONFIG__
+      : null;
+    const rawCandidate = (
+      (typeof explicitApiBaseUrl === 'string' ? explicitApiBaseUrl : '') ||
+      (runtimeCfg && typeof runtimeCfg.apiBaseUrl === 'string' ? runtimeCfg.apiBaseUrl : '') ||
+      readMetaContent('waylo-api-base-url') ||
+      WAYLO_DEFAULT_API_BASE_URL
+    ).trim();
+
+    const prodContext = isProductionBrowserContext();
+    const proto = global.location ? String(global.location.protocol || '').toLowerCase() : '';
+    const host = global.location ? String(global.location.hostname || '').toLowerCase() : '';
+
+    if (!rawCandidate || /^YOUR_API_BASE_URL$/i.test(rawCandidate)) {
+      if (!prodContext && proto === 'http:' && isLocalDevHost(host)) {
+        const localHost = host === 'localhost' ? 'localhost' : '127.0.0.1';
+        return { ok: true, baseUrl: `http://${localHost}:8000`, source: 'local_dev_default' };
+      }
+      return {
+        ok: false,
+        baseUrl: null,
+        error: 'API base URL is not configured for this environment.'
+      };
+    }
+
+    if (rawCandidate === '/' || rawCandidate.toLowerCase() === 'same-origin') {
+      if (proto !== 'http:' && proto !== 'https:') {
+        return { ok: false, baseUrl: null, error: 'Same-origin API base requires an HTTP(S) origin.' };
+      }
+      return { ok: true, baseUrl: '', source: 'same_origin' };
+    }
+
+    if (rawCandidate.startsWith('/') && !rawCandidate.startsWith('//')) {
+      if (proto !== 'http:' && proto !== 'https:') {
+        return { ok: false, baseUrl: null, error: 'Relative API base requires an HTTP(S) origin.' };
+      }
+      return { ok: true, baseUrl: rawCandidate.replace(/\/+$/, ''), source: 'relative_path' };
+    }
+
+    try {
+      const parsed = new URL(rawCandidate);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return { ok: false, baseUrl: null, error: 'API base URL must use HTTPS (or HTTP in local development).' };
+      }
+      if (prodContext) {
+        if (parsed.protocol !== 'https:') {
+          return { ok: false, baseUrl: null, error: 'Production API base URL must use HTTPS.' };
+        }
+        if (isLocalDevHost(parsed.hostname)) {
+          return { ok: false, baseUrl: null, error: 'Localhost API URLs are forbidden in production.' };
+        }
+      }
+      const cleanPath = parsed.pathname.replace(/\/+$/, '');
+      return {
+        ok: true,
+        baseUrl: `${parsed.origin}${cleanPath === '/' ? '' : cleanPath}`,
+        source: 'configured'
+      };
+    } catch (_err) {
+      return { ok: false, baseUrl: null, error: 'Configured API base URL is invalid.' };
+    }
+  }
+
+  function buildApiUrl(path) {
+    const cleanPath = String(path || '').trim();
+    if (!cleanPath.startsWith('/')) return null;
+    const resolved = resolveApiBaseConfig();
+    if (!resolved.ok || resolved.baseUrl === null) {
+      lastInitError = resolved.error || 'API base URL is not configured.';
+      return null;
+    }
+    return `${resolved.baseUrl}${cleanPath}`;
+  }
+
+  function configureApiBaseUrl(nextUrl) {
+    explicitApiBaseUrl = typeof nextUrl === 'string' ? nextUrl.trim() : null;
+    return resolveApiBaseConfig();
+  }
+
+  function hydrateInlineConfigFromOverrides() {
+    const runtimeCfg = (global.__WAYLO_CONFIG__ && typeof global.__WAYLO_CONFIG__ === 'object')
+      ? global.__WAYLO_CONFIG__
+      : null;
+    const overrideUrl = (
+      (runtimeCfg && typeof runtimeCfg.supabaseUrl === 'string' ? runtimeCfg.supabaseUrl : '') ||
+      readMetaContent('waylo-supabase-url')
+    ).trim();
+    const overrideKey = (
+      (runtimeCfg && typeof runtimeCfg.supabasePublishableKey === 'string' ? runtimeCfg.supabasePublishableKey : '') ||
+      readMetaContent('waylo-supabase-publishable-key')
+    ).trim();
+
+    if (overrideUrl || overrideKey) {
+      configure({
+        url: overrideUrl || activeConfig.url,
+        publishableKey: overrideKey || activeConfig.publishableKey
+      });
+    }
+  }
 
   function isPlaceholder(val) {
     if (typeof val !== 'string') return true;
@@ -172,7 +305,8 @@
     return supabaseClientInstance || init();
   }
 
-  async function loadConfigFromBackend(configEndpoint = DEFAULT_BACKEND_CONFIG_URL) {
+  async function loadConfigFromBackend(configEndpoint = null) {
+    hydrateInlineConfigFromOverrides();
     if (isConfigured()) {
       return { configured: true, source: 'frontend', client: init() };
     }
@@ -180,12 +314,19 @@
       return { configured: false, source: 'none', client: null };
     }
 
+    const resolvedEndpoint = (typeof configEndpoint === 'string' && configEndpoint.trim())
+      ? configEndpoint.trim()
+      : buildApiUrl('/api/supabase/config');
+    if (!resolvedEndpoint) {
+      return { configured: false, source: 'unconfigured_api', client: null };
+    }
+
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
     try {
       const fetchOpts = { method: 'GET', headers: { Accept: 'application/json' } };
       if (controller) fetchOpts.signal = controller.signal;
-      const res = await fetch(configEndpoint, fetchOpts);
+      const res = await fetch(resolvedEndpoint, fetchOpts);
       backendConfigLoaded = true;
       if (!res.ok) {
         return { configured: false, source: 'backend', client: null };
@@ -205,7 +346,8 @@
     }
   }
 
-  async function initAsync(configEndpoint = DEFAULT_BACKEND_CONFIG_URL) {
+  async function initAsync(configEndpoint = null) {
+    hydrateInlineConfigFromOverrides();
     const inlineClient = init();
     if (inlineClient) return inlineClient;
     const loaded = await loadConfigFromBackend(configEndpoint);
@@ -273,6 +415,17 @@
     }
   }
 
+  global.WayloConfig = Object.freeze({
+    getApiBaseUrl: () => {
+      const res = resolveApiBaseConfig();
+      return res.ok ? res.baseUrl : null;
+    },
+    resolveApiBaseConfig,
+    buildApiUrl,
+    configureApiBaseUrl,
+    isProductionBrowserContext
+  });
+
   global.WayloSupabase = Object.freeze({
     isConfigured,
     getConfig,
@@ -285,6 +438,7 @@
     getLastError: () => lastInitError
   });
 
+  hydrateInlineConfigFromOverrides();
   // Safe eager initialization when SDK & inline config are present; stays quiet when placeholders remain.
   if (isConfigured()) {
     init();

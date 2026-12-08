@@ -8,7 +8,7 @@
   'use strict';
 
   const RESEND_COOLDOWN_SECONDS = 60;
-  const MIN_PASSWORD_LENGTH = 6;
+  const MIN_PASSWORD_LENGTH = 8;
 
   let authClient = null;
   let authSubscription = null;

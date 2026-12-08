@@ -1025,11 +1025,33 @@
 
     if (!html) return '';
 
-    const tmp = document.createElement('div');
+    const raw = String(html);
 
-    tmp.innerHTML = html;
+    if (typeof DOMParser !== 'undefined') {
 
-    return (tmp.textContent || tmp.innerText || '').trim();
+      try {
+
+        const doc = new DOMParser().parseFromString(raw, 'text/html');
+
+        if (doc && doc.body) {
+
+          doc.body.querySelectorAll('script, style, noscript').forEach(el => el.remove());
+
+          return (doc.body.textContent || '').trim();
+
+        }
+
+        return '';
+
+      } catch (_err) {
+
+        // Fall back to safe tag stripping without DOM HTML execution
+
+      }
+
+    }
+
+    return raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
   }
 
@@ -7497,6 +7519,50 @@
     ) + 1;
   }
 
+  const SUPABASE_HYDRATION_PAGE_SIZE = 1000;
+  const SUPABASE_HYDRATION_MAX_PAGES = 100;
+
+  async function fetchAllPaginatedRows(buildQueryFn, options = {}) {
+    const pageSize = Math.max(1, Math.min(SUPABASE_HYDRATION_PAGE_SIZE, Number(options.pageSize) || SUPABASE_HYDRATION_PAGE_SIZE));
+    const maxPages = Math.max(1, Number(options.maxPages) || SUPABASE_HYDRATION_MAX_PAGES);
+    const dedupKeyFn = typeof options.dedupKeyFn === 'function' ? options.dedupKeyFn : (row => row && row.id);
+    const rows = [];
+    const seenKeys = new Set();
+
+    for (let page = 0; page < maxPages; page++) {
+      const from = page * pageSize;
+      const to = from + pageSize - 1;
+      let query = buildQueryFn();
+      const supportsRange = Boolean(query && typeof query.range === 'function');
+      if (supportsRange) {
+        query = query.range(from, to);
+      }
+
+      const res = await query;
+      if (!res || res.error) {
+        return { data: null, error: (res && res.error) || { message: 'Query failed' } };
+      }
+
+      const batch = Array.isArray(res.data) ? res.data : [];
+      for (let i = 0; i < batch.length; i++) {
+        const row = batch[i];
+        const key = dedupKeyFn(row);
+        if (key !== null && key !== undefined) {
+          const keyStr = String(key);
+          if (seenKeys.has(keyStr)) continue;
+          seenKeys.add(keyStr);
+        }
+        rows.push(row);
+      }
+
+      if (!supportsRange || batch.length < pageSize) {
+        break;
+      }
+    }
+
+    return { data: rows, error: null };
+  }
+
   async function syncTasksAndJourneysFromSupabase(userId, sessionEpoch) {
     if (!isSameUserSession(sessionEpoch, userId)) return;
     cloudLoadState = 'loading';
@@ -7540,66 +7606,89 @@
           .select('user_id, display_name, avatar_path')
           .eq('user_id', userId)
           .maybeSingle(),
-        client
+        fetchAllPaginatedRows(() => client
           .from('journeys')
           .select('id, user_id, client_id, title, is_collapsed, sort_order, created_at')
           .eq('user_id', userId)
           .order('sort_order', { ascending: true })
-          .order('created_at', { ascending: true }),
-        client
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+        ),
+        fetchAllPaginatedRows(() => client
           .from('tasks')
           .select('id, user_id, client_id, journey_id, title, category, scheduled_time_label, priority, deadline, deadline_time, duration_minutes, completed, completed_at, completed_date, sort_order, created_at')
           .eq('user_id', userId)
           .order('sort_order', { ascending: true })
-          .order('created_at', { ascending: true }),
-        client
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+        ),
+        fetchAllPaginatedRows(() => client
           .from('task_completions')
           .select('id, user_id, task_id, client_task_id, title_snapshot, completed_date, completed_at')
           .eq('user_id', userId)
-          .order('completed_at', { ascending: true }),
+          .order('completed_at', { ascending: true })
+          .order('id', { ascending: true })
+        ),
         client
           .from('user_settings')
           .select('user_id, active_journey_id, quick_tasks_collapsed, ai_personalization_enabled')
           .eq('user_id', userId)
           .maybeSingle(),
-        client
+        fetchAllPaginatedRows(() => client
           .from('habits')
           .select('id, user_id, client_id, name, category, frequency, longest_streak, sort_order, created_at')
           .eq('user_id', userId)
           .order('sort_order', { ascending: true })
-          .order('created_at', { ascending: true }),
-        client
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+        ),
+        fetchAllPaginatedRows(() => client
           .from('habit_completions')
           .select('id, user_id, habit_id, completed_date, created_at')
           .eq('user_id', userId)
-          .order('completed_date', { ascending: true }),
-        client
+          .order('completed_date', { ascending: true })
+          .order('id', { ascending: true })
+        ),
+        fetchAllPaginatedRows(() => client
           .from('focus_sessions')
           .select('id, user_id, client_id, session_date, minutes, mode, created_at')
           .eq('user_id', userId)
           .order('session_date', { ascending: true })
-          .order('created_at', { ascending: true }),
-        client
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+        ),
+        fetchAllPaginatedRows(() => client
           .from('ai_conversations')
           .select('id, user_id, client_id, title, created_at, updated_at')
           .eq('user_id', userId)
           .order('updated_at', { ascending: false })
-          .order('created_at', { ascending: false }),
-        client
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+        ),
+        fetchAllPaginatedRows(() => client
           .from('ai_messages')
           .select('id, user_id, conversation_id, client_msg_id, sender, content_text, metadata, message_order, created_at')
           .eq('user_id', userId)
           .order('message_order', { ascending: true })
-          .order('created_at', { ascending: true }),
-        client
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+        ),
+        fetchAllPaginatedRows(() => client
           .from('notifications')
           .select('id, user_id, dedup_key, type, title, message, read, target_client_id, target_section, icon, color_class, created_at')
           .eq('user_id', userId)
-          .order('created_at', { ascending: false }),
-        client
-          .from('dismissed_notifications')
-          .select('user_id, dedup_key, dismissed_at')
-          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+        ),
+        fetchAllPaginatedRows(
+          () => client
+            .from('dismissed_notifications')
+            .select('user_id, dedup_key, dismissed_at')
+            .eq('user_id', userId)
+            .order('dismissed_at', { ascending: true })
+            .order('dedup_key', { ascending: true }),
+          { dedupKeyFn: row => row && row.dedup_key }
+        )
       ]);
 
       if (!isSameUserSession(sessionEpoch, userId)) return;
@@ -16405,7 +16494,14 @@
       ? buildRelevantDashboardContext(clean, chatHistory)
       : null;
 
-    let endpoint = 'http://127.0.0.1:8000/api/chat';
+    const buildEndpointUrl = (apiPath) => {
+      if (window.WayloConfig && typeof window.WayloConfig.buildApiUrl === 'function') {
+        return window.WayloConfig.buildApiUrl(apiPath);
+      }
+      return null;
+    };
+
+    let endpoint = buildEndpointUrl('/api/chat');
     let payload = {
       message: clean,
       history: chatHistory,
@@ -16417,7 +16513,7 @@
     }
 
     if (isHabit) {
-      endpoint = 'http://127.0.0.1:8000/api/habits/generate';
+      endpoint = buildEndpointUrl('/api/habits/generate');
       let count = 3;
       const countMatch = clean.match(/\b([1-9]|10)\s+(?:daily\s+)?habits\b/i);
       if (countMatch) {
@@ -16425,16 +16521,22 @@
       }
       payload = { goal: clean, count: count, history: chatHistory };
     } else if (isJourney) {
-      endpoint = 'http://127.0.0.1:8000/api/journeys/generate';
+      endpoint = buildEndpointUrl('/api/journeys/generate');
       payload = { goal: clean, history: chatHistory };
     }
 
     let requestSettled = false;
 
-    fetchAiJsonWithTimeout(endpoint, payload, AI_REQUEST_TIMEOUT_MS, {
-      sessionEpoch: requestSessionEpoch,
-      userId: requestUserId
-    })
+    const aiPromise = endpoint
+      ? fetchAiJsonWithTimeout(endpoint, payload, AI_REQUEST_TIMEOUT_MS, {
+          sessionEpoch: requestSessionEpoch,
+          userId: requestUserId
+        })
+      : Promise.reject(Object.assign(new Error(DEFAULT_AI_UNAVAILABLE_TEXT), {
+          userMessage: 'Waylo AI API endpoint is not configured securely for this environment.'
+        }));
+
+    aiPromise
       .then((data) => {
         if (requestSettled) return;
         requestSettled = true;

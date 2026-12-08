@@ -53454,6 +53454,14 @@ body:not(.waylo-authenticated) .toast-container {
   margin-left: 4px;
 }
 
+.auth-shared-device-note {
+  margin: 12px 0 0 0;
+  text-align: center;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #6E7E94;
+}
+
 @media (max-width: 480px) {
   .auth-screen {
     padding: 16px 12px;

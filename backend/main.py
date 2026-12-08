@@ -2,16 +2,20 @@ import os
 import re
 import json
 import time
+import hmac
 import random
 import logging
+import threading
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlparse
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from google import genai
@@ -42,6 +46,99 @@ MAX_RETRY_AFTER_SEC = 15.0
 
 logger = logging.getLogger(__name__)
 
+DEV_DEFAULT_ALLOWED_ORIGINS = ["http://localhost:8080", "http://127.0.0.1:8080"]
+_LOCAL_DEV_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
+_HEALTH_CACHE_LOCK = threading.Lock()
+_SUPABASE_HEALTH_CACHE: dict[str, object] = {
+    "key": None,
+    "expires_at": 0.0,
+    "payload": None,
+}
+_HEALTH_IP_WINDOW_LOCK = threading.Lock()
+_HEALTH_IP_TIMESTAMPS: dict[str, list[float]] = {}
+_HEALTH_MAX_PROBES_PER_MIN = 20
+
+
+def is_production_env() -> bool:
+    raw = (
+        os.getenv("WAYLO_ENV")
+        or os.getenv("APP_ENV")
+        or os.getenv("ENV")
+        or "development"
+    ).strip().lower()
+    return raw in ("production", "prod")
+
+
+def _log_unexpected_error(context_label: str, exc: Exception) -> None:
+    if is_production_env():
+        logger.error("Unexpected error in %s (%s)", context_label, type(exc).__name__)
+    else:
+        logger.exception("Unexpected error in %s (%s)", context_label, type(exc).__name__)
+
+
+def load_cors_allowed_origins() -> list[str]:
+    prod = is_production_env()
+    raw = (os.getenv("ALLOWED_ORIGINS") or "").strip()
+    if not raw:
+        if prod:
+            raise RuntimeError(
+                "ALLOWED_ORIGINS must be explicitly configured with HTTPS origin(s) when WAYLO_ENV=production."
+            )
+        return list(DEV_DEFAULT_ALLOWED_ORIGINS)
+
+    origins: list[str] = []
+    for part in raw.split(","):
+        candidate = part.strip().rstrip("/")
+        if not candidate:
+            continue
+        if candidate == "*" or "*" in candidate:
+            raise RuntimeError("Wildcard '*' entries are forbidden in ALLOWED_ORIGINS.")
+        parsed = urlparse(candidate)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+            raise RuntimeError(f"Invalid origin in ALLOWED_ORIGINS: {candidate!r}")
+        hostname = (parsed.hostname or "").lower()
+        if prod:
+            if parsed.scheme != "https":
+                raise RuntimeError(f"Production ALLOWED_ORIGINS must use https://: {candidate!r}")
+            if hostname in _LOCAL_DEV_HOSTS:
+                raise RuntimeError(f"Localhost origin is not permitted in production ALLOWED_ORIGINS: {candidate!r}")
+        normalized = f"{parsed.scheme}://{parsed.netloc}"
+        if normalized not in origins:
+            origins.append(normalized)
+
+    if not origins:
+        raise RuntimeError("ALLOWED_ORIGINS produced zero valid origins.")
+    return origins
+
+
+def validate_production_configuration() -> None:
+    """Fail securely on startup if required production secrets/configuration are missing or unsafe."""
+    if not is_production_env():
+        return
+    load_cors_allowed_origins()
+    gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not gemini_key or gemini_key == "your_gemini_api_key_here":
+        raise RuntimeError("GEMINI_API_KEY must be configured in production.")
+    cfg = get_public_supabase_config()
+    if not cfg.get("configured") or not cfg.get("url") or not str(cfg["url"]).startswith("https://"):
+        raise RuntimeError("Valid HTTPS SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required in production.")
+
+
+def reset_supabase_health_cache_for_tests() -> None:
+    with _HEALTH_CACHE_LOCK:
+        _SUPABASE_HEALTH_CACHE["key"] = None
+        _SUPABASE_HEALTH_CACHE["expires_at"] = 0.0
+        _SUPABASE_HEALTH_CACHE["payload"] = None
+    with _HEALTH_IP_WINDOW_LOCK:
+        _HEALTH_IP_TIMESTAMPS.clear()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    validate_production_configuration()
+    yield
+
+
 # ----------------------------------
 # 2. Create FastAPI application
 # ----------------------------------
@@ -49,7 +146,8 @@ logger = logging.getLogger(__name__)
 app = FastAPI(
     title="Waylo API",
     description="Backend API for Waylo AI Productivity App",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 # ----------------------------------
@@ -65,7 +163,7 @@ def home():
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8080", "http://127.0.0.1:8080"],
+    allow_origins=load_cors_allowed_origins(),
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization"],
@@ -88,9 +186,76 @@ def supabase_public_config():
         "publishable_key": cfg.get("publishable_key"),
     }
 
+def _enforce_health_probe_rate_limit(client_ip: str) -> None:
+    now = time.monotonic()
+    key = client_ip or "unknown"
+    with _HEALTH_IP_WINDOW_LOCK:
+        recent = [ts for ts in _HEALTH_IP_TIMESTAMPS.get(key, []) if (now - ts) < 60.0]
+        if len(recent) >= _HEALTH_MAX_PROBES_PER_MIN:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many health checks. Please wait before trying again.",
+                headers={"Retry-After": "30"},
+            )
+        recent.append(now)
+        _HEALTH_IP_TIMESTAMPS[key] = recent
+        if len(_HEALTH_IP_TIMESTAMPS) > 512:
+            # Prune inactive client entries safely
+            stale_ips = [ip for ip, stamps in _HEALTH_IP_TIMESTAMPS.items() if not stamps or (now - stamps[-1]) >= 60.0]
+            for ip in stale_ips:
+                _HEALTH_IP_TIMESTAMPS.pop(ip, None)
+
+
 @app.get("/api/supabase/health")
-def supabase_health():
-    return check_supabase_connectivity()
+def supabase_health(
+    request: Request,
+    x_health_token: Annotated[str | None, Header(alias="X-Health-Token")] = None,
+):
+    required_token = (os.getenv("WAYLO_HEALTH_CHECK_TOKEN") or "").strip()
+    if is_production_env():
+        if not required_token:
+            raise HTTPException(status_code=403, detail="Public Supabase health probe is disabled in production.")
+        if not x_health_token or not hmac.compare_digest(x_health_token.strip(), required_token):
+            raise HTTPException(status_code=403, detail="Valid X-Health-Token required.")
+
+    client_ip = request.client.host if request.client else "unknown"
+    _enforce_health_probe_rate_limit(client_ip)
+
+    try:
+        ttl_sec = max(1.0, min(300.0, float((os.getenv("SUPABASE_HEALTH_CACHE_TTL_SEC") or "30").strip())))
+    except ValueError:
+        ttl_sec = 30.0
+
+    cfg = get_public_supabase_config()
+    cache_key = f"{bool(cfg.get('configured'))}|{cfg.get('url') or ''}"
+    now = time.monotonic()
+    with _HEALTH_CACHE_LOCK:
+        if (
+            _SUPABASE_HEALTH_CACHE["key"] == cache_key
+            and _SUPABASE_HEALTH_CACHE["payload"] is not None
+            and now < float(_SUPABASE_HEALTH_CACHE["expires_at"])
+        ):
+            cached_payload = dict(_SUPABASE_HEALTH_CACHE["payload"])
+            cached_payload["cached"] = True
+            return cached_payload
+
+    fresh = check_supabase_connectivity()
+    if is_production_env():
+        result = {
+            "configured": bool(fresh.get("configured")),
+            "reachable": bool(fresh.get("reachable")),
+            "rls_enforced": fresh.get("rls_enforced"),
+            "cached": False,
+        }
+    else:
+        result = dict(fresh)
+        result["cached"] = False
+
+    with _HEALTH_CACHE_LOCK:
+        _SUPABASE_HEALTH_CACHE["key"] = cache_key
+        _SUPABASE_HEALTH_CACHE["expires_at"] = time.monotonic() + ttl_sec
+        _SUPABASE_HEALTH_CACHE["payload"] = dict(result)
+    return result
 
 # ----------------------------------
 # 5. Chat request model & history helper
@@ -740,8 +905,8 @@ def chat(
         raise
 
     # Handle unexpected errors
-    except Exception:
-        logger.exception("Unexpected Waylo AI error")
+    except Exception as exc:
+        _log_unexpected_error("chat", exc)
         raise HTTPException(
             status_code=500,
             detail="Waylo is temporarily unavailable. Please try again."
@@ -844,7 +1009,7 @@ def resolve_context_goal(
     except HTTPException:
         raise
     except Exception as e:
-        logger.warning("Error resolving context goal: %s", e)
+        logger.warning("Error resolving context goal (%s)", type(e).__name__)
         return None
 
 # ----------------------------------
@@ -1225,7 +1390,7 @@ def generate_journey(
         raise
 
     except Exception as exc:
-        logger.exception("Unexpected error generating journey: %s", exc)
+        _log_unexpected_error("generate_journey", exc)
         raise HTTPException(
             status_code=500,
             detail="Waylo is temporarily unavailable. Please try again."
@@ -1447,7 +1612,7 @@ def generate_habits(
         raise
 
     except Exception as exc:
-        logger.exception("Unexpected error generating habits: %s", exc)
+        _log_unexpected_error("generate_habits", exc)
         raise HTTPException(
             status_code=500,
             detail="Waylo is temporarily unavailable. Please try again."
