@@ -11466,7 +11466,7 @@ a {
 
 
 
-  z-index: 200;
+  z-index: 1100;
 
 
 
@@ -24019,100 +24019,29 @@ a {
 
 
 .ambient-sound-popover {
-
-
-
-  position: fixed;
-
-
-
-  top: 50%;
-
-
-
-  left: 50%;
-
-
-
-  transform: translate(-50%, -50%);
-
-
-
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
   bottom: auto;
-
-
-
   right: auto;
-
-
-
   max-width: 720px;
-
-
-
   width: min(720px, 92vw);
-
-
-
   height: auto;
-
-
-
   max-height: 88vh;
-
-
-
   background-color: #FFFFFF;
-
-
-
   border-radius: var(--radius-xl, 20px);
-
-
-
-  box-shadow: 0 20px 50px rgba(36, 52, 77, 0.25), 0 0 0 100vmax rgba(36, 52, 77, 0.45);
-
-
-
+  box-shadow: 0 20px 50px rgba(36, 52, 77, 0.25);
   border: 1px solid rgba(183, 167, 216, 0.4);
-
-
-
   padding: 24px;
-
-
-
   gap: 16px;
-
-
-
-  z-index: 1000;
-
-
-
+  z-index: 1;
   display: none;
-
-
-
   flex-direction: column;
-
-
-
   box-sizing: border-box;
-
-
-
-  overflow: hidden;
-
-
-
+  overflow-y: auto;
+  overflow-x: hidden;
 }
-
-
-
-
-
-
 
 .ambient-sound-popover.open {
 
@@ -27382,7 +27311,7 @@ a {
 
 
 
-  z-index: 200;
+  z-index: 1100;
 
 
 
@@ -42662,7 +42591,7 @@ a {
 
 
 
-  z-index: 1050;
+  z-index: 1150;
 
 
 
@@ -45134,10 +45063,15 @@ a {
 
 
 
-  z-index: 1050;
+  z-index: 1150;
 
 
 
+}
+
+#avatarCropModal,
+#pendingLogoutModal {
+  z-index: 1150;
 }
 
 
@@ -49342,7 +49276,12 @@ a {
   height: 32px !important;
   flex-shrink: 0 !important;
   position: relative !important;
-  z-index: 50 !important;
+  z-index: 15 !important;
+}
+
+#quickHabitDropdownWrap.is-open,
+#quickHabitDropdownWrap .category-dropdown-menu {
+  z-index: 55 !important;
 }
 
 .category-dropdown-trigger {
@@ -53755,4 +53694,178 @@ body:not(.waylo-authenticated) .toast-container {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 4px;
+}
+
+/* ==========================================================================
+   HISTORICAL WEEKLY ANALYTICS NAVIGATION & EMPTY STATE
+   ========================================================================== */
+
+.card-weekly .card-header {
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.card-weekly .card-title-group {
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+
+.weekly-nav-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.weekly-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(36, 52, 77, 0.12);
+  background: #F8F6F2;
+  color: #24344D;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.weekly-nav-btn svg,
+.weekly-nav-btn i {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.2;
+}
+
+.weekly-nav-btn:hover:not(:disabled) {
+  background: #edeae4;
+  border-color: rgba(36, 52, 77, 0.24);
+}
+
+.weekly-nav-btn:focus-visible,
+.weekly-this-week-btn:focus-visible {
+  outline: 2px solid #9373C8;
+  outline-offset: 2px;
+}
+
+.weekly-nav-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.weekly-this-week-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(147, 115, 200, 0.45);
+  background: rgba(147, 115, 200, 0.14);
+  color: #6941C6;
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.weekly-this-week-btn:hover {
+  background: #9373C8;
+  border-color: #9373C8;
+  color: #ffffff;
+}
+
+.weekly-this-week-btn[hidden] {
+  display: none !important;
+}
+
+.card-weekly .weekly-barchart {
+  position: relative !important;
+}
+
+.weekly-empty-state {
+  position: absolute;
+  inset: 12px 12px 28px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  pointer-events: none;
+  background: rgba(248, 246, 242, 0.82);
+  border-radius: 8px;
+  color: #66758A;
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.weekly-empty-state svg,
+.weekly-empty-state i {
+  width: 18px;
+  height: 18px;
+  color: #8C9BAE;
+}
+
+.weekly-selected-day-bar {
+  padding: 6px 12px !important;
+}
+
+.selected-day-info {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 2px !important;
+}
+
+.selected-day-primary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.weekly-week-totals {
+  font-family: var(--font-body, "DM Sans", sans-serif);
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: #66758A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .weekly-nav-controls {
+    gap: 3px;
+  }
+
+  .weekly-range-badge {
+    font-size: 0.68rem !important;
+    padding: 2px 7px !important;
+  }
+
+  .weekly-this-week-btn {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 0.66rem;
+  }
+
+  .weekly-week-totals {
+    white-space: normal;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1119px) {
+  .dashboard-grid .card-weekly {
+    height: auto !important;
+    min-height: 380px !important;
+    max-height: none !important;
+  }
 }

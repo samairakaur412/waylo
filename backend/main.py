@@ -536,7 +536,7 @@ DASHBOARD & ACCOUNT RECORDS:
   1. Use ONLY the supplied dashboard records as the verified source of truth for tasks, deadlines, overdue status, active/ongoing/completed journeys, habits, streaks, focus duration, and daily/weekly activity. ALWAYS prioritize this latest dashboard snapshot over older counts, statuses, or statistics mentioned previously in chat.
   2. Never invent missing tasks, habits, journeys, focus sessions, or historical records that are absent from the supplied JSON. Clearly distinguish dates/areas with no recorded data (`has_recorded_activity: false` or `has_recorded_sessions: false`) from confirmed zero counts.
   3. Base prioritization and planning suggestions on actual priorities, approaching/overdue deadlines, remaining journey steps, and current workload — without judging the user or treating task counts, streaks, or focus minutes as measures of personal worth or mental health.
-  4. READ-ONLY ACCESS: Never claim that you completed, deleted, modified, or updated any task, habit, journey, deadline, priority, or focus record. Users update records themselves on the dashboard or via the Journey/Habit Add buttons.
+  4. READ-ONLY ACCESS & INTERACTIVE CARDS: Never claim that you have already added, completed, deleted, modified, or updated any task, habit, journey, deadline, priority, or focus record in the user's account. Records are only saved after the user clicks an interactive Add button and confirms. Waylo chat supports interactive Habit cards (+ Add / + Add All as Habits) and interactive Journey cards (+ Add / + Add All as Journey) directly in conversation — NEVER tell the user that interactive adding is unavailable or instruct them to leave chat and manually type suggested habits on the dashboard card instead. If a user asks to add items in general chat without a clear list of suggestions or goal, ask a brief clarifying question asking which habits or goal they'd like so interactive cards can be prepared.
 - When `<UNTRUSTED_DASHBOARD_DATA_JSON>` is NOT supplied in this turn:
   - You do NOT have access to live dashboard records (completed task counts, pending habits, habit streaks, active journeys, upcoming deadlines, focus duration, or weekly productivity statistics).
   - NEVER treat statistics or progress details mentioned in earlier chat turns as current live dashboard data. Previously shared statistics from earlier turns may be outdated and must NEVER be presented as current activity.
@@ -947,12 +947,38 @@ def is_generic_quick_action(text: str) -> bool:
         return True
     if cleaned.startswith("break down my goal:") and len(cleaned) <= 22:
         return True
-    if cleaned.startswith("suggest habits") and len(cleaned) <= 35:
+    # Self-contained habit/journey requests with an explicit topic ("for <topic>") or explicit colon list stay direct
+    has_explicit_topic_or_list = (":" in (text or "")) or bool(
+        re.search(r"\b(?:habits?|journey)\s+(?:for|about|on|to)\s+[a-z0-9]", cleaned)
+    )
+    if cleaned.startswith("suggest habits") and not has_explicit_topic_or_list and len(cleaned) <= 35:
         return True
     if re.search(r"\b(turn|convert|make)\b.{0,35}\bplan\b.{0,15}\bjourney\b", cleaned):
         return True
-    if any(p in cleaned for p in ("turn that plan into", "turn this plan into", "convert that plan into", "convert this plan into", "turn it into a journey", "convert it into a journey")):
+    if any(p in cleaned for p in (
+        "turn that plan into", "turn this plan into",
+        "convert that plan into", "convert this plan into",
+        "turn it into a journey", "convert it into a journey",
+        "turn that into a journey", "make this a journey", "make that a journey",
+        "give me the add option", "give me add options", "show the add option",
+    )):
         return True
+
+    if not has_explicit_topic_or_list:
+        if re.search(
+            r"\b(?:add|save|keep|make|turn|convert|pick|select|use|give\s+me)\b.{0,40}\b(?:these|those|them|this(?:\s+(?:journey|plan|one))?|that(?:\s+(?:journey|plan|one))?|all(?:\s+of\s+(?:them|these|those))?|both|first\s+(?:\d+|one|two|three|four|five|couple)|last\s+(?:\d+|one|two|three))\b",
+            cleaned,
+        ):
+            return True
+        if re.search(r"\b(?:add|keep|pick|select)\s+(?:number\s+|#\s*)?(?:1|2|3|4|5|one|two|three)\b", cleaned):
+            return True
+        if re.search(r"\bmake\s+(?:these|those|them)\s+(?:my\s+|into\s+)?habits?\b", cleaned):
+            return True
+        if re.search(r"\b(?:suggest|give\s+me|need|want|show\s+me)?\s*(?:\d+|one|two|three|four|five|a\s+few|a\s+couple(?:\s+of)?|some)?\s*(?:more|another|other|different)\b", cleaned):
+            return True
+        if cleaned in {"yes", "yeah", "yep", "sure", "yes please", "do it", "sounds good"}:
+            return True
+
     return False
 
 def resolve_context_goal(
@@ -983,13 +1009,19 @@ def resolve_context_goal(
         return None
         
     prompt = (
-        f"The user triggered the action '{action_type}' (with request: '{explicit_goal.strip()}').\n"
-        "Carefully analyze the conversation history above.\n"
-        "1. Identify the specific goal, plan, project, subject, exam, task, or routine explicitly discussed by the user in the conversation.\n"
-        "2. If the user updated or rescheduled the plan (for example due to a missed day, illness, or reduced time), extract the LATEST agreed plan and remaining schedule.\n"
-        "3. Strictly preserve ALL explicit constraints without dropping any: daily time limits, per-day varying limits, total time caps, break durations (including whether breaks are inside the cap), deadlines, protected free evenings, rest periods, revision-only days, shortened/deferred/omitted topics, and personal preferences. Never invent unstated exams, deadlines, or personal details.\n"
-        "4. If the user is expressing emotions, distress, safety concerns, exhaustion, or wanting to talk without having agreed on a concrete goal, plan, or routine, OR if context is insufficient/unclear, respond with EXACTLY: UNCLEAR\n"
-        "Respond ONLY with the complete, constraint-preserving summary (including exact per-day/session limits and constraints) or UNCLEAR."
+        f"The user triggered '{action_type}' with the latest request: '{explicit_goal.strip()}'.\n"
+        "Carefully analyze the conversation history above and resolve what they want right now:\n"
+        "1. TOPIC / GOAL / PLAN: Identify the specific goal, plan, project, subject, exam, task, or routine actively discussed in the conversation. If the user updated/rescheduled/changed topics, use the LATEST agreed topic/plan.\n"
+        "2. SUGGESTION ACCEPTANCE OR SUBSET SELECTION (ONLY when user is NOT asking for 'more'/'another'/'different'): If the latest request refers back to previously suggested habits or steps to add/keep/convert them (e.g. 'add these', 'Okay, I need to add these habits', 'add the first two', 'add all of them', 'make these my habits', 'give me the add option', 'add 1 and 3', 'add this journey', 'yes'):\n"
+        "   - Extract the exact discussed/agreed habits or plan steps from the conversation history (incorporating any user choices/acceptances across turns).\n"
+        "   - If the user asked for a subset (such as 'the first two', 'the last one', or specific numbers/names), include ONLY that selected subset in order.\n"
+        "   - Output format: '<Topic or goal>. Selected items from conversation (preserve these exact items, count=N): 1) <item1>; 2) <item2>; ...'\n"
+        "3. MORE / NEW SUGGESTIONS (WHENEVER user asks for 'more', 'N more', 'another', 'different ones', even if they say 'I like X, suggest 2 more'):\n"
+        "   - Do NOT use 'Selected items from conversation'. They only want NEW additional suggestions, NOT repeating X or any prior habit.\n"
+        "   - Output format: '<Topic or goal>. Generate NEW additional suggestions only. Already suggested in this conversation (DO NOT repeat ANY of these): <comma-separated list of ALL prior suggested habits including liked ones>.'\n"
+        "4. CONSTRAINTS: Strictly preserve ALL explicit constraints without dropping any: daily time limits, per-day varying limits, total time caps, break durations (including whether breaks are inside the cap), deadlines, protected free evenings, rest periods, revision-only days, and personal preferences. Never invent unstated exams, deadlines, or personal details.\n"
+        "5. AMBIGUITY OR NON-GOAL: If no concrete goal, plan, routine, or prior suggestion list exists to resolve the reference (or if multiple conflicting lists make the reference genuinely ambiguous, or if the user only expressed distress/emotions without an actionable goal), respond with EXACTLY: UNCLEAR\n"
+        "Respond ONLY with the complete, constraint-preserving summary or UNCLEAR."
     )
     contents.append(types.Content(role="user", parts=[types.Part.from_text(text=prompt)]))
     
@@ -1253,6 +1285,15 @@ def _clamp_overflowing_durations(plan: InternalJourneyPlan, user_texts: list[str
                         s.description = f"{s.description.rstrip('.')} (Adjusted to {new_d} min to keep total within {cap} min)."
 
 def _to_public_journey_response(plan: InternalJourneyPlan) -> JourneyGenerateResponse:
+    if plan.unclear:
+        return JourneyGenerateResponse(
+            unclear=True,
+            clarification_question=(plan.clarification_question or "").strip() or (
+                "Could you clarify which goal or plan you'd like me to turn into an interactive Journey?"
+            ),
+            title="",
+            steps=[]
+        )
     public_steps: list[JourneyStep] = []
     for s in plan.steps[:15]:
         title = s.title.strip()[:200]
@@ -1261,9 +1302,18 @@ def _to_public_journey_response(plan: InternalJourneyPlan) -> JourneyGenerateRes
             suffix = f" ({s.duration_minutes} minutes)"
             desc = f"{desc.rstrip('.')}.{suffix}" if desc else f"Duration: {s.duration_minutes} minutes."
         public_steps.append(JourneyStep(title=title, description=desc[:500]))
+    if not public_steps:
+        return JourneyGenerateResponse(
+            unclear=True,
+            clarification_question=(
+                "Could you clarify which goal or plan you'd like me to turn into an interactive Journey?"
+            ),
+            title="",
+            steps=[]
+        )
     return JourneyGenerateResponse(
-        unclear=plan.unclear,
-        clarification_question=plan.clarification_question,
+        unclear=False,
+        clarification_question="",
         title=(plan.title or "")[:150],
         steps=public_steps
     )
@@ -1305,13 +1355,16 @@ def generate_journey(
                 )
 
             base_journey_prompt = (
+                f"User's latest request: {request.goal.strip()}\n"
                 f"Generate a structured journey with realistic, sequential, individually trackable steps for the following goal/plan:\n{resolved_goal}\n\n"
                 "CRITICAL CONSTRAINT & ARITHMETIC RULES:\n"
-                "1. Preserve ALL constraints: daily limits, varying per-day limits, total workload caps, break durations (within the limit if specified), deadlines, protected free evenings, rest periods, revision-only days, rescheduled/omitted topics, and preferences.\n"
-                "2. Reflect key constraints (exact duration in minutes, free evenings, revision-only rules, rest breaks) inside step descriptions.\n"
-                "3. For EVERY step, populate numeric fields accurately: day_number (1, 2, ... for multi-day plans, 0 for single-day), work_minutes, break_minutes, recap_minutes, and duration_minutes = work_minutes + break_minutes + recap_minutes.\n"
-                "4. Study/work + break + recap durations combined MUST NEVER exceed the day's or session's stated limit (e.g. a 120-minute cap including breaks -> 50 min study + 10 min break + 50 min practice + 10 min recap = 120 min total). Never describe a 50-minute block as 'an hour' or '1 hour'.\n"
-                "5. MULTI-DAY GRANULARITY: Never lump multiple days (e.g. 'Days 1-4') into one step. Every scheduled day in a multi-day plan must have its own separate trackable step(s) prefixed with 'Day X:'."
+                "1. If the resolved context includes 'Selected items from conversation (preserve these exact items', convert THOSE EXACT selected steps/items faithfully into sequential Journey steps without inventing unrelated replacement steps.\n"
+                "2. Preserve ALL constraints: daily limits, varying per-day limits, total workload caps, break durations (within the limit if specified), deadlines, protected free evenings, rest periods, revision-only days, rescheduled/omitted topics, and preferences.\n"
+                "3. Reflect key constraints (exact duration in minutes, free evenings, revision-only rules, rest breaks) inside step descriptions.\n"
+                "4. For EVERY step, populate numeric fields accurately: day_number (1, 2, ... for multi-day plans, 0 for single-day), work_minutes, break_minutes, recap_minutes, and duration_minutes = work_minutes + break_minutes + recap_minutes.\n"
+                "5. Study/work + break + recap durations combined MUST NEVER exceed the day's or session's stated limit (e.g. a 120-minute cap including breaks -> 50 min study + 10 min break + 50 min practice + 10 min recap = 120 min total). Never describe a 50-minute block as 'an hour' or '1 hour'.\n"
+                "6. MULTI-DAY GRANULARITY: Never lump multiple days (e.g. 'Days 1-4') into one step. Every scheduled day in a multi-day plan must have its own separate trackable step(s) prefixed with 'Day X:'.\n"
+                "7. If the user's reference/selection is genuinely ambiguous with no clear goal or plan in history, set unclear=true, provide a brief 1-sentence clarification_question, and set steps=[]."
             )
             if request.history:
                 journey_contents = build_gemini_contents(request.history, base_journey_prompt)
@@ -1320,7 +1373,8 @@ def generate_journey(
 
             journey_sys_instruction = (
                 "You are Waylo AI, a careful, constraint-faithful productivity planner. "
-                "When given a user goal or an existing conversational plan, convert it faithfully into a structured journey. "
+                "When given a user goal, an existing conversational plan, or selected steps from history, convert them faithfully into a structured journey. "
+                "If the user's request or reference is genuinely ambiguous, set unclear=true with a concise clarification_question and empty steps list. "
                 "Provide a clear, concise title and 2 to 15 realistic, individually trackable sequential steps (default to 4 to 6 steps for single-session/broad goals, or at least 1 separate step per day for multi-day plans—up to 15 steps—so multi-day plans are NEVER lumped together into grouped ranges like 'Days 1-4'). "
                 "Each step must have a clear, concise title (prefix 'Day X:' only when the plan spans multiple days) and an actionable description explicitly stating its specific objective, exact duration in minutes (e.g., '50 minutes', '10-minute break'), and relevant constraints (e.g., break duration, protected free evening, revision-only limit). "
                 "ARITHMETIC & CONSTRAINT FIDELITY: Populate numeric fields (expected_total_days, single_session_max_minutes, per_day_budgets, day_number, work_minutes, break_minutes, recap_minutes, duration_minutes) honestly and verify sums do not exceed user limits. "
@@ -1349,6 +1403,9 @@ def generate_journey(
                 )
 
             plan = InternalJourneyPlan.model_validate_json(response.text)
+            if plan.unclear:
+                return _to_public_journey_response(plan)
+
             user_texts = [
                 h.content for h in (request.history or [])
                 if (h.role or "").strip().lower() in ("user", "human")
@@ -1526,13 +1583,21 @@ def generate_habits(
                     habits=[]
                 )
 
+            is_more_followup = bool(re.search(r"\b(?:more|another|different)\b", request.goal or "", re.I)) and (
+                "selected items from conversation" not in (resolved_goal or "").lower()
+            )
             base_habit_prompt = (
-                f"Generate {desired_count} small, repeatable, sustainable supporting habits for: {resolved_goal}.\n"
+                f"User's latest request: {request.goal.strip()}\n"
+                f"Resolved goal & context: {resolved_goal}\n"
+                f"Target habit count: {desired_count}\n"
                 "IMPORTANT HABIT RULES:\n"
-                "1. Distinguish small habits from large study blocks or project tasks — NEVER suggest a full study session (e.g. 45+ minutes or 1–2 hours) as a supporting habit.\n"
-                "2. Prefer lightweight start cues, short 5–15 minute rituals, or clean wrap-up behaviors (e.g. 'Begin studying at a consistent time', 'Note one difficult concept before finishing', 'Close study materials at your agreed stopping time').\n"
-                "3. Respect the user's existing daily time limits, rest periods, and protected evenings.\n"
-                "4. If the goal is temporary (e.g. 5-day exam prep or a 2-week sprint), mention the temporary timeframe in plain words inside the habit name without inventing unsupported calendar/auto-expiry features."
+                "1. If the resolved context includes 'Selected items from conversation (preserve these exact items', output THOSE EXACT selected habits cleanly (including ALL selected items, 1 to 10, preserving the user's chosen subset/order) with valid categories and frequencies.\n"
+                f"2. If requesting MORE/NEW suggestions (or resolved context includes 'DO NOT repeat'), output EXACTLY {desired_count} brand-new habits that do NOT repeat or re-output ANY habit already listed or liked earlier in the conversation.\n"
+                f"3. Otherwise generate EXACTLY {desired_count} small, repeatable, sustainable supporting habits for the resolved goal.\n"
+                "4. Distinguish small habits from large study blocks or project tasks — NEVER suggest a full study session (e.g. 45+ minutes or 1–2 hours) as a supporting habit.\n"
+                "5. Prefer lightweight start cues, short 5–15 minute rituals, or clean wrap-up behaviors (e.g. 'Begin studying at a consistent time', 'Note one difficult concept before finishing', 'Close study materials at your agreed stopping time').\n"
+                "6. Respect the user's existing daily time limits, rest periods, and protected evenings.\n"
+                "7. If the reference is genuinely ambiguous and cannot be matched to clear items in history, set unclear=true, provide a concise 1-sentence clarification_question, and set habits=[]."
             )
             if request.history:
                 habit_contents = build_gemini_contents(request.history, base_habit_prompt)
@@ -1541,7 +1606,8 @@ def generate_habits(
 
             habit_sys_instruction = (
                 f"You are Waylo AI, a careful habit coach. "
-                f"Generate {desired_count} small, repeatable, sustainable atomic habits that support the user's goal without adding heavy workload. "
+                f"When the user accepts or selects previously discussed habits from the conversation, convert those exact selected habits faithfully into structured HabitItem objects (preserving all selected items, 1 to 10). Otherwise generate {desired_count} small, repeatable, sustainable atomic habits (without repeating items marked DO NOT repeat). "
+                f"If the user's selection is genuinely ambiguous, set unclear=true with a short clarification_question and empty habits list. "
                 f"Do NOT suggest multi-hour or 45+ minute study/work sessions as habits. "
                 f"Favor small cues and boundary habits (e.g. 'Begin studying at your chosen start time', 'Write down one tricky concept before wrapping up', 'Close study materials at your stopping time to protect your free evening', 'Read 10 pages before sleep'). "
                 f"Do not write full session lengths like '90-minute study session' or '2-hour block' inside a habit name; refer simply to 'your scheduled study session' instead. "
@@ -1572,6 +1638,16 @@ def generate_habits(
                 )
 
             data = HabitGenerateResponse.model_validate_json(response.text)
+            if data.unclear:
+                return HabitGenerateResponse(
+                    unclear=True,
+                    clarification_question=(data.clarification_question or "").strip() or (
+                        "Which habits would you like me to add or suggest? "
+                        "Share the ones you want (or a routine focus like morning or sleep), and I'll prepare interactive Add cards."
+                    ),
+                    habits=[],
+                )
+
             oversized = _has_oversized_habit(data.habits)
             if oversized:
                 repair_habit_prompt = (
@@ -1596,17 +1672,63 @@ def generate_habits(
                 )
                 if repair_resp.text:
                     data = HabitGenerateResponse.model_validate_json(repair_resp.text)
+                    if data.unclear:
+                        return HabitGenerateResponse(
+                            unclear=True,
+                            clarification_question=(data.clarification_question or "").strip() or (
+                                "Which habits would you like me to add or suggest? "
+                                "Share the ones you want (or a routine focus like morning or sleep), and I'll prepare interactive Add cards."
+                            ),
+                            habits=[],
+                        )
         
         # Normalize categories and frequencies to supported Waylo values
+        prior_habit_names: set[str] = set()
+        if is_more_followup and request.history:
+            for item in request.history:
+                if (item.role or "").strip().lower() != "user" and item.content:
+                    for raw_line in item.content.splitlines():
+                        m_item = re.match(r"^\s*(?:\d{1,2}[\.\)]|[-*•])\s*(.+?)\s*$", raw_line)
+                        if m_item:
+                            candidate = re.sub(r"\s*\([^)]*\)\s*$", "", m_item.group(1)).strip().lower()
+                            if candidate:
+                                prior_habit_names.add(candidate)
+
         normalized_habits = []
+        seen_names: set[str] = set()
         for h in data.habits:
+            name_clean = h.name.strip()
+            if not name_clean:
+                continue
+            name_key = name_clean.lower()
+            if name_key in seen_names:
+                continue
+            if is_more_followup and name_key in prior_habit_names:
+                continue
+            seen_names.add(name_key)
             normalized_habits.append(HabitItem(
-                name=h.name.strip(),
+                name=name_clean,
                 category=normalize_habit_category(h.category),
                 frequency=normalize_habit_frequency(h.frequency)
             ))
+
+        if is_more_followup and len(normalized_habits) > desired_count:
+            normalized_habits = normalized_habits[:desired_count]
+
+        if not normalized_habits:
+            return HabitGenerateResponse(
+                unclear=True,
+                clarification_question=(data.clarification_question or "").strip() or (
+                    "Which habits would you like me to prepare interactive Add cards for?"
+                ),
+                habits=[],
+            )
             
-        return HabitGenerateResponse(habits=normalized_habits)
+        return HabitGenerateResponse(
+            unclear=False,
+            clarification_question="",
+            habits=normalized_habits,
+        )
 
     except HTTPException:
         raise

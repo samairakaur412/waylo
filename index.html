@@ -814,183 +814,7 @@
 
 
 
-            <!-- Ambient Sound Popover / Focus Sounds Modal -->
-
-            <div class="ambient-sound-popover" id="ambientSoundPopover" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="ambientPopoverTitle" style="display: none;">
-
-              <div class="ambient-popover-header">
-
-                <h4 id="ambientPopoverTitle">Focus Sounds</h4>
-
-                <button type="button" class="btn-icon-subtle" id="closeAmbientPopoverBtn" aria-label="Close sound picker" title="Close (Esc)">&times;</button>
-
-              </div>
-
-
-
-              <!-- Category Tabs -->
-
-              <div class="ambient-category-tabs" role="tablist" aria-label="Sound Categories">
-
-                <button type="button" class="ambient-cat-tab active" data-cat="nature" role="tab" aria-selected="true">Nature</button>
-
-                <button type="button" class="ambient-cat-tab" data-cat="cozy" role="tab" aria-selected="false">Cozy</button>
-
-                <button type="button" class="ambient-cat-tab" data-cat="music" role="tab" aria-selected="false">Music</button>
-
-              </div>
-
-
-
-              <!-- Playback Error Notice -->
-
-              <div class="ambient-error-msg" id="ambientErrorMsg" style="display: none;" role="alert"></div>
-
-
-
-              <!-- Sound Options List -->
-
-              <div class="ambient-sound-list" id="ambientSoundList" role="listbox" aria-label="Select focus sound">
-
-                <!-- Nature -->
-
-                <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="rain" role="option" aria-selected="false">
-
-                  <i data-lucide="cloud-rain" aria-hidden="true"></i>
-
-                  <span>Gentle Rain</span>
-
-                </button>
-
-                <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="thunder" role="option" aria-selected="false">
-
-                  <i data-lucide="cloud-lightning" aria-hidden="true"></i>
-
-                  <span>Rain & Thunder</span>
-
-                </button>
-
-                <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="forest" role="option" aria-selected="false">
-
-                  <i data-lucide="trees" aria-hidden="true"></i>
-
-                  <span>Forest Ambience</span>
-
-                </button>
-
-                <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="waves" role="option" aria-selected="false">
-
-                  <i data-lucide="waves" aria-hidden="true"></i>
-
-                  <span>Ocean Waves</span>
-
-                </button>
-
-                <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="stream" role="option" aria-selected="false">
-
-                  <i data-lucide="droplet" aria-hidden="true"></i>
-
-                  <span>Flowing Stream</span>
-
-                </button>
-
-
-
-                <!-- Cozy -->
-
-                <button type="button" class="ambient-sound-btn" data-cat="cozy" data-sound="fireplace" role="option" aria-selected="false" style="display: none;">
-
-                  <i data-lucide="flame" aria-hidden="true"></i>
-
-                  <span>Fireplace</span>
-
-                </button>
-
-                <button type="button" class="ambient-sound-btn" data-cat="cozy" data-sound="coffeeshop" role="option" aria-selected="false" style="display: none;">
-
-                  <i data-lucide="coffee" aria-hidden="true"></i>
-
-                  <span>Coffee Shop</span>
-
-                </button>
-
-
-
-                <!-- Music -->
-
-                <button type="button" class="ambient-sound-btn" data-cat="music" data-sound="piano" role="option" aria-selected="false" style="display: none;">
-
-                  <i data-lucide="music" aria-hidden="true"></i>
-
-                  <span>Soft Piano</span>
-
-                </button>
-
-                <button type="button" class="ambient-sound-btn" data-cat="music" data-sound="ambient" role="option" aria-selected="false" style="display: none;">
-
-                  <i data-lucide="sparkles" aria-hidden="true"></i>
-
-                  <span>Dreamy Ambient</span>
-
-                </button>
-
-              </div>
-
-
-
-              <!-- Popover Controls / Playback Footer -->
-
-              <div class="ambient-popover-controls">
-
-                <div class="ambient-controls-left">
-
-                  <div class="ambient-current-track-info">
-
-                    <i data-lucide="volume-2" class="vol-icon" aria-hidden="true"></i>
-
-                    <span class="ambient-track-title" id="ambientTrackTitle">Gentle Rain</span>
-
-                  </div>
-
-                  <div class="ambient-volume-row">
-
-                    <input type="range" class="ambient-vol-slider" id="ambientVolumeSlider" min="0" max="100" value="65" aria-label="Volume">
-
-                    <span class="ambient-vol-pct" id="ambientVolumePercent">65%</span>
-
-                  </div>
-
-                </div>
-
-                <div class="ambient-controls-right">
-
-                  <div class="ambient-status-indicator">
-
-                    <span class="ambient-status-dot" id="ambientStatusDot"></span>
-
-                    <span class="ambient-status-label" id="ambientStatusLabel">Sound Off</span>
-
-                  </div>
-
-                  <div class="ambient-playback-actions">
-
-                    <button type="button" class="btn btn-sm btn-ghost" id="ambientStopBtn" title="Turn Sound Off" aria-label="Turn sound off">Turn Off</button>
-
-                    <button type="button" class="btn btn-sm btn-primary" id="ambientPlayPauseBtn" aria-label="Play or pause sound">
-
-                      <i data-lucide="play" id="ambientPlayIcon"></i>
-
-                      <span id="ambientPlayLabel">Play</span>
-
-                    </button>
-
-                  </div>
-
-                </div>
-
-              </div>
-
-            </div>
+            <!-- Ambient Sound modal rendered at root (#ambientSoundModalBackdrop) -->
 
           </div>
 
@@ -1008,7 +832,16 @@
 
               <h3 id="weeklyCardTitle" class="card-title">This Week</h3>
 
-              <span class="weekly-range-badge" id="weeklyRangeBadge">Active Week</span>
+              <div class="weekly-nav-controls" id="weeklyNavControls">
+                <button type="button" class="weekly-nav-btn" id="weeklyPrevBtn" title="Previous week" aria-label="Previous week">
+                  <i data-lucide="chevron-left" aria-hidden="true"></i>
+                </button>
+                <span class="weekly-range-badge" id="weeklyRangeBadge">Active Week</span>
+                <button type="button" class="weekly-nav-btn" id="weeklyNextBtn" title="Next week" aria-label="Next week" disabled aria-disabled="true">
+                  <i data-lucide="chevron-right" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="weekly-this-week-btn" id="weeklyThisWeekBtn" title="Return to current week" hidden>This week</button>
+              </div>
 
             </div>
 
@@ -1044,9 +877,14 @@
 
               <div class="selected-day-info">
 
-                <span class="detail-date" id="weeklyDetailDate">Thursday, Oct 29</span>
+                <div class="selected-day-primary">
+                  <span class="detail-date" id="weeklyDetailDate">Thursday, Oct 29</span>
+                  <span class="detail-today-pill" id="weeklyDetailTodayPill">Today</span>
+  
+                </div>
+                <span class="weekly-week-totals" id="weeklyWeekTotals">Week: 0 tasks &middot; 0m &middot; 0 habits</span>
 
-                <span class="detail-today-pill" id="weeklyDetailTodayPill">Today</span>
+
 
               </div>
 
@@ -2238,6 +2076,98 @@
           <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelLegacyImportBtn">Cancel</button>
           <button type="button" class="btn btn-secondary modal-btn-secondary" id="retryLegacyImportBtn" hidden>Retry Failed Records</button>
           <button type="button" class="btn btn-primary modal-btn-primary" id="confirmLegacyImportBtn">Import Selected Data</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Focus Sounds Modal -->
+    <div class="modal-backdrop ambient-sound-modal-backdrop" id="ambientSoundModalBackdrop" aria-hidden="true">
+      <div class="ambient-sound-popover" id="ambientSoundPopover" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="ambientPopoverTitle" style="display: none;">
+        <div class="ambient-popover-header">
+          <h4 id="ambientPopoverTitle">Focus Sounds</h4>
+          <button type="button" class="btn-icon-subtle" id="closeAmbientPopoverBtn" aria-label="Close sound picker" title="Close (Esc)">&times;</button>
+        </div>
+
+        <!-- Category Tabs -->
+        <div class="ambient-category-tabs" role="tablist" aria-label="Sound Categories">
+          <button type="button" class="ambient-cat-tab active" data-cat="nature" role="tab" aria-selected="true">Nature</button>
+          <button type="button" class="ambient-cat-tab" data-cat="cozy" role="tab" aria-selected="false">Cozy</button>
+          <button type="button" class="ambient-cat-tab" data-cat="music" role="tab" aria-selected="false">Music</button>
+        </div>
+
+        <!-- Playback Error Notice -->
+        <div class="ambient-error-msg" id="ambientErrorMsg" style="display: none;" role="alert"></div>
+
+        <!-- Sound Options List -->
+        <div class="ambient-sound-list" id="ambientSoundList" role="listbox" aria-label="Select focus sound">
+          <!-- Nature -->
+          <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="rain" role="option" aria-selected="false">
+            <i data-lucide="cloud-rain" aria-hidden="true"></i>
+            <span>Gentle Rain</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="thunder" role="option" aria-selected="false">
+            <i data-lucide="cloud-lightning" aria-hidden="true"></i>
+            <span>Rain & Thunder</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="forest" role="option" aria-selected="false">
+            <i data-lucide="trees" aria-hidden="true"></i>
+            <span>Forest Ambience</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="waves" role="option" aria-selected="false">
+            <i data-lucide="waves" aria-hidden="true"></i>
+            <span>Ocean Waves</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="stream" role="option" aria-selected="false">
+            <i data-lucide="droplet" aria-hidden="true"></i>
+            <span>Flowing Stream</span>
+          </button>
+
+          <!-- Cozy -->
+          <button type="button" class="ambient-sound-btn" data-cat="cozy" data-sound="fireplace" role="option" aria-selected="false" style="display: none;">
+            <i data-lucide="flame" aria-hidden="true"></i>
+            <span>Fireplace</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="cozy" data-sound="coffeeshop" role="option" aria-selected="false" style="display: none;">
+            <i data-lucide="coffee" aria-hidden="true"></i>
+            <span>Coffee Shop</span>
+          </button>
+
+          <!-- Music -->
+          <button type="button" class="ambient-sound-btn" data-cat="music" data-sound="piano" role="option" aria-selected="false" style="display: none;">
+            <i data-lucide="music" aria-hidden="true"></i>
+            <span>Soft Piano</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="music" data-sound="ambient" role="option" aria-selected="false" style="display: none;">
+            <i data-lucide="sparkles" aria-hidden="true"></i>
+            <span>Dreamy Ambient</span>
+          </button>
+        </div>
+
+        <!-- Popover Controls / Playback Footer -->
+        <div class="ambient-popover-controls">
+          <div class="ambient-controls-left">
+            <div class="ambient-current-track-info">
+              <i data-lucide="volume-2" class="vol-icon" aria-hidden="true"></i>
+              <span class="ambient-track-title" id="ambientTrackTitle">Gentle Rain</span>
+            </div>
+            <div class="ambient-volume-row">
+              <input type="range" class="ambient-vol-slider" id="ambientVolumeSlider" min="0" max="100" value="65" aria-label="Volume">
+              <span class="ambient-vol-pct" id="ambientVolumePercent">65%</span>
+            </div>
+          </div>
+          <div class="ambient-controls-right">
+            <div class="ambient-status-indicator">
+              <span class="ambient-status-dot" id="ambientStatusDot"></span>
+              <span class="ambient-status-label" id="ambientStatusLabel">Sound Off</span>
+            </div>
+            <div class="ambient-playback-actions">
+              <button type="button" class="btn btn-sm btn-ghost" id="ambientStopBtn" title="Turn Sound Off" aria-label="Turn sound off">Turn Off</button>
+              <button type="button" class="btn btn-sm btn-primary" id="ambientPlayPauseBtn" aria-label="Play or pause sound">
+                <i data-lucide="play" id="ambientPlayIcon"></i>
+                <span id="ambientPlayLabel">Play</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

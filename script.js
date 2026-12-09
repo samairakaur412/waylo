@@ -290,6 +290,73 @@
 
 
 
+    // Returns local midnight Monday of the Monday–Sunday week containing baseDate
+    getWeekStartMonday(baseDate = new Date()) {
+      const src = (baseDate instanceof Date)
+        ? baseDate
+        : (typeof baseDate === 'string' ? this.parseLocalDateString(baseDate) : new Date());
+      const d = new Date(src.getFullYear(), src.getMonth(), src.getDate());
+      const diffToMonday = (d.getDay() + 6) % 7;
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate() - diffToMonday);
+    },
+
+    // Returns 7 days (Monday–Sunday) for the week at offset <= 0 relative to baseDate
+    getWeekDaysByOffset(weekOffset = 0, baseDate = new Date()) {
+      const safeOffset = Math.min(0, Math.trunc(Number(weekOffset) || 0));
+      const currentMonday = this.getWeekStartMonday(baseDate);
+      const monday = new Date(
+        currentMonday.getFullYear(),
+        currentMonday.getMonth(),
+        currentMonday.getDate() + (safeOffset * 7)
+      );
+      const week = [];
+      const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const fullNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+      const todayStr = this.getLocalDateString(baseDate);
+
+      for (let i = 0; i < 7; i++) {
+        const curr = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        const dateString = this.getLocalDateString(curr);
+        week.push({
+          name: dayNames[i],
+          fullName: fullNames[i],
+          date: curr,
+          dateString: dateString,
+          isToday: dateString === todayStr,
+          dayOfMonth: curr.getDate(),
+          monthName: curr.toLocaleString('en-US', { month: 'short' }),
+          year: curr.getFullYear()
+        });
+      }
+      return week;
+    },
+
+    // Formats a Monday–Sunday week range badge, including year on cross-year or past-year weeks
+    formatWeekRangeLabel(weekDays, referenceYear = new Date().getFullYear()) {
+      if (!Array.isArray(weekDays) || weekDays.length < 7) return '';
+      const start = weekDays[0];
+      const end = weekDays[6];
+      const startYear = start.year || (start.date ? start.date.getFullYear() : referenceYear);
+      const endYear = end.year || (end.date ? end.date.getFullYear() : referenceYear);
+      if (startYear !== endYear) {
+        return `${start.monthName} ${start.dayOfMonth}, ${startYear} – ${end.monthName} ${end.dayOfMonth}, ${endYear}`;
+      }
+      if (endYear !== referenceYear) {
+        return `${start.monthName} ${start.dayOfMonth} – ${end.monthName} ${end.dayOfMonth}, ${endYear}`;
+      }
+      return `${start.monthName} ${start.dayOfMonth} – ${end.monthName} ${end.dayOfMonth}`;
+    },
+
+    // Returns week offset (<= 0) for a local YYYY-MM-DD date relative to baseDate's Monday
+    getWeekOffsetForDate(dateStr, baseDate = new Date()) {
+      if (!dateStr || typeof dateStr !== 'string') return 0;
+      const targetMonday = this.getWeekStartMonday(this.parseLocalDateString(dateStr));
+      const currentMonday = this.getWeekStartMonday(baseDate);
+      const targetUtc = Date.UTC(targetMonday.getFullYear(), targetMonday.getMonth(), targetMonday.getDate());
+      const currentUtc = Date.UTC(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate());
+      return Math.min(0, Math.round((targetUtc - currentUtc) / (7 * 86400000)));
+    },
+
     // Returns 7 days for the current Monday–Sunday week
 
 
@@ -1991,6 +2058,8 @@
 
     selectedWeeklyDay: todayDateString,
 
+    selectedWeekOffset: 0,
+
     completedJourneysCollapsed: true
 
 
@@ -2316,6 +2385,8 @@
 
 
 
+    ambientSoundModalBackdrop: document.getElementById('ambientSoundModalBackdrop'),
+
     ambientSoundPopover: document.getElementById('ambientSoundPopover'),
 
 
@@ -2402,7 +2473,17 @@
 
 
 
+    weeklyCardTitle: document.getElementById('weeklyCardTitle'),
+
+    weeklyPrevBtn: document.getElementById('weeklyPrevBtn'),
+
     weeklyRangeBadge: document.getElementById('weeklyRangeBadge'),
+
+    weeklyNextBtn: document.getElementById('weeklyNextBtn'),
+
+    weeklyThisWeekBtn: document.getElementById('weeklyThisWeekBtn'),
+
+    weeklyWeekTotals: document.getElementById('weeklyWeekTotals'),
 
 
 
@@ -12664,6 +12745,72 @@
       };
     },
 
+    // Finds earliest local YYYY-MM-DD date present in task completions, focus sessions, or habit logs
+    getEarliestRecordedDate() {
+      const todayStr = DateUtils.getLocalDateString();
+      let earliest = null;
+      const consider = (raw) => {
+        const clean = normalizeDeadlineDate(raw);
+        if (!clean || clean > todayStr) return;
+        if (!earliest || clean < earliest) {
+          earliest = clean;
+        }
+      };
+
+      const completions = (state.analytics && Array.isArray(state.analytics.taskCompletions))
+        ? state.analytics.taskCompletions
+        : [];
+      completions.forEach(tc => { if (tc) consider(tc.date); });
+
+      const focusSessions = (state.analytics && Array.isArray(state.analytics.focusSessions))
+        ? state.analytics.focusSessions
+        : [];
+      focusSessions.forEach(fs => {
+        if (fs && Number(fs.minutes) > 0) consider(fs.date);
+      });
+
+      const habitsList = Array.isArray(state.habits) ? state.habits : [];
+      habitsList.forEach(h => {
+        if (h && Array.isArray(h.completionHistory)) {
+          h.completionHistory.forEach(consider);
+        }
+      });
+
+      return earliest;
+    },
+
+    // Returns minimum selectable week offset (<= 0) based on earliest recorded historical activity
+    getMinWeekOffset(baseDate = new Date()) {
+      const earliest = this.getEarliestRecordedDate();
+      if (!earliest) return 0;
+      return Math.min(0, DateUtils.getWeekOffsetForDate(earliest, baseDate));
+    },
+
+    // Computes recorded activity totals across a 7-day Monday–Sunday week (never fabricates data)
+    getWeeklySummary(weekDays, todayStr = DateUtils.getLocalDateString()) {
+      if (!Array.isArray(weekDays)) {
+        return { totalTasks: 0, totalFocusMinutes: 0, totalHabits: 0, hasAnyActivity: false };
+      }
+      let totalTasks = 0;
+      let totalFocusMinutes = 0;
+      let totalHabits = 0;
+
+      weekDays.forEach(d => {
+        if (!d || !d.dateString || d.dateString > todayStr) return;
+        const stats = this.getDailyStats(d.dateString);
+        totalTasks += stats.tasks;
+        totalFocusMinutes += stats.focusMinutes;
+        totalHabits += stats.habits;
+      });
+
+      return {
+        totalTasks,
+        totalFocusMinutes,
+        totalHabits,
+        hasAnyActivity: (totalTasks > 0 || totalFocusMinutes > 0 || totalHabits > 0)
+      };
+    },
+
     // Formats focus duration cleanly: e.g. "0m", "25m", "1h", "1h 25m"
     formatFocusTime(minutes) {
       const m = Math.max(0, Math.round(Number(minutes) || 0));
@@ -12690,31 +12837,71 @@
 
   function renderWeeklyAnalytics() {
 
-    const weekDays = DateUtils.getCurrentWeekDays();
+    const now = new Date();
 
-    const weekDateStrings = weekDays.map(d => d.dateString);
+    const todayStr = DateUtils.getLocalDateString(now);
 
-    const todayStr = DateUtils.getLocalDateString();
+    const minOffset = AnalyticsService.getMinWeekOffset(now);
+
+    let weekOffset = Number.isFinite(Number(state.selectedWeekOffset))
+
+      ? Math.trunc(Number(state.selectedWeekOffset))
+
+      : 0;
+
+    if (weekOffset > 0) weekOffset = 0;
+
+    if (weekOffset < minOffset) weekOffset = minOffset;
+
+    state.selectedWeekOffset = weekOffset;
+
+    const weekDays = DateUtils.getWeekDaysByOffset(weekOffset, now);
 
     const selectedMetric = state.selectedWeeklyMetric || 'tasks';
 
 
 
-    // If selectedWeeklyDay is not set or not in current week, default to today
-    const isSelectedInWeek = weekDays.some(d => d.dateString === state.selectedWeeklyDay);
-    if (!state.selectedWeeklyDay || !isSelectedInWeek) {
+    // 1. Update Header Title, Week Range Badge & Navigation Controls
 
-      state.selectedWeeklyDay = todayStr;
+    if (dom.weeklyCardTitle) {
+
+      dom.weeklyCardTitle.textContent = weekOffset === 0 ? 'This Week' : 'Weekly';
 
     }
 
-
-
-    // 1. Weekly Range Badge (e.g. "Oct 26 – Nov 1")
-
     if (dom.weeklyRangeBadge) {
 
-      dom.weeklyRangeBadge.textContent = `${weekDays[0].monthName} ${weekDays[0].dayOfMonth} – ${weekDays[6].monthName} ${weekDays[6].dayOfMonth}`;
+      dom.weeklyRangeBadge.textContent = DateUtils.formatWeekRangeLabel(weekDays, now.getFullYear());
+
+    }
+
+    if (dom.weeklyPrevBtn) {
+
+      const atEarliest = weekOffset <= minOffset;
+
+      dom.weeklyPrevBtn.disabled = atEarliest;
+
+      dom.weeklyPrevBtn.setAttribute('aria-disabled', atEarliest ? 'true' : 'false');
+
+      dom.weeklyPrevBtn.title = atEarliest ? 'No earlier recorded activity' : 'Previous week';
+
+    }
+
+    if (dom.weeklyNextBtn) {
+
+      const atCurrent = weekOffset >= 0;
+
+      dom.weeklyNextBtn.disabled = atCurrent;
+
+      dom.weeklyNextBtn.setAttribute('aria-disabled', atCurrent ? 'true' : 'false');
+
+      dom.weeklyNextBtn.title = atCurrent ? 'Already on current week' : 'Next week';
+
+    }
+
+    if (dom.weeklyThisWeekBtn) {
+
+      dom.weeklyThisWeekBtn.hidden = (weekOffset === 0);
 
     }
 
@@ -12752,19 +12939,59 @@
 
         ...d,
 
-        tasks: stats.tasks,
+        tasks: isFuture ? 0 : stats.tasks,
 
-        taskTitles: stats.taskTitles,
+        taskTitles: isFuture ? [] : stats.taskTitles,
 
-        focusMinutes: stats.focusMinutes,
+        focusMinutes: isFuture ? 0 : stats.focusMinutes,
 
-        habits: stats.habits,
+        habits: isFuture ? 0 : stats.habits,
 
         isFuture: isFuture
 
       };
 
     });
+
+
+
+    const weekSummary = AnalyticsService.getWeeklySummary(weekDays, todayStr);
+
+    if (dom.weeklyWeekTotals) {
+
+      const taskNoun = weekSummary.totalTasks === 1 ? 'task' : 'tasks';
+
+      const habitNoun = weekSummary.totalHabits === 1 ? 'habit' : 'habits';
+
+      dom.weeklyWeekTotals.textContent =
+
+        `Week: ${weekSummary.totalTasks} ${taskNoun} · ${AnalyticsService.formatFocusTime(weekSummary.totalFocusMinutes)} · ${weekSummary.totalHabits} ${habitNoun}`;
+
+    }
+
+
+
+    // Ensure selectedWeeklyDay belongs to the displayed week
+
+    const isSelectedInWeek = weekDays.some(d => d.dateString === state.selectedWeeklyDay);
+
+    if (!state.selectedWeeklyDay || !isSelectedInWeek) {
+
+      if (weekOffset === 0) {
+
+        state.selectedWeeklyDay = todayStr;
+
+      } else {
+
+        const activeDays = dailyData.filter(d => !d.isFuture && (d.tasks > 0 || d.focusMinutes > 0 || d.habits > 0));
+
+        const fallbackDay = activeDays.length > 0 ? activeDays[activeDays.length - 1] : dailyData[0];
+
+        state.selectedWeeklyDay = fallbackDay ? fallbackDay.dateString : todayStr;
+
+      }
+
+    }
 
 
 
@@ -12794,7 +13021,7 @@
 
       dom.weeklyBarChart.innerHTML = '';
 
-      dom.weeklyBarChart.className = `weekly-barchart metric-${selectedMetric}`;
+      dom.weeklyBarChart.className = `weekly-barchart metric-${selectedMetric}${weekSummary.hasAnyActivity ? '' : ' is-empty-week'}`;
 
 
 
@@ -12923,6 +13150,26 @@
         dom.weeklyBarChart.appendChild(col);
 
       });
+
+
+
+      if (!weekSummary.hasAnyActivity) {
+
+        const emptyEl = document.createElement('div');
+
+        emptyEl.className = 'weekly-empty-state';
+
+        emptyEl.id = 'weeklyEmptyState';
+
+        emptyEl.setAttribute('role', 'status');
+
+        emptyEl.innerHTML = '<i data-lucide="calendar-off" aria-hidden="true"></i><span>No activity recorded for this week</span>';
+
+        dom.weeklyBarChart.appendChild(emptyEl);
+
+        refreshIcons();
+
+      }
 
     }
 
@@ -13226,29 +13473,91 @@
 
 
 
-  // Setup metric switcher tab clicks
+  // Setup metric switcher tab clicks & historical week navigation
 
   function initWeeklyMetricSelector() {
 
     const selector = document.querySelector('.weekly-metric-selector, .weekly-metric-tabs');
 
-    if (!selector) return;
+    if (selector) {
 
-    selector.addEventListener('click', (e) => {
+      selector.addEventListener('click', (e) => {
 
-      const tab = e.target.closest('.metric-tab');
+        const tab = e.target.closest('.metric-tab');
 
-      if (!tab || !tab.dataset.metric) return;
+        if (!tab || !tab.dataset.metric) return;
 
-      const metric = tab.dataset.metric;
+        const metric = tab.dataset.metric;
 
-      if (state.selectedWeeklyMetric === metric) return;
+        if (state.selectedWeeklyMetric === metric) return;
 
-      state.selectedWeeklyMetric = metric;
+        state.selectedWeeklyMetric = metric;
 
-      renderWeeklyAnalytics();
+        renderWeeklyAnalytics();
 
-    });
+      });
+
+    }
+
+    if (dom.weeklyPrevBtn) {
+
+      dom.weeklyPrevBtn.addEventListener('click', () => {
+
+        const minOffset = AnalyticsService.getMinWeekOffset();
+
+        const currentOffset = Number.isFinite(Number(state.selectedWeekOffset))
+
+          ? Math.trunc(Number(state.selectedWeekOffset))
+
+          : 0;
+
+        if (currentOffset <= minOffset) return;
+
+        state.selectedWeekOffset = currentOffset - 1;
+
+        state.selectedWeeklyDay = null;
+
+        renderWeeklyAnalytics();
+
+      });
+
+    }
+
+    if (dom.weeklyNextBtn) {
+
+      dom.weeklyNextBtn.addEventListener('click', () => {
+
+        const currentOffset = Number.isFinite(Number(state.selectedWeekOffset))
+
+          ? Math.trunc(Number(state.selectedWeekOffset))
+
+          : 0;
+
+        if (currentOffset >= 0) return;
+
+        state.selectedWeekOffset = currentOffset + 1;
+
+        state.selectedWeeklyDay = state.selectedWeekOffset === 0 ? DateUtils.getLocalDateString() : null;
+
+        renderWeeklyAnalytics();
+
+      });
+
+    }
+
+    if (dom.weeklyThisWeekBtn) {
+
+      dom.weeklyThisWeekBtn.addEventListener('click', () => {
+
+        state.selectedWeekOffset = 0;
+
+        state.selectedWeeklyDay = DateUtils.getLocalDateString();
+
+        renderWeeklyAnalytics();
+
+      });
+
+    }
 
   }
 
@@ -15131,13 +15440,182 @@
     return false;
   }
 
-  function isHabitIntent(prompt) {
+  function isSimpleGreetingOrAck(p) {
+    if (!p) return false;
+    const trimmed = p.trim().toLowerCase();
+    return /^(hi|hello|hey|hiya|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you(?:\s+(?:so\s+much|a\s+lot))?|cool|nice|awesome|got\s+it|never\s*mind|cancel|no\s+thanks?)[.!?]*$/i.test(trimmed)
+      || /^(?:thanks|thank\s+you)\b/i.test(trimmed) && !/\b(add|make|turn|convert|more|another|habit|habits|journey|suggest)\b/i.test(trimmed);
+  }
+
+  function countStructuredListItemsInText(text) {
+    if (!text) return 0;
+    const lines = String(text).split(/\r?\n/);
+    let count = 0;
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (/^(?:\d{1,2}[\.\)]|[-*•])\s+\S+/.test(line)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  function getAiConversationIntentContext(history) {
+    const ctx = {
+      pendingClarification: null,
+      pendingOffer: null,
+      latestDomain: null,
+      latestListCount: 0,
+      hasRecentSuggestions: false
+    };
+    if (!Array.isArray(history) || history.length === 0) return ctx;
+
+    let lastAssistant = '';
+    for (let i = history.length - 1; i >= 0; i--) {
+      const item = history[i];
+      if (!item || !item.content) continue;
+      if (item.role !== 'user') {
+        lastAssistant = String(item.content).trim();
+        break;
+      }
+    }
+
+    const lastLower = lastAssistant.toLowerCase();
+    if (lastLower) {
+      if (
+        lastLower.includes('what area of your daily routine would you like to build habits for') ||
+        lastLower.includes('which habits would you like me to add') ||
+        (/\b(which|what|share|tell me)\b.{0,45}\bhabits?\b/i.test(lastLower) && /\?\s*$/.test(lastLower))
+      ) {
+        ctx.pendingClarification = 'habit';
+      } else if (
+        lastLower.includes('what goal or project would you like to break down') ||
+        (/\b(which|what|share|tell me)\b.{0,45}\b(goal|project|journey)\b/i.test(lastLower) && /\?\s*$/.test(lastLower))
+      ) {
+        ctx.pendingClarification = 'journey';
+      }
+
+      if (/\b(?:would\s+you\s+like\s+me\s+to|want\s+me\s+to|shall\s+i)\b.{0,60}\bhabits?\b/i.test(lastLower)) {
+        ctx.pendingOffer = 'habit';
+      } else if (/\b(?:would\s+you\s+like\s+me\s+to|want\s+me\s+to|shall\s+i)\b.{0,60}\bjourney\b/i.test(lastLower)) {
+        ctx.pendingOffer = 'journey';
+      }
+    }
+
+    const recentSlice = history.slice(-10);
+    for (let i = recentSlice.length - 1; i >= 0; i--) {
+      const item = recentSlice[i];
+      if (!item || !item.content) continue;
+      const text = String(item.content).trim();
+      const lower = text.toLowerCase();
+      const listItems = item.role !== 'user' ? countStructuredListItemsInText(text) : 0;
+
+      if (!ctx.hasRecentSuggestions && listItems > 0) {
+        ctx.hasRecentSuggestions = true;
+        ctx.latestListCount = listItems;
+      }
+
+      if (!ctx.latestDomain) {
+        if (lower.startsWith('proposed habits:')) {
+          ctx.latestDomain = 'habit';
+        } else if (lower.startsWith('proposed journey:')) {
+          ctx.latestDomain = 'journey';
+        } else if (/\b(habit|habits|morning\s+routine|evening\s+routine|daily\s+routine|study\s+routine|sleep\s+routine)\b/i.test(lower)) {
+          ctx.latestDomain = 'habit';
+        } else if (/\b(journey|roadmap|step-by-step\s+plan|study\s+plan)\b/i.test(lower) || (listItems >= 2 && /\b(step\s+\d|day\s+\d)\b/i.test(lower))) {
+          ctx.latestDomain = 'journey';
+        }
+      }
+
+      if (ctx.latestDomain && ctx.hasRecentSuggestions) break;
+    }
+
+    return ctx;
+  }
+
+  function isContextualSelectionOrAddPhrase(p) {
+    if (!p) return false;
+    return /\b(?:add|save|keep|include|select|use|pick|give\s+me|show\s+me|make|turn|convert)\b.{0,45}\b(?:these|those|them|this(?:\s+plan|\s+one|\s+journey)?|that(?:\s+plan|\s+one)?|all(?:\s+of\s+(?:them|these|those))?|both|first\s+(?:\d+|one|two|three|four|five|couple)|last\s+(?:\d+|one|two|three)|(?:the\s+)?add\s+(?:option|options|button|buttons|card|cards)|interactive\s+(?:card|cards|buttons?))\b/i.test(p)
+      || /\b(?:add|keep|pick|select)\s+(?:number\s+|#\s*)?(?:1|2|3|4|5|one|two|three)\b(?:\s*(?:,|and|&)\s*(?:number\s+|#\s*)?(?:1|2|3|4|5|one|two|three))*/i.test(p)
+      || /\bgive\s+me\s+(?:the\s+)?add\s+(?:option|options|button|buttons|cards?)\b/i.test(p)
+      || /\bmake\s+(?:these|those|them)\s+(?:my\s+|into\s+)?habits?\b/i.test(p);
+  }
+
+  function isContextualMoreSuggestionsPhrase(p) {
+    if (!p) return false;
+    if (/^(?:tell\s+me\s+more|what\s+more|why|explain|how\s+does)\b/i.test(p) && !/\bhabits?\b/i.test(p)) {
+      return false;
+    }
+    return /\b(?:suggest|give\s+me|show\s+me|need|want|another|try|recommend)\b.{0,30}\b(?:more|another|others?|different\s+ones?)\b/i.test(p)
+      || /^(?:give\s+me\s+|suggest\s+|need\s+|want\s+)?(?:\d+|one|two|three|four|five|a\s+few|a\s+couple(?:\s+of)?|some)?\s*more(?:\s+(?:habits?|options?|ideas?|suggestions?|please))?[.!?]*$/i.test(p)
+      || /^(?:another|other)\s+(?:\d+|one|two|three|four|five|few|couple)(?:\s+(?:habits?|options?|ideas?|suggestions?))?[.!?]*$/i.test(p);
+  }
+
+  function isAffirmativeActionConfirmation(p) {
+    if (!p) return false;
+    return /^(?:yes|yeah|yep|yup|sure|please|yes\s+please|sure thing|sounds\s+good|do\s+it|go\s+ahead|let'?s\s+do\s+that|ok(?:ay)?,?\s+(?:yes|please|add\s+(?:them|these|those)|do\s+that))[.!?]*$/i.test(p.trim());
+  }
+
+  function resolveRequestedHabitCount(prompt, history = []) {
+    const clean = String(prompt || '').trim();
+    const wordToNum = {
+      one: 1, two: 2, both: 2, couple: 2, three: 3, few: 3,
+      four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10
+    };
+
+    const digitHabitMatch = clean.match(/\b([1-9]|10)\s+(?:daily\s+)?habits\b/i);
+    if (digitHabitMatch) return parseInt(digitHabitMatch[1], 10);
+
+    const subsetCountMatch = clean.match(/\b(?:first|last)\s+(\d+|one|two|three|four|five)\b/i);
+    if (subsetCountMatch) {
+      const token = subsetCountMatch[1].toLowerCase();
+      return /^\d+$/.test(token) ? Math.max(1, Math.min(10, parseInt(token, 10))) : (wordToNum[token] || 2);
+    }
+
+    const moreMatch = clean.match(/\b(\d+|one|two|three|four|five|six)\s+more\b/i);
+    if (moreMatch) {
+      const token = moreMatch[1].toLowerCase();
+      return /^\d+$/.test(token) ? Math.max(1, Math.min(10, parseInt(token, 10))) : (wordToNum[token] || 3);
+    }
+
+    if (/\bboth\b/i.test(clean)) return 2;
+
+    const indexMatches = clean.match(/\b(?:number\s+|#\s*)?([1-5])\b/g);
+    if (indexMatches && /\b(?:add|keep|pick|select)\b/i.test(clean)) {
+      return Math.max(1, Math.min(10, indexMatches.length));
+    }
+
+    if (Array.isArray(history) && history.length > 0 && /\b(?:all(?:\s+of\s+them)?|these|those|them|add\s+option)\b/i.test(clean)) {
+      let recentItems = 0;
+      for (let i = history.length - 1; i >= 0; i--) {
+        const item = history[i];
+        if (!item || item.role === 'user' || !item.content) continue;
+        const c = countStructuredListItemsInText(item.content);
+        if (c > 0) {
+          recentItems += c;
+          if (i - 2 >= 0 && /\bmore\b/i.test(String(history[i - 1]?.content || ''))) {
+            continue;
+          }
+          break;
+        }
+      }
+      if (recentItems > 0) return Math.max(1, Math.min(10, recentItems));
+    }
+
+    return 3;
+  }
+
+  function isHabitIntent(prompt, history = []) {
 
     if (!prompt) return false;
 
     const p = prompt.trim().toLowerCase();
 
     if (isNonGenerationConversationalIntent(p)) {
+      return false;
+    }
+
+    if (isSimpleGreetingOrAck(p)) {
       return false;
     }
 
@@ -15155,7 +15633,7 @@
 
     // Question filter: if it starts with "what is", "why is", "explain", "tell me about"
 
-    if (/^(what|why|how\s+does|how\s+can\s+one|explain|tell\s+me\s+about)\b/i.test(p) && !/\b(for|to|give|suggest|create)\b/i.test(p)) {
+    if (/^(what|why|how\s+does|how\s+can\s+one|explain|tell\s+me\s+about)\b/i.test(p) && !/\b(for|to|give|suggest|create|add|make|turn)\b/i.test(p)) {
 
       return false;
 
@@ -15163,9 +15641,18 @@
 
 
 
-    // "Create/suggest/recommend/give me/build/design/plan/generate [N] [daily] habits/routine"
+    // "Create/make/suggest/recommend/give me/build/design/plan/generate/add [N] [daily] habits/routine"
 
-    if (/\b(create|suggest|recommend|give\s+me|build|design|plan|generate|add|set\s*up|start)\b.*\b(habit|habits|daily\s+routine|morning\s+routine|evening\s+routine|study\s+routine|sleep\s+routine)\b/i.test(p)) {
+    if (/\b(create|make|suggest|recommend|give\s+me|build|design|plan|generate|add|keep|save|set\s*up|start|turn|convert)\b.*\b(habit|habits|daily\s+routine|morning\s+routine|evening\s+routine|study\s+routine|sleep\s+routine)\b/i.test(p)) {
+
+      return true;
+
+    }
+
+
+
+    // Concise routine/habit topic request (e.g. "morning routine habits", "some focus habits")
+    if (/^(?:(?:my|some|a\s+few|more|daily|new)\s+)*\b(?:morning|evening|night|nighttime|sleep|study|focus|deep\s+work|work|fitness|workout|health|wellness|mindfulness|daily)\s+(?:routine\s+)?habits?\b[.!?]*$/i.test(p)) {
 
       return true;
 
@@ -15189,6 +15676,36 @@
 
       return true;
 
+    }
+
+
+
+    // Multi-turn contextual habit routing
+    const ctx = getAiConversationIntentContext(history);
+    const explicitJourneyRequest = /\bjourney\b/i.test(p) || /\bbreak\s+down\b.*\bgoal\b/i.test(p);
+
+    if (!explicitJourneyRequest && Array.isArray(history) && history.length > 0) {
+      // Reply right after Waylo asked what habits/routine area to build
+      if (ctx.pendingClarification === 'habit' && p.length <= 160 && !/\?$/.test(p)) {
+        return true;
+      }
+
+      // Affirmative reply right after Waylo offered to create/add habits
+      if (ctx.pendingOffer === 'habit' && isAffirmativeActionConfirmation(p)) {
+        return true;
+      }
+
+      // Contextual add / select / convert / "add option" follow-ups while discussing habits
+      if ((ctx.latestDomain === 'habit' || ctx.pendingClarification === 'habit') &&
+          (isContextualSelectionOrAddPhrase(p) || isContextualMoreSuggestionsPhrase(p))) {
+        return true;
+      }
+
+      // Explicit conversational habit conversion phrases even when prior context was general
+      if (/\b(?:make|turn|convert|add)\b.{0,25}\b(?:these|those|them)\b.{0,20}\bhabits?\b/i.test(p) ||
+          /\bgive\s+me\s+(?:the\s+)?add\s+(?:option|options|button|buttons|cards?)\b/i.test(p) && ctx.latestDomain !== 'journey') {
+        return true;
+      }
     }
 
 
@@ -15519,13 +16036,17 @@
 
 
 
-  function isJourneyIntent(prompt) {
+  function isJourneyIntent(prompt, history = []) {
 
     if (!prompt) return false;
 
     const p = prompt.trim().toLowerCase();
 
     if (isNonGenerationConversationalIntent(p)) {
+      return false;
+    }
+
+    if (isSimpleGreetingOrAck(p)) {
       return false;
     }
 
@@ -15565,10 +16086,31 @@
 
     }
 
-    if (/^turn\s+(this|my\s+goal|that|it)\s+into\s+a\s+journey/i.test(p)) {
+    if (/\b(turn|convert|make)\b.{0,30}\b(this|my\s+goal|that|it|plan|schedule|steps)\b.{0,20}\b(?:into\s+)?(?:a\s+)?journey\b/i.test(p)) {
 
       return true;
 
+    }
+
+
+
+    // Multi-turn contextual journey routing
+    const explicitHabitRequest = /\b(habit|habits|morning\s+routine|evening\s+routine|daily\s+routine)\b/i.test(p);
+    if (!explicitHabitRequest && Array.isArray(history) && history.length > 0) {
+      const ctx = getAiConversationIntentContext(history);
+
+      if (ctx.pendingClarification === 'journey' && p.length <= 200 && !/\?$/.test(p)) {
+        return true;
+      }
+
+      if (ctx.pendingOffer === 'journey' && isAffirmativeActionConfirmation(p)) {
+        return true;
+      }
+
+      if (ctx.latestDomain === 'journey' &&
+          (isContextualSelectionOrAddPhrase(p) || /\bgive\s+me\s+(?:the\s+)?add\s+(?:option|options|button|buttons|cards?)\b/i.test(p))) {
+        return true;
+      }
     }
 
     return false;
@@ -16157,9 +16699,9 @@
     return 'chat';
   }
 
-  function getAiEndpointScopeForPrompt(promptText) {
-    if (isHabitIntent(promptText)) return 'habits';
-    if (isJourneyIntent(promptText)) return 'journey';
+  function getAiEndpointScopeForPrompt(promptText, history = []) {
+    if (isHabitIntent(promptText, history)) return 'habits';
+    if (isJourneyIntent(promptText, history)) return 'journey';
     return 'chat';
   }
 
@@ -16487,8 +17029,8 @@
     }
 
     // 3. Detect structured intent & build payload using CURRENT permission settings
-    const isHabit = isHabitIntent(clean);
-    const isJourney = !isHabit && isJourneyIntent(clean);
+    const isHabit = isHabitIntent(clean, chatHistory);
+    const isJourney = !isHabit && isJourneyIntent(clean, chatHistory);
     const permissionEnabled = isPersonalizedAiEnabled();
     const dashboardContext = (permissionEnabled && !isHabit && !isJourney)
       ? buildRelevantDashboardContext(clean, chatHistory)
@@ -16514,11 +17056,7 @@
 
     if (isHabit) {
       endpoint = buildEndpointUrl('/api/habits/generate');
-      let count = 3;
-      const countMatch = clean.match(/\b([1-9]|10)\s+(?:daily\s+)?habits\b/i);
-      if (countMatch) {
-        count = parseInt(countMatch[1], 10);
-      }
+      const count = resolveRequestedHabitCount(clean, chatHistory);
       payload = { goal: clean, count: count, history: chatHistory };
     } else if (isJourney) {
       endpoint = buildEndpointUrl('/api/journeys/generate');
@@ -16808,7 +17346,7 @@
     }
     if (!foundConv || !foundErrMsg) return;
 
-    const retryScope = getAiEndpointScopeForPrompt(foundErrMsg.failedPrompt);
+    const retryScope = getAiEndpointScopeForPrompt(foundErrMsg.failedPrompt, getAiChatHistoryForApi(foundConv.id));
     const activeCooldown = getActiveAiRateLimitCooldown(window.__wayloActiveUserId, retryScope);
     if (activeCooldown) {
       showToast(activeCooldown.message, 'warning');
@@ -18456,6 +18994,34 @@
 
 
 
+  function syncBackgroundModalInteractivity() {
+    const hasOpenModal = Boolean(
+      document.querySelector('.modal-backdrop.show') ||
+      (dom.ambientSoundPopover && dom.ambientSoundPopover.classList.contains('open'))
+    );
+    const bgTargets = [
+      document.querySelector('.top-navbar'),
+      document.querySelector('main.main-content')
+    ];
+    bgTargets.forEach((el) => {
+      if (!el) return;
+      if (hasOpenModal) {
+        el.setAttribute('inert', '');
+        el.setAttribute('aria-hidden', 'true');
+      } else {
+        el.removeAttribute('inert');
+        el.removeAttribute('aria-hidden');
+      }
+    });
+    if (hasOpenModal) {
+      if (typeof closeNotificationDropdown === 'function') closeNotificationDropdown();
+      if (typeof closeProfileDropdown === 'function') closeProfileDropdown();
+      document.querySelectorAll('.custom-category-dropdown.is-open .category-dropdown-trigger').forEach((btn) => {
+        btn.click();
+      });
+    }
+  }
+
   function toggleAmbientPopover() {
 
     if (!dom.ambientSoundPopover) return;
@@ -18463,6 +19029,11 @@
     const isHidden = dom.ambientSoundPopover.style.display === 'none' || !dom.ambientSoundPopover.classList.contains('open');
 
     if (isHidden) {
+
+      if (dom.ambientSoundModalBackdrop) {
+        dom.ambientSoundModalBackdrop.classList.add('show');
+        dom.ambientSoundModalBackdrop.setAttribute('aria-hidden', 'false');
+      }
 
       dom.ambientSoundPopover.style.display = 'flex';
 
@@ -18476,6 +19047,14 @@
 
       updateAmbientSoundUI();
 
+      syncBackgroundModalInteractivity();
+
+      setTimeout(() => {
+        if (dom.closeAmbientPopoverBtn && typeof dom.closeAmbientPopoverBtn.focus === 'function') {
+          try { dom.closeAmbientPopoverBtn.focus({ preventScroll: true }); } catch (err) {}
+        }
+      }, 20);
+
     } else {
 
       closeAmbientPopover();
@@ -18488,6 +19067,16 @@
 
   function closeAmbientPopover() {
 
+    const wasOpen = Boolean(
+      (dom.ambientSoundPopover && dom.ambientSoundPopover.classList.contains('open')) ||
+      (dom.ambientSoundModalBackdrop && dom.ambientSoundModalBackdrop.classList.contains('show'))
+    );
+
+    if (dom.ambientSoundModalBackdrop) {
+      dom.ambientSoundModalBackdrop.classList.remove('show');
+      dom.ambientSoundModalBackdrop.setAttribute('aria-hidden', 'true');
+    }
+
     if (dom.ambientSoundPopover) {
 
       dom.ambientSoundPopover.classList.remove('open');
@@ -18498,6 +19087,12 @@
 
       if (dom.ambientMusicBtn) dom.ambientMusicBtn.setAttribute('aria-expanded', 'false');
 
+    }
+
+    syncBackgroundModalInteractivity();
+
+    if (wasOpen && dom.ambientMusicBtn && typeof dom.ambientMusicBtn.focus === 'function') {
+      try { dom.ambientMusicBtn.focus({ preventScroll: true }); } catch (err) {}
     }
 
   }
@@ -20061,23 +20656,7 @@
 
 
 
-    // Close ambient sound popover on click outside
-
-    document.addEventListener('click', (e) => {
-
-      if (dom.ambientSoundPopover && (dom.ambientSoundPopover.classList.contains('open') || dom.ambientSoundPopover.style.display === 'flex')) {
-
-        const isClickInside = dom.ambientSoundPopover.contains(e.target) || (dom.ambientMusicBtn && dom.ambientMusicBtn.contains(e.target));
-
-        if (!isClickInside) {
-
-          closeAmbientPopover();
-
-        }
-
-      }
-
-    });
+    // Ambient sound backdrop close is handled by the unified .modal-backdrop mousedown/mouseup controller
 
 
 
@@ -21754,6 +22333,14 @@
       }
     }
 
+    // Keep background dashboard & header controls non-interactive whenever ANY modal is open
+    const modalLayerObserver = new MutationObserver(() => {
+      syncBackgroundModalInteractivity();
+    });
+    document.querySelectorAll('.modal-backdrop').forEach(modal => {
+      modalLayerObserver.observe(modal, { attributes: true, attributeFilter: ['class'] });
+    });
+
     // Robust modal backdrop close: require BOTH mousedown and mouseup on backdrop itself.
 
 
@@ -21801,6 +22388,10 @@
           } else if (modal === dom.dailyActivityModal) {
 
             closeDailyActivityModal();
+
+          } else if (modal === dom.ambientSoundModalBackdrop) {
+
+            closeAmbientPopover();
 
           } else {
 
@@ -21943,6 +22534,12 @@
           closeDailyActivityModal();
 
           return;
+
+        }
+
+        if (dom.ambientSoundModalBackdrop && dom.ambientSoundModalBackdrop.classList.contains('show')) {
+
+          closeAmbientPopover();
 
         }
 
@@ -22266,10 +22863,12 @@
       dom.aiChatModal.classList.remove('show');
       dom.aiChatModal.setAttribute('aria-hidden', 'true');
     }
+    if (typeof closeAmbientPopover === 'function') closeAmbientPopover();
     document.querySelectorAll('.modal-backdrop.show').forEach(el => {
       el.classList.remove('show');
       el.setAttribute('aria-hidden', 'true');
     });
+    if (typeof syncBackgroundModalInteractivity === 'function') syncBackgroundModalInteractivity();
     legacyImportInFlight = false;
     lastLegacyFailedRecords = [];
     aiRateLimitCooldowns.clear();
@@ -22283,6 +22882,8 @@
       FloatingIslandsEngine.dismissVictoryCelebration();
     }
     state.isAiLoading = false;
+    state.selectedWeekOffset = 0;
+    state.selectedWeeklyDay = DateUtils.getLocalDateString();
     state.aiRetryingRequestId = null;
     if (typeof setAiLoading === 'function') setAiLoading(false);
     state.aiGeneratedPlans = {};
