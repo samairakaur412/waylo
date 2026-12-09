@@ -5088,6 +5088,8 @@
   let cloudWriteChain = Promise.resolve();
   const inFlightTaskToggleIds = new Set();
   const inFlightHabitToggleIds = new Set();
+  const inFlightAiHabitAdds = new Set();
+  const inFlightAiJourneyStepAdds = new Set();
   const recordedFocusClientIds = new Set();
   const persistedAiConversationIds = new Set();
   const persistedAiMessageKeys = new Set();
@@ -5125,6 +5127,8 @@
     cloudTasksReady = false;
     inFlightTaskToggleIds.clear();
     inFlightHabitToggleIds.clear();
+    inFlightAiHabitAdds.clear();
+    inFlightAiJourneyStepAdds.clear();
     recordedFocusClientIds.clear();
     persistedAiConversationIds.clear();
     persistedAiMessageKeys.clear();
@@ -11324,6 +11328,10 @@
 
     }
 
+    if (typeof reconcileAiPlanAddedStates === 'function') {
+      reconcileAiPlanAddedStates();
+    }
+
   }
 
 
@@ -11557,14 +11565,14 @@
       renderTasks();
     };
 
-    enqueueCloudWrite(sessionEpoch, userId, async () => {
+    const persistPromise = enqueueCloudWrite(sessionEpoch, userId, async () => {
       const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
       if (!dbCtx.ok) {
         if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
           applyRevert();
           handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save task to database. Changes reverted.');
         }
-        return { ok: false };
+        return { ok: false, reason: dbCtx.reason };
       }
 
       const { data, error } = await dbCtx.client
@@ -11591,12 +11599,18 @@
         console.warn('Task insert failed:', error ? error.message : 'No row returned');
         applyRevert();
         showToast('Could not save task to database. Changes reverted.', 'error');
-        return { ok: false };
+        return { ok: false, reason: 'task_insert_failed' };
       }
 
       const liveTask = state.tasks.find(t => t.id === newId);
       if (liveTask) liveTask.createdAt = data.created_at || liveTask.createdAt;
-      return { ok: true };
+      return { ok: true, task: liveTask || newTask };
+    });
+
+    Object.defineProperty(newTask, '_persistPromise', {
+      value: persistPromise,
+      enumerable: false,
+      configurable: true
     });
 
     return newTask;
@@ -13991,6 +14005,10 @@
 
     refreshIcons();
 
+    if (typeof reconcileAiPlanAddedStates === 'function') {
+      reconcileAiPlanAddedStates();
+    }
+
   }
 
 
@@ -14868,7 +14886,9 @@
       }
     });
 
-
+    if (typeof reconcileAiPlanAddedStates === 'function') {
+      reconcileAiPlanAddedStates();
+    }
 
   }
 
@@ -15716,10 +15736,155 @@
 
 
 
+  function normalizeComparableAiItemText(value) {
+    return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function formatAiJourneyStepTitle(step) {
+    if (!step) return '';
+    const title = String(step.title || '').trim();
+    const desc = String(step.description || '').trim();
+    if (!title) return desc;
+    return desc ? `${title} - ${desc}` : title;
+  }
+
+  function findSavedHabitForAiItem(habit) {
+    const targetName = normalizeComparableAiItemText(habit && habit.name);
+    if (!targetName || !Array.isArray(state.habits)) return null;
+    return state.habits.find(h => h && normalizeComparableAiItemText(h.name) === targetName) || null;
+  }
+
+  function isAiHabitSavedInDashboard(habit) {
+    return Boolean(findSavedHabitForAiItem(habit));
+  }
+
+  function findSavedJourneyForAiPlan(plan) {
+    if (!plan || !Array.isArray(state.journeys)) return null;
+    if (plan.createdJourneyId) {
+      const byId = state.journeys.find(j => j && j.id === plan.createdJourneyId);
+      if (byId) return byId;
+    }
+    const targetTitle = normalizeComparableAiItemText(plan.title);
+    if (!targetTitle) return null;
+    return state.journeys.find(j => j && normalizeComparableAiItemText(j.title) === targetTitle) || null;
+  }
+
+  function findSavedJourneyStepForAiItem(plan, step) {
+    if (!step || !Array.isArray(state.tasks)) return null;
+    const rawTitle = normalizeComparableAiItemText(step.title);
+    const fullTitle = normalizeComparableAiItemText(formatAiJourneyStepTitle(step));
+    if (!rawTitle && !fullTitle) return null;
+
+    const targetJourney = findSavedJourneyForAiPlan(plan);
+    if (!targetJourney) return null;
+
+    return state.tasks.find(t => {
+      if (!t || t.journeyId !== targetJourney.id) return false;
+      const tNorm = normalizeComparableAiItemText(t.title);
+      return (rawTitle && tNorm === rawTitle) || (fullTitle && tNorm === fullTitle);
+    }) || null;
+  }
+
+  function isAiJourneyStepSavedInDashboard(plan, step) {
+    return Boolean(findSavedJourneyStepForAiItem(plan, step));
+  }
+
+  function syncAiPlanButtonUi(btn, row, { added, busy }) {
+    if (!btn) return;
+    if (busy) {
+      btn.textContent = 'Adding...';
+      btn.disabled = true;
+      btn.setAttribute('aria-disabled', 'true');
+      btn.classList.remove('added');
+      if (row) row.classList.remove('selected');
+      return;
+    }
+    btn.textContent = added ? 'Added ✓' : '+ Add';
+    btn.disabled = Boolean(added);
+    btn.setAttribute('aria-disabled', added ? 'true' : 'false');
+    btn.classList.toggle('added', Boolean(added));
+    if (row) row.classList.toggle('selected', Boolean(added));
+  }
+
+  function reconcileAiPlanAddedStates() {
+    const containers = [dom.cardAiChatMessages, dom.aiChatMessages].filter(Boolean);
+    if (containers.length === 0) return;
+
+    containers.forEach(container => {
+      container.querySelectorAll('.ai-habit-plan[data-habit-plan-id]').forEach(card => {
+        const planId = card.dataset.habitPlanId;
+        const plan = state.aiGeneratedHabitPlans && state.aiGeneratedHabitPlans[planId];
+        if (!plan || !Array.isArray(plan.habits)) return;
+
+        let savedCount = 0;
+        card.querySelectorAll('.ai-habit-toggle-draft-btn[data-habit-idx]').forEach(btn => {
+          const idx = parseInt(btn.dataset.habitIdx, 10);
+          const habit = plan.habits[idx];
+          if (!habit) return;
+          const row = btn.closest('.ai-habit-suggestion-row');
+          const flightKey = `${planId}:${idx}`;
+          if (inFlightAiHabitAdds.has(flightKey)) {
+            syncAiPlanButtonUi(btn, row, { added: false, busy: true });
+            return;
+          }
+          const isSaved = isAiHabitSavedInDashboard(habit);
+          habit.selected = isSaved;
+          if (isSaved) savedCount++;
+          syncAiPlanButtonUi(btn, row, { added: isSaved, busy: false });
+        });
+
+        card.querySelectorAll(`.ai-habit-review-draft-btn[data-plan-id="${planId}"]`).forEach(reviewBtn => {
+          reviewBtn.style.display = 'none';
+        });
+
+        const allSaved = plan.habits.length > 0 && savedCount === plan.habits.length;
+        card.querySelectorAll(`.ai-habit-add-all-btn[data-plan-id="${planId}"]`).forEach(addAllBtn => {
+          addAllBtn.disabled = allSaved;
+          addAllBtn.textContent = allSaved ? 'All Added ✓' : '+ Add All as Habits';
+        });
+      });
+
+      container.querySelectorAll('.ai-journey-plan[data-plan-id]').forEach(card => {
+        const planId = card.dataset.planId;
+        const plan = state.aiGeneratedPlans && state.aiGeneratedPlans[planId];
+        if (!plan || !Array.isArray(plan.steps)) return;
+
+        let savedCount = 0;
+        card.querySelectorAll('.ai-journey-step-add-btn[data-step-idx]').forEach(btn => {
+          const idx = parseInt(btn.dataset.stepIdx, 10);
+          const step = plan.steps[idx];
+          if (!step) return;
+          const row = btn.closest('.ai-journey-step-row');
+          const flightKey = `${planId}:${idx}`;
+          if (inFlightAiJourneyStepAdds.has(flightKey)) {
+            syncAiPlanButtonUi(btn, row, { added: false, busy: true });
+            return;
+          }
+          const isSaved = isAiJourneyStepSavedInDashboard(plan, step);
+          step.selected = isSaved;
+          if (isSaved) savedCount++;
+          syncAiPlanButtonUi(btn, row, { added: isSaved, busy: false });
+        });
+
+        card.querySelectorAll(`.ai-journey-review-draft-btn[data-plan-id="${planId}"]`).forEach(reviewBtn => {
+          reviewBtn.style.display = 'none';
+        });
+
+        const allSaved = plan.steps.length > 0 && savedCount === plan.steps.length;
+        card.querySelectorAll(`.ai-journey-add-all-btn[data-plan-id="${planId}"]`).forEach(addAllBtn => {
+          addAllBtn.disabled = allSaved;
+          addAllBtn.textContent = allSaved ? 'All Added ✓' : '+ Add All as Journey';
+        });
+      });
+    });
+  }
+
+  window.reconcileAiPlanAddedStates = reconcileAiPlanAddedStates;
+
   function renderStructuredHabitPlanHtml(planId, habits, goal) {
     const safePlanId = escapeHtml(planId);
     let rowsHtml = '';
-    let selectedCount = 0;
+    let savedCount = 0;
 
     habits.forEach((habit, idx) => {
       const catKey = normalizeCategory(habit.category || 'wellness');
@@ -15729,11 +15894,12 @@
       else if (freqLabel === 'weekends') freqLabel = 'Sat–Sun';
       else freqLabel = 'Daily';
 
-      const isSelected = Boolean(habit.selected);
-      if (isSelected) selectedCount++;
+      const isSaved = isAiHabitSavedInDashboard(habit);
+      habit.selected = isSaved;
+      if (isSaved) savedCount++;
 
       rowsHtml += `
-        <div class="ai-habit-suggestion-row${isSelected ? ' selected' : ''}" data-plan-id="${safePlanId}" data-habit-idx="${idx}">
+        <div class="ai-habit-suggestion-row${isSaved ? ' selected' : ''}" data-plan-id="${safePlanId}" data-habit-idx="${idx}">
           <div class="ai-habit-suggestion-left">
             <span class="ai-habit-suggestion-name">${escapeHtml(habit.name)}</span>
             <div class="ai-habit-suggestion-meta">
@@ -15741,12 +15907,14 @@
               <span class="habit-freq-pill">${escapeHtml(freqLabel)}</span>
             </div>
           </div>
-          <button type="button" class="ai-habit-toggle-draft-btn${isSelected ? ' added' : ''}" data-plan-id="${safePlanId}" data-habit-idx="${idx}">
-            ${isSelected ? 'Added ✓' : '+ Add'}
+          <button type="button" class="ai-habit-toggle-draft-btn${isSaved ? ' added' : ''}" data-plan-id="${safePlanId}" data-habit-idx="${idx}" ${isSaved ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'}>
+            ${isSaved ? 'Added ✓' : '+ Add'}
           </button>
         </div>
       `;
     });
+
+    const allSaved = habits.length > 0 && savedCount === habits.length;
 
     return `
       <div class="ai-habit-plan" data-habit-plan-id="${safePlanId}">
@@ -15759,11 +15927,11 @@
           ${rowsHtml}
         </div>
         <div class="ai-habit-actions-bar">
-          <button type="button" class="ai-habit-add-all-btn" data-plan-id="${safePlanId}">
-            + Add All as Habits
+          <button type="button" class="ai-habit-add-all-btn" data-plan-id="${safePlanId}" ${allSaved ? 'disabled' : ''}>
+            ${allSaved ? 'All Added ✓' : '+ Add All as Habits'}
           </button>
-          <button type="button" class="ai-habit-review-draft-btn" data-plan-id="${safePlanId}" style="display: ${selectedCount > 0 ? 'inline-flex' : 'none'};">
-            Review & Add Habits (${selectedCount}) &rarr;
+          <button type="button" class="ai-habit-review-draft-btn" data-plan-id="${safePlanId}" style="display: none;">
+            Review & Add Habits (0) &rarr;
           </button>
         </div>
       </div>
@@ -15945,7 +16113,7 @@
 
 
 
-    refreshIcons();
+      refreshIcons();
 
   }
 
@@ -15957,6 +16125,7 @@
 
     const rows = dom.aiHabitPreviewList ? dom.aiHabitPreviewList.querySelectorAll('.ai-preview-habit-row') : [];
     const validHabits = [];
+    const seenNamesInBatch = new Set();
 
     rows.forEach(row => {
       const nameInput = row.querySelector('.ai-preview-habit-name-input');
@@ -15964,7 +16133,9 @@
       const freqSelect = row.querySelector('.ai-preview-habit-freq-select');
 
       const name = nameInput ? nameInput.value.trim() : '';
-      if (name) {
+      const normName = normalizeComparableAiItemText(name);
+      if (name && normName && !seenNamesInBatch.has(normName) && !isAiHabitSavedInDashboard({ name })) {
+        seenNamesInBatch.add(normName);
         validHabits.push({
           name: name,
           category: normalizeCategory(catSelect ? catSelect.value : 'wellness'),
@@ -15972,6 +16143,13 @@
         });
       }
     });
+
+    if (rows.length > 0 && validHabits.length === 0) {
+      closeAiHabitPreviewModal();
+      reconcileAiPlanAddedStates();
+      showToast('Those habits are already in your Daily Habits.', 'info');
+      return;
+    }
 
     if (validHabits.length === 0) {
       showToast('Please add at least one habit name', 'warning');
@@ -15997,10 +16175,13 @@
       if (!isSameUserSession(sessionEpoch, userId)) return;
 
       if (!outcome || !outcome.ok) {
+        reconcileAiPlanAddedStates();
         return;
       }
 
       closeAiHabitPreviewModal();
+      evaluateNotifications();
+      reconcileAiPlanAddedStates();
 
       const habitNoticeText = `🌿 Added ${validHabits.length} habit${validHabits.length > 1 ? 's' : ''} to your Daily Habits checklist!`;
       appendChatMessage(
@@ -16122,24 +16303,27 @@
   function renderStructuredJourneyPlanHtml(planId, data) {
     const safePlanId = escapeHtml(planId);
     let stepsHtml = '';
-    let selectedCount = 0;
+    let savedCount = 0;
 
     data.steps.forEach((step, idx) => {
-      const isSelected = Boolean(step.selected);
-      if (isSelected) selectedCount++;
+      const isSaved = isAiJourneyStepSavedInDashboard(data, step);
+      step.selected = isSaved;
+      if (isSaved) savedCount++;
       stepsHtml += `
-        <div class="ai-journey-step-row${isSelected ? ' selected' : ''}" data-plan-id="${safePlanId}" data-step-idx="${idx}">
+        <div class="ai-journey-step-row${isSaved ? ' selected' : ''}" data-plan-id="${safePlanId}" data-step-idx="${idx}">
           <span class="ai-journey-step-num">${idx + 1}</span>
           <div class="ai-journey-step-content">
             <span class="ai-journey-step-title">${escapeHtml(step.title)}</span>
             ${step.description ? `<span class="ai-journey-step-desc">${escapeHtml(step.description)}</span>` : ''}
           </div>
-          <button type="button" class="ai-journey-step-add-btn${isSelected ? ' added' : ''}" data-plan-id="${safePlanId}" data-step-idx="${idx}">
-            ${isSelected ? 'Added ✓' : '+ Add'}
+          <button type="button" class="ai-journey-step-add-btn${isSaved ? ' added' : ''}" data-plan-id="${safePlanId}" data-step-idx="${idx}" ${isSaved ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'}>
+            ${isSaved ? 'Added ✓' : '+ Add'}
           </button>
         </div>
       `;
     });
+
+    const allSaved = data.steps.length > 0 && savedCount === data.steps.length;
 
     return `
       <div class="ai-journey-plan" data-plan-id="${safePlanId}">
@@ -16152,11 +16336,11 @@
           ${stepsHtml}
         </div>
         <div class="ai-journey-actions-bar">
-          <button type="button" class="ai-journey-add-all-btn" data-plan-id="${safePlanId}">
-            + Add All as Journey
+          <button type="button" class="ai-journey-add-all-btn" data-plan-id="${safePlanId}" ${allSaved ? 'disabled' : ''}>
+            ${allSaved ? 'All Added ✓' : '+ Add All as Journey'}
           </button>
-          <button type="button" class="ai-journey-review-draft-btn" data-plan-id="${safePlanId}" style="display: ${selectedCount > 0 ? 'inline-flex' : 'none'};">
-            Review & Create Journey (${selectedCount}) &rarr;
+          <button type="button" class="ai-journey-review-draft-btn" data-plan-id="${safePlanId}" style="display: none;">
+            Review & Create Journey (0) &rarr;
           </button>
         </div>
       </div>
@@ -16324,11 +16508,13 @@
       if (!outcome || !outcome.ok) {
         if (outcome && outcome.partialSaved) {
           closeAiJourneyPreviewModal();
+      reconcileAiPlanAddedStates();
         }
         return;
       }
 
       closeAiJourneyPreviewModal();
+      reconcileAiPlanAddedStates();
 
       const activeClause = outcome.activeSettingSaved === false
         ? ''
@@ -17861,7 +18047,7 @@
 
 
 
-    container.addEventListener('click', (e) => {
+    container.addEventListener('click', async (e) => {
 
       // Manual Retry for Failed AI Message
       const retryBtn = e.target.closest('.ai-retry-btn');
@@ -17887,222 +18073,213 @@
 
       }
 
-      // Habit Toggle (+ Add / Added)
-
+      // Individual Habit Add (+ Add -> Confirmed DB Persistence -> Added ✓)
       const habitToggleBtn = e.target.closest('.ai-habit-toggle-draft-btn');
-
       if (habitToggleBtn) {
-
         const planId = habitToggleBtn.dataset.planId;
-
         const habitIdx = parseInt(habitToggleBtn.dataset.habitIdx, 10);
-
         const plan = state.aiGeneratedHabitPlans[planId];
-
         if (!plan || !plan.habits[habitIdx]) return;
 
+        const habit = plan.habits[habitIdx];
+        const flightKey = `${planId}:${habitIdx}`;
+        if (inFlightAiHabitAdds.has(flightKey)) return;
 
-
-        plan.habits[habitIdx].selected = !plan.habits[habitIdx].selected;
-
-        const isSelected = plan.habits[habitIdx].selected;
-
-
-
-        document.querySelectorAll(`.ai-habit-toggle-draft-btn[data-plan-id="${planId}"][data-habit-idx="${habitIdx}"]`).forEach(btn => {
-
-          btn.textContent = isSelected ? 'Added ✓' : '+ Add';
-
-          btn.classList.toggle('added', isSelected);
-
-          const row = btn.closest('.ai-habit-suggestion-row');
-
-          if (row) row.classList.toggle('selected', isSelected);
-
-        });
-
-
-
-        const selectedCount = plan.habits.filter(h => h.selected).length;
-
-        document.querySelectorAll(`.ai-habit-review-draft-btn[data-plan-id="${planId}"]`).forEach(reviewBtn => {
-
-          if (selectedCount > 0) {
-
-            reviewBtn.style.display = 'inline-flex';
-
-            reviewBtn.innerHTML = `Review & Add Habits (${selectedCount}) &rarr;`;
-
-          } else {
-
-            reviewBtn.style.display = 'none';
-
-          }
-
-        });
-
-        return;
-
-      }
-
-
-
-      // Add All as Habits Button
-
-      const addAllHabitsBtn = e.target.closest('.ai-habit-add-all-btn');
-
-      if (addAllHabitsBtn) {
-
-        const planId = addAllHabitsBtn.dataset.planId;
-
-        const plan = state.aiGeneratedHabitPlans[planId];
-
-        if (!plan) return;
-
-        openAiHabitPreviewModal(plan.habits);
-
-        return;
-
-      }
-
-
-
-      // Review Draft Habits Button
-
-      const reviewDraftHabitsBtn = e.target.closest('.ai-habit-review-draft-btn');
-
-      if (reviewDraftHabitsBtn) {
-
-        const planId = reviewDraftHabitsBtn.dataset.planId;
-
-        const plan = state.aiGeneratedHabitPlans[planId];
-
-        if (!plan) return;
-
-        const selectedHabits = plan.habits.filter(h => h.selected);
-
-        if (selectedHabits.length === 0) {
-
-          showToast('Select at least one habit first', 'warning');
-
+        if (isAiHabitSavedInDashboard(habit)) {
+          reconcileAiPlanAddedStates();
+          showToast('This habit is already in your Daily Habits.', 'info');
           return;
-
         }
 
-        openAiHabitPreviewModal(selectedHabits);
+        if (!ensureCloudReadyForMutation()) return;
 
+        const userId = window.__wayloActiveUserId;
+        const sessionEpoch = window.__wayloSessionEpoch || 0;
+        inFlightAiHabitAdds.add(flightKey);
+        reconcileAiPlanAddedStates();
+
+        let confirmed = false;
+        try {
+          const created = createHabitsBatch([{
+            name: habit.name,
+            category: normalizeCategory(habit.category || 'wellness'),
+            frequency: normalizeHabitFrequency(habit.frequency || 'daily')
+          }]);
+          if (!created || !created.habits || created.habits.length === 0) {
+            showToast('Could not save habit to database. Please try again.', 'error');
+            return;
+          }
+
+          const outcome = created.persistPromise ? await created.persistPromise : { ok: false };
+          if (!isSameUserSession(sessionEpoch, userId)) return;
+
+          if (outcome && outcome.ok && isAiHabitSavedInDashboard(habit)) {
+            confirmed = true;
+            habit.selected = true;
+            evaluateNotifications();
+            showToast('Habit added to Daily Habits!', 'success');
+          } else {
+            habit.selected = false;
+          }
+        } catch (err) {
+          console.error('Error saving individual AI habit:', err);
+          habit.selected = false;
+          if (isSameUserSession(sessionEpoch, userId)) {
+            showToast('Could not save habit to database. Please try again.', 'error');
+          }
+        } finally {
+          inFlightAiHabitAdds.delete(flightKey);
+          if (isSameUserSession(sessionEpoch, userId)) {
+            if (!confirmed) {
+              habit.selected = false;
+            }
+            reconcileAiPlanAddedStates();
+          }
+        }
         return;
-
       }
 
+      // Add All as Habits Button (opens preview confirmation modal for unsaved habits)
+      const addAllHabitsBtn = e.target.closest('.ai-habit-add-all-btn');
+      if (addAllHabitsBtn) {
+        const planId = addAllHabitsBtn.dataset.planId;
+        const plan = state.aiGeneratedHabitPlans[planId];
+        if (!plan) return;
+        const pendingHabits = (plan.habits || []).filter(h => !isAiHabitSavedInDashboard(h));
+        if (pendingHabits.length === 0) {
+          reconcileAiPlanAddedStates();
+          showToast('All habits from this card are already in your Daily Habits.', 'info');
+          return;
+        }
+        openAiHabitPreviewModal(pendingHabits);
+        return;
+      }
 
+      // Review Draft Habits Button (kept hidden/backward-compatible)
+      const reviewDraftHabitsBtn = e.target.closest('.ai-habit-review-draft-btn');
+      if (reviewDraftHabitsBtn) {
+        const planId = reviewDraftHabitsBtn.dataset.planId;
+        const plan = state.aiGeneratedHabitPlans[planId];
+        if (!plan) return;
+        const pendingHabits = (plan.habits || []).filter(h => !isAiHabitSavedInDashboard(h));
+        if (pendingHabits.length === 0) {
+          reconcileAiPlanAddedStates();
+          showToast('All habits from this card are already in your Daily Habits.', 'info');
+          return;
+        }
+        openAiHabitPreviewModal(pendingHabits);
+        return;
+      }
 
-      // Journey Step Toggle (+ Add / Added)
-
+      // Individual Journey Step Add (+ Add -> Confirmed DB Persistence -> Added ✓)
       const stepAddBtn = e.target.closest('.ai-journey-step-add-btn');
-
       if (stepAddBtn) {
-
         const planId = stepAddBtn.dataset.planId;
-
         const stepIdx = parseInt(stepAddBtn.dataset.stepIdx, 10);
-
         const plan = state.aiGeneratedPlans[planId];
-
         if (!plan || !plan.steps[stepIdx]) return;
 
+        const step = plan.steps[stepIdx];
+        const flightKey = `${planId}:${stepIdx}`;
+        if (inFlightAiJourneyStepAdds.has(flightKey)) return;
 
-
-        plan.steps[stepIdx].selected = !plan.steps[stepIdx].selected;
-
-        const isSelected = plan.steps[stepIdx].selected;
-
-
-
-        document.querySelectorAll(`.ai-journey-step-add-btn[data-plan-id="${planId}"][data-step-idx="${stepIdx}"]`).forEach(btn => {
-
-          btn.textContent = isSelected ? 'Added ✓' : '+ Add';
-
-          btn.classList.toggle('added', isSelected);
-
-          const row = btn.closest('.ai-journey-step-row');
-
-          if (row) row.classList.toggle('selected', isSelected);
-
-        });
-
-
-
-        const selectedCount = plan.steps.filter(s => s.selected).length;
-
-        document.querySelectorAll(`.ai-journey-review-draft-btn[data-plan-id="${planId}"]`).forEach(reviewBtn => {
-
-          if (selectedCount > 0) {
-
-            reviewBtn.style.display = 'inline-flex';
-
-            reviewBtn.innerHTML = `Review & Create Journey (${selectedCount}) &rarr;`;
-
-          } else {
-
-            reviewBtn.style.display = 'none';
-
-          }
-
-        });
-
-        return;
-
-      }
-
-
-
-      // Add All as Journey Button
-
-      const addAllBtn = e.target.closest('.ai-journey-add-all-btn');
-
-      if (addAllBtn) {
-
-        const planId = addAllBtn.dataset.planId;
-
-        const plan = state.aiGeneratedPlans[planId];
-
-        if (!plan) return;
-
-        openAiJourneyPreviewModal(plan.title, plan.steps);
-
-        return;
-
-      }
-
-
-
-      // Review Draft Journey Button
-
-      const reviewDraftBtn = e.target.closest('.ai-journey-review-draft-btn');
-
-      if (reviewDraftBtn) {
-
-        const planId = reviewDraftBtn.dataset.planId;
-
-        const plan = state.aiGeneratedPlans[planId];
-
-        if (!plan) return;
-
-        const selectedSteps = plan.steps.filter(s => s.selected);
-
-        if (selectedSteps.length === 0) {
-
-          showToast('Select at least one step first', 'warning');
-
+        if (isAiJourneyStepSavedInDashboard(plan, step)) {
+          reconcileAiPlanAddedStates();
+          showToast('This step is already saved in your Journey.', 'info');
           return;
-
         }
 
-        openAiJourneyPreviewModal(plan.title, selectedSteps);
+        if (!ensureCloudReadyForMutation()) return;
 
+        const userId = window.__wayloActiveUserId;
+        const sessionEpoch = window.__wayloSessionEpoch || 0;
+        const stepTitleText = formatAiJourneyStepTitle(step) || String(step.title || '').trim();
+        if (!stepTitleText) return;
+
+        inFlightAiJourneyStepAdds.add(flightKey);
+        reconcileAiPlanAddedStates();
+
+        let confirmed = false;
+        try {
+          const existingJourney = findSavedJourneyForAiPlan(plan);
+          if (existingJourney) {
+            const createdTask = addNewTask(stepTitleText, 'coding', 'Today', 'medium', existingJourney.id, null);
+            if (!createdTask) {
+              showToast('Could not save journey step to database. Please try again.', 'error');
+              return;
+            }
+            const outcome = createdTask._persistPromise ? await createdTask._persistPromise : { ok: false };
+            if (!isSameUserSession(sessionEpoch, userId)) return;
+            if (outcome && outcome.ok) {
+              confirmed = true;
+              step.selected = true;
+              plan.createdJourneyId = existingJourney.id;
+              showToast(`Step added to "${existingJourney.title}"!`, 'success');
+            }
+          } else {
+            const targetTitle = String(plan.title || 'New Journey').trim() || 'New Journey';
+            const created = createJourneyWithSteps(targetTitle, [stepTitleText]);
+            if (!created || !created.journey) {
+              showToast('Could not create journey in database. Please try again.', 'error');
+              return;
+            }
+            const outcome = created.persistPromise ? await created.persistPromise : { ok: false };
+            if (!isSameUserSession(sessionEpoch, userId)) return;
+            if (outcome && outcome.ok) {
+              confirmed = true;
+              step.selected = true;
+              plan.createdJourneyId = created.journey.id;
+              showToast(`Added step to "${created.journey.title}"!`, 'success');
+            }
+          }
+        } catch (err) {
+          console.error('Error saving individual AI journey step:', err);
+          step.selected = false;
+          if (isSameUserSession(sessionEpoch, userId)) {
+            showToast('Could not save journey step to database. Please try again.', 'error');
+          }
+        } finally {
+          inFlightAiJourneyStepAdds.delete(flightKey);
+          if (isSameUserSession(sessionEpoch, userId)) {
+            if (!confirmed) {
+              step.selected = false;
+            }
+            reconcileAiPlanAddedStates();
+          }
+        }
         return;
+      }
 
+      // Add All as Journey Button (opens preview confirmation modal for unsaved steps)
+      const addAllBtn = e.target.closest('.ai-journey-add-all-btn');
+      if (addAllBtn) {
+        const planId = addAllBtn.dataset.planId;
+        const plan = state.aiGeneratedPlans[planId];
+        if (!plan) return;
+        const pendingSteps = (plan.steps || []).filter(s => !isAiJourneyStepSavedInDashboard(plan, s));
+        if (pendingSteps.length === 0) {
+          reconcileAiPlanAddedStates();
+          showToast('All steps from this journey card are already saved.', 'info');
+          return;
+        }
+        openAiJourneyPreviewModal(plan.title, pendingSteps);
+        return;
+      }
+
+      // Review Draft Journey Button
+      const reviewDraftBtn = e.target.closest('.ai-journey-review-draft-btn');
+      if (reviewDraftBtn) {
+        const planId = reviewDraftBtn.dataset.planId;
+        const plan = state.aiGeneratedPlans[planId];
+        if (!plan) return;
+        const pendingSteps = (plan.steps || []).filter(s => !isAiJourneyStepSavedInDashboard(plan, s));
+        if (pendingSteps.length === 0) {
+          reconcileAiPlanAddedStates();
+          showToast('All steps from this journey card are already saved.', 'info');
+          return;
+        }
+        openAiJourneyPreviewModal(plan.title, pendingSteps);
+        return;
       }
 
 
@@ -18145,15 +18322,23 @@
 
 
 
-        const createdTask = addNewTask(title, cat, dur);
-        if (!createdTask) return;
-
-        importBtn.textContent = 'Added ✓';
-
+        const prevLabel = importBtn.textContent || '+ Add';
         importBtn.disabled = true;
-
-
-
+        importBtn.textContent = 'Adding...';
+        const createdTask = addNewTask(title, cat, dur);
+        if (!createdTask) {
+          importBtn.textContent = prevLabel;
+          importBtn.disabled = false;
+          return;
+        }
+        const outcome = createdTask._persistPromise ? await createdTask._persistPromise : { ok: false };
+        if (outcome && outcome.ok) {
+          importBtn.textContent = 'Added ✓';
+          importBtn.disabled = true;
+        } else {
+          importBtn.textContent = prevLabel;
+          importBtn.disabled = false;
+        }
         return;
 
 
@@ -18202,15 +18387,29 @@
 
 
 
-        const createdHabit = addNewHabit(name, cat, freq);
-        if (!createdHabit) return;
-
-        habitImportBtn.textContent = 'Added ✓';
-
+        const prevLabel = habitImportBtn.textContent || '+ Add Habit';
+        if (isAiHabitSavedInDashboard({ name })) {
+          habitImportBtn.textContent = 'Added ✓';
+          habitImportBtn.disabled = true;
+          showToast('This habit is already in your Daily Habits.', 'info');
+          return;
+        }
         habitImportBtn.disabled = true;
-
-
-
+        habitImportBtn.textContent = 'Adding...';
+        const res = createHabitsBatch([{ name: name.trim(), category: cat, frequency: freq }]);
+        if (!res || !res.habits || res.habits.length === 0) {
+          habitImportBtn.textContent = prevLabel;
+          habitImportBtn.disabled = false;
+          return;
+        }
+        const outcome = res.persistPromise ? await res.persistPromise : { ok: false };
+        if (outcome && outcome.ok) {
+          habitImportBtn.textContent = 'Added ✓';
+          habitImportBtn.disabled = true;
+        } else {
+          habitImportBtn.textContent = prevLabel;
+          habitImportBtn.disabled = false;
+        }
         return;
 
 
@@ -18392,17 +18591,62 @@
         });
 
         if (itemsToCreate.length > 0) {
-          const created = createHabitsBatch(itemsToCreate);
-          if (!created) return;
-          matchedButtons.forEach(btn => {
-            btn.textContent = 'Added ✓';
-            btn.disabled = true;
+          const uniqueItems = [];
+          const uniqueButtons = [];
+          const seenNames = new Set();
+          itemsToCreate.forEach((item, idx) => {
+            const key = normalizeComparableAiItemText(item.name);
+            if (!key || seenNames.has(key) || isAiHabitSavedInDashboard(item)) return;
+            seenNames.add(key);
+            uniqueItems.push(item);
+            uniqueButtons.push(matchedButtons[idx]);
           });
-        }
 
-        const count = itemsToCreate.length;
-        bulkAddHabits.textContent = `All ${count} Habits Added ✓`;
-        bulkAddHabits.disabled = true;
+          if (uniqueItems.length === 0) {
+            matchedButtons.forEach(btn => {
+              btn.textContent = 'Added ✓';
+              btn.disabled = true;
+            });
+            bulkAddHabits.textContent = 'All Habits Added ✓';
+            bulkAddHabits.disabled = true;
+            return;
+          }
+
+          bulkAddHabits.disabled = true;
+          bulkAddHabits.textContent = 'Adding...';
+          uniqueButtons.forEach(btn => {
+            btn.disabled = true;
+            btn.textContent = 'Adding...';
+          });
+
+          const created = createHabitsBatch(uniqueItems);
+          if (!created) {
+            bulkAddHabits.disabled = false;
+            bulkAddHabits.textContent = '+ Add All Habits';
+            uniqueButtons.forEach(btn => {
+              btn.disabled = false;
+              btn.textContent = '+ Add Habit';
+            });
+            return;
+          }
+
+          const outcome = created.persistPromise ? await created.persistPromise : { ok: false };
+          if (outcome && outcome.ok) {
+            uniqueButtons.forEach(btn => {
+              btn.textContent = 'Added ✓';
+              btn.disabled = true;
+            });
+            bulkAddHabits.textContent = `All ${uniqueItems.length} Habits Added ✓`;
+            bulkAddHabits.disabled = true;
+          } else {
+            uniqueButtons.forEach(btn => {
+              btn.textContent = '+ Add Habit';
+              btn.disabled = false;
+            });
+            bulkAddHabits.textContent = '+ Add All Habits';
+            bulkAddHabits.disabled = false;
+          }
+        }
         return;
       }
 
