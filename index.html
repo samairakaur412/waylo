@@ -1,770 +1,2197 @@
 <!DOCTYPE html>
+
 <html lang="en">
+
 <head>
+
   <meta charset="UTF-8">
+
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co http://127.0.0.1:8000 http://localhost:8000; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta name="waylo-api-base-url" content="">
+
   <title>Waylo</title>
+
   <meta name="description" content="Waylo is a calm, gamified productivity app that transforms your daily tasks and focus into a rewarding mountain climb. Less overwhelm. More progress.">
 
+
+
   <!-- Favicon -->
+
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏝️</text></svg>">
 
+
+
   <!-- Google Fonts: Bricolage Grotesque (Headings & Logo), DM Sans (Body, Navigation, Buttons, Tasks, Stats, Timer) -->
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
+
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&display=swap" rel="stylesheet">
 
+
+
   <!-- Lucide Icons (Unified Feather-based Icon Suite) -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script src="assets/vendor/lucide.min.js" integrity="sha384-o6FXhuZPtHyHq8dTDlMKcfaSO4T+4d3NeX02xDZNTUExIiFJyVhcp0IPJDY7WpIz" crossorigin="anonymous"></script>
+
+
 
   <!-- Waylo Unified Stylesheet -->
+
   <link rel="stylesheet" href="style.css">
+
 </head>
-<body>
-  <!-- Full-Viewport Dark Charcoal Navigation Bar (#15191A) -->
-  <header class="top-navbar" id="topNavbar" role="banner">
-    <div class="top-navbar-inner">
-      <div class="header-brand-container">
-        <a href="#home" class="header-brand" aria-label="Waylo homepage">
-          <h1 class="brand-title">waylo.</h1>
-        </a>
-        <span class="brand-divider" aria-hidden="true">&bull;</span>
-        <p class="brand-tagline">Less overwhelm. More progress.</p>
+
+<body class="waylo-auth-pending">
+
+  <!-- Minimal Centered Authentication Screen (Visible until Supabase Auth session active) -->
+  <section class="auth-screen" id="authScreen" aria-label="Waylo Sign In" hidden>
+    <main class="auth-card" id="authCard" role="region" aria-labelledby="authBrandTitle">
+      <div class="auth-brand">
+        <h1 class="auth-wordmark" id="authBrandTitle">waylo.</h1>
       </div>
+
+      <div class="auth-alert" id="authAlert" role="alert" aria-live="polite" hidden></div>
+
+      <!-- View 1: Login -->
+      <form class="auth-view" id="authViewLogin" data-auth-view="login" novalidate>
+        <h2 class="auth-title">Welcome back</h2>
+        <p class="auth-subtitle">Sign in to continue to your workspace.</p>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authLoginEmail">Email address</label>
+          <input type="email" id="authLoginEmail" class="auth-input" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="auth-field">
+          <div class="auth-label-row">
+            <label class="auth-label" for="authLoginPassword">Password</label>
+            <button type="button" class="auth-text-link" id="authGoForgotBtn">Forgot password?</button>
+          </div>
+          <div class="auth-password-wrap">
+            <input type="password" id="authLoginPassword" class="auth-input auth-password-input" placeholder="Enter your password" autocomplete="current-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="authLoginPassword" aria-label="Show password" aria-pressed="false" title="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="auth-submit-btn" id="authLoginSubmitBtn">Sign in</button>
+
+        <p class="auth-switch-row">
+          New to Waylo?
+          <button type="button" class="auth-text-link auth-switch-link" id="authGoSignupBtn">Create an account</button>
+        </p>
+        <p class="auth-shared-device-note" id="authSharedDeviceNote">Using a shared or public browser? Always sign out when you finish.</p>
+      </form>
+
+      <!-- View 2: Signup -->
+      <form class="auth-view" id="authViewSignup" data-auth-view="signup" novalidate hidden>
+        <h2 class="auth-title">Create your account</h2>
+        <p class="auth-subtitle">Start organizing your goals at your own pace.</p>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authSignupName">Name</label>
+          <input type="text" id="authSignupName" class="auth-input" placeholder="Your name" autocomplete="name" required>
+        </div>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authSignupEmail">Email address</label>
+          <input type="email" id="authSignupEmail" class="auth-input" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authSignupPassword">Password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="authSignupPassword" class="auth-input auth-password-input" placeholder="At least 8 characters" autocomplete="new-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="authSignupPassword" aria-label="Show password" aria-pressed="false" title="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authSignupConfirmPassword">Confirm password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="authSignupConfirmPassword" class="auth-input auth-password-input" placeholder="Re-enter your password" autocomplete="new-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="authSignupConfirmPassword" aria-label="Show confirm password" aria-pressed="false" title="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="auth-submit-btn" id="authSignupSubmitBtn">Create account</button>
+
+        <p class="auth-switch-row">
+          Already have an account?
+          <button type="button" class="auth-text-link auth-switch-link" id="authGoLoginFromSignupBtn">Sign in</button>
+        </p>
+      </form>
+
+      <!-- View 3: Password Recovery (Request Reset Link) -->
+      <form class="auth-view" id="authViewForgot" data-auth-view="forgot" novalidate hidden>
+        <h2 class="auth-title">Reset your password</h2>
+        <p class="auth-subtitle">Enter your email address and we'll send you a reset link.</p>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authForgotEmail">Email address</label>
+          <input type="email" id="authForgotEmail" class="auth-input" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+
+        <button type="submit" class="auth-submit-btn" id="authForgotSubmitBtn">Send reset link</button>
+
+        <p class="auth-switch-row">
+          <button type="button" class="auth-text-link auth-switch-link" id="authGoLoginFromForgotBtn">Back to Sign in</button>
+        </p>
+      </form>
+
+      <!-- View 4: Password Recovery (Set New Password) -->
+      <form class="auth-view" id="authViewUpdatePassword" data-auth-view="update-password" novalidate hidden>
+        <h2 class="auth-title">Set a new password</h2>
+        <p class="auth-subtitle">Enter and confirm your new Waylo password.</p>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authNewPassword">New password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="authNewPassword" class="auth-input auth-password-input" placeholder="At least 8 characters" autocomplete="new-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="authNewPassword" aria-label="Show new password" aria-pressed="false" title="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label class="auth-label" for="authConfirmNewPassword">Confirm new password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="authConfirmNewPassword" class="auth-input auth-password-input" placeholder="Re-enter your new password" autocomplete="new-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="authConfirmNewPassword" aria-label="Show confirm password" aria-pressed="false" title="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="auth-submit-btn" id="authUpdatePwSubmitBtn">Update password</button>
+
+        <p class="auth-switch-row">
+          <button type="button" class="auth-text-link auth-switch-link" id="authCancelRecoveryBtn">Back to Sign in</button>
+        </p>
+      </form>
+
+      <!-- View 5: Email Verification -->
+      <div class="auth-view" id="authViewVerify" data-auth-view="verify" hidden>
+        <h2 class="auth-title">Verify your email</h2>
+        <p class="auth-subtitle" id="authVerifyDesc">We sent a verification link to your email address. Please open that link to activate your account before signing in.</p>
+
+        <button type="button" class="auth-submit-btn" id="authResendVerifyBtn">Resend verification email</button>
+
+        <p class="auth-switch-row">
+          <button type="button" class="auth-text-link auth-switch-link" id="authGoLoginFromVerifyBtn">Back to Sign in</button>
+        </p>
+      </div>
+    </main>
+  </section>
+
+  <!-- Full-Viewport Dark Charcoal Navigation Bar (#15191A) -->
+
+  <header class="top-navbar" id="topNavbar" role="banner">
+
+    <div class="top-navbar-inner">
+
+      <div class="header-brand-container">
+
+        <a href="#home" class="header-brand" aria-label="Waylo homepage">
+
+          <h1 class="brand-title">waylo.</h1>
+
+        </a>
+
+        <span class="brand-divider" aria-hidden="true">&bull;</span>
+
+        <p class="brand-tagline">Less overwhelm. More progress.</p>
+
+      </div>
+
+
 
       <div class="header-right">
+
         <div class="header-date" id="currentDateDisplay">Loading date...</div>
+
         <button class="icon-btn search-trigger" id="searchTriggerBtn" title="Search dashboard (Ctrl+K)" aria-label="Search">
+
           <i data-lucide="search"></i>
+
         </button>
-        <div class="notifications-wrapper">
-          <button class="icon-btn" id="notifBtn" title="Notifications" aria-label="Notifications" aria-expanded="false">
+
+        <div class="notifications-wrapper" id="notificationsWrapper">
+
+          <button type="button" class="icon-btn" id="notifBtn" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-haspopup="true">
+
             <i data-lucide="bell"></i>
-            <span class="notif-badge" id="notifBadge"></span>
+
+            <span class="notif-badge" id="notifBadge" style="display: none;">0</span>
+
           </button>
+
           <!-- Dropdown Notification Center -->
-          <div class="notif-dropdown" id="notifDropdown">
+
+          <div class="notif-dropdown" id="notifDropdown" role="dialog" aria-modal="false" aria-label="Notifications Center">
+
             <div class="notif-header">
-              <h4>Notifications</h4>
-              <button class="clear-notifs-btn" id="clearNotifsBtn">Mark all read</button>
+
+              <div class="notif-header-title">
+
+                <h4>Notifications</h4>
+
+                <span class="notif-unread-count-pill" id="notifUnreadCountPill">0</span>
+
+              </div>
+
+              <div class="notif-header-actions">
+
+                <button type="button" class="notif-action-text-btn" id="markAllReadBtn" title="Mark all as read">Mark all read</button>
+
+                <button type="button" class="notif-action-text-btn" id="clearReadNotifsBtn" title="Clear read notifications">Clear read</button>
+
+              </div>
+
             </div>
-            <ul class="notif-list" id="notifList">
-              <li class="notif-item unread">
-                <div class="notif-icon-bubble check"><i data-lucide="check"></i></div>
-                <div class="notif-text">
-                  <strong>Gym workout completed!</strong>
-                  <span>You're ahead of your streak schedule.</span>
+
+            <div class="notif-list-container" id="notifListContainer">
+
+              <ul class="notif-list" id="notifList" role="list">
+
+                <!-- Rendered dynamically -->
+
+              </ul>
+
+              <div class="notif-empty-state" id="notifEmptyState" style="display: none;">
+
+                <div class="notif-empty-icon-wrap">
+
+                  <i data-lucide="bell-off"></i>
+
                 </div>
-              </li>
-              <li class="notif-item unread">
-                <div class="notif-icon-bubble flame"><i data-lucide="flame"></i></div>
-                <div class="notif-text">
-                  <strong>Focus goal reached</strong>
-                  <span>Logged 25 mins of deep work today.</span>
-                </div>
-              </li>
-            </ul>
+
+                <p class="notif-empty-title">You're all caught up!</p>
+
+                <span class="notif-empty-desc">No new notifications right now.</span>
+
+              </div>
+
+            </div>
+
           </div>
+
         </div>
-        <div class="user-profile" id="userProfileBtn" tabindex="0" role="button" aria-label="User profile settings" title="Click to edit name">
-          <div class="user-avatar-initials" id="userAvatarInitials">SA</div>
+
+
+
+        <!-- User Profile Avatar & Dropdown -->
+
+        <div class="user-profile-wrapper" id="userProfileWrapper">
+
+          <button type="button" class="user-profile-btn" id="userProfileBtn" aria-label="User profile menu" aria-haspopup="true" aria-expanded="false" title="User profile & avatar">
+
+            <div class="user-avatar-initials" id="userAvatarInitials">SA</div>
+
+            <img src="" class="user-avatar-img" id="userAvatarImg" alt="Profile avatar" style="display: none;">
+
+          </button>
+
+          <!-- Profile Dropdown Menu -->
+
+          <div class="profile-dropdown" id="profileDropdown" role="menu" aria-label="User Profile Menu">
+
+            <div class="profile-dropdown-header">
+
+              <div class="profile-avatar-preview-wrap">
+
+                <div class="profile-preview-initials" id="profilePreviewInitials">SA</div>
+
+                <img src="" class="profile-preview-img" id="profilePreviewImg" alt="Avatar preview" style="display: none;">
+
+              </div>
+
+              <div class="profile-info-text">
+
+                <span class="profile-display-name" id="profileDropdownDisplayName">Explorer</span>
+
+                <span class="profile-role-subtext">Waylo Pioneer</span>
+
+              </div>
+
+            </div>
+
+            <div class="profile-dropdown-divider"></div>
+
+            <div class="profile-ai-privacy-section" id="profileAiPrivacySection">
+              <div class="profile-ai-privacy-row">
+                <label class="profile-ai-privacy-label" for="dropdownPersonalizedAiToggle">Personalized AI assistance</label>
+                <label class="waylo-switch" title="Toggle Personalized AI assistance">
+                  <input type="checkbox" id="dropdownPersonalizedAiToggle" role="switch" aria-checked="false" aria-describedby="dropdownPersonalizedAiDesc">
+                  <span class="waylo-switch-slider"></span>
+                </label>
+              </div>
+              <p class="profile-ai-privacy-desc" id="dropdownPersonalizedAiDesc">Allow Waylo to use relevant dashboard activity to personalize AI responses. Relevant information will be shared with Google Gemini when needed.</p>
+              <p class="profile-ai-privacy-note">Disabling stops future sharing immediately and does not undo previous API requests.</p>
+            </div>
+            <div class="profile-dropdown-divider"></div>
+            <div class="profile-dropdown-actions">
+
+              <button type="button" class="profile-menu-item" id="menuChangePictureBtn" role="menuitem">
+
+                <i data-lucide="camera"></i>
+
+                <span>Change Profile Picture</span>
+
+              </button>
+
+              <button type="button" class="profile-menu-item" id="menuEditNameBtn" role="menuitem">
+
+                <i data-lucide="edit-3"></i>
+
+                <span>Edit Display Name</span>
+
+              </button>
+
+              <button type="button" class="profile-menu-item" id="menuImportLegacyBtn" role="menuitem" style="display: none;">
+                <i data-lucide="download"></i>
+                <span>Import Previous Data</span>
+              </button>
+
+              <button type="button" class="profile-menu-item text-danger" id="menuRemovePictureBtn" role="menuitem" style="display: none;">
+
+                <i data-lucide="trash-2"></i>
+
+                <span>Remove Picture (Use Initials)</span>
+
+              </button>
+
+              <div class="profile-dropdown-divider"></div>
+              <button type="button" class="profile-menu-item text-danger" id="menuLogoutBtn" role="menuitem">
+                <i data-lucide="log-out"></i>
+                <span>Sign Out</span>
+              </button>
+
+            </div>
+
+          </div>
+
         </div>
+
+        <input type="file" id="avatarFileInput" accept="image/png, image/jpeg, image/jpg, image/webp" style="display: none;" aria-hidden="true">
+
       </div>
+
     </div>
+
   </header>
 
+
+
   <div class="app-container">
+
     <main class="main-content" id="mainContent">
+
       <!-- Greeting Banner -->
+
       <section class="dashboard-greeting" id="dashboardGreeting" aria-label="Greeting and Progress">
+
         <span class="greeting-subtitle" id="greetingText">Good morning, <button class="name-display-btn" id="userNameBtn" title="Click to edit name">Explorer</button></span>
+
         <h2 class="greeting-headline">Keep going.</h2>
+
         <p class="greeting-description" id="journeyStatusSubtext">You're 2 small steps closer to the summit.</p>
+
       </section>
+
+
 
       <!-- TASKS + FLOATING ISLANDS WORKSPACE (Tasks 34%, Game 66%) -->
+
       <section class="tasks-game-workspace" id="tasksGameWorkspace">
+
         <!-- Left Column: Tasks & Journeys Panel -->
+
         <article class="card card-tasks tasks-panel" id="tasksCard" aria-labelledby="tasksCardTitle">
+
           <div class="card-header">
+
             <div class="card-title-group">
+
               <h3 id="tasksCardTitle" class="card-title">Tasks</h3>
+
               <span class="card-badge" id="taskHeaderCount">0 remaining</span>
+
             </div>
+
             <div class="task-header-actions">
+
               <button class="btn btn-sm btn-primary" id="openAddTaskModalBtn" aria-label="Add task">+ Add Task</button>
+
               <button class="btn btn-sm btn-ghost" id="openAiChatBtn" aria-label="Ask AI Assistant">
+
                 <i data-lucide="sparkles"></i> Ask AI
+
               </button>
+
             </div>
+
           </div>
+
+
 
           <div class="task-panel-content" id="taskPanelContent">
+
             <!-- Journeys Section (Collapsible) -->
+
             <div class="journeys-section" id="journeysSection">
+
               <div class="journeys-header" id="journeysHeader">
+
                 <div class="journeys-title-group">
+
                   <span class="journeys-title">Active Journey</span>
+
                   <span class="journeys-badge" id="activeJourneyBadge">Expedition</span>
+
                 </div>
+
                 <button class="btn-icon-subtle" id="openCreateJourneyBtn" title="Create new journey" aria-label="Create new journey">
+
                   <i data-lucide="plus"></i>
+
                 </button>
+
               </div>
+
               <div class="journeys-list" id="journeysList">
+
                 <!-- Dynamically populated journeys -->
+
               </div>
+
             </div>
+
+
 
             <!-- Quick Tasks Accordion -->
+
             <div class="quick-tasks-section" id="quickTasksSection">
+
               <div class="quick-tasks-header" id="quickTasksHeader" role="button" tabindex="0" aria-expanded="true">
+
                 <div class="quick-tasks-title-group">
+
                   <span class="quick-tasks-title">Quick Tasks</span>
+
                   <span class="quick-tasks-count" id="quickTasksCount">0</span>
+
                 </div>
+
                 <button class="btn-icon-subtle" id="toggleQuickTasksCollapseBtn" aria-label="Toggle quick tasks">
+
                   <i data-lucide="chevron-up" id="quickTasksChevron"></i>
+
                 </button>
+
               </div>
+
               <div class="quick-tasks-body" id="quickTasksBody">
+
                 <!-- Inline Add Form -->
+
                 <form class="quick-task-inline-form" id="quickTaskInlineForm">
+
                   <div class="input-with-icon">
+
                     <input type="text" id="quickTaskInput" placeholder="Add a small step..." autocomplete="off">
+
                     <button type="submit" class="inline-submit-btn" aria-label="Submit task">
+
                       <i data-lucide="corner-down-left"></i>
+
                     </button>
+
                   </div>
+
                 </form>
 
+
+
                 <!-- Task List (Independently Scrollable) -->
+
                 <ul class="task-list" id="taskList" aria-label="Task checklist">
+
                   <!-- Dynamically populated by script.js -->
+
                 </ul>
+
               </div>
+
             </div>
+
           </div>
+
         </article>
+
+
 
         <!-- Right Column: Floating Islands Game Scene -->
+
         <section class="mountain-hero-card" id="mountainHeroCard" aria-label="Floating Islands Adventure Scene">
+
           <div class="floating-islands-container" id="floatingIslandsContainer">
+
             <!-- Sky Background -->
+
             <img src="assets/images/sky-background.png" alt="Floating Islands Sky" class="islands-sky-bg" id="islandsSkyBg">
 
+
+
             <!-- Atmospheric Sky Layer -->
+
             <div class="sky-clouds-layer"></div>
 
+
+
             <!-- Top-Left In-Game HUD & Victory Celebration Row -->
+
             <div class="islands-top-row" id="islandsTopRow">
+
               <!-- Translucent In-Game Progress HUD (Top-Left) -->
+
               <div class="islands-progress-hud" id="islandsProgressHud" aria-label="Journey Progress HUD">
+
                 <div class="hud-header-row">
+
                   <span class="hud-goal-name" id="hudGoalName">Today's Journey</span>
+
                   <span class="hud-stat-pct" id="hudPercentage">0%</span>
+
                 </div>
+
                 <div class="hud-meta-row">
+
                   <span class="hud-stat-steps" id="hudStepsCount">0 / 0 steps</span>
+
                   <span class="hud-divider" aria-hidden="true">&bull;</span>
+
                   <span class="hud-stat-remaining" id="hudRemainingSteps">0 remaining</span>
+
                 </div>
+
                 <div class="hud-progress-track" role="progressbar" aria-label="Goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hudProgressTrack">
+
                   <div class="hud-progress-fill" id="hudProgressBar" style="width: 0%;"></div>
+
                 </div>
+
               </div>
+
+
 
               <!-- Elegant Journey Victory Celebration Banner -->
+
               <div class="islands-victory-banner" id="islandsVictoryBanner" aria-hidden="true" role="dialog" aria-label="Journey Complete Celebration">
+
                 <div class="victory-banner-card">
+
                   <div class="victory-banner-badge" aria-hidden="true">
+
                     <svg class="victory-trophy-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+
                       <path d="M6 9H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2"/>
+
                       <path d="M18 9h2a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2"/>
+
                       <path d="M4 22h16"/>
+
                       <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
+
                       <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+
                       <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+
                     </svg>
+
                   </div>
+
                   <div class="victory-banner-content">
+
                     <h3 class="victory-banner-title">Journey Complete!</h3>
+
                     <p class="victory-banner-text" id="victoryBannerText">All steps completed</p>
+
                   </div>
+
                   <div class="victory-banner-actions">
+
                     <button type="button" class="victory-action-btn victory-btn-primary" id="victoryNewJourneyBtn">
+
                       <svg class="victory-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+
                         <line x1="12" y1="5" x2="12" y2="19"></line>
+
                         <line x1="5" y1="12" x2="19" y2="12"></line>
+
                       </svg>
+
                       <span>Start New Journey</span>
+
                     </button>
+
                     <button type="button" class="victory-action-btn victory-btn-dismiss" id="victoryDismissBtn" aria-label="Dismiss banner" title="Dismiss">
+
                       <svg class="victory-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+
                         <line x1="18" y1="6" x2="6" y2="18"></line>
+
                         <line x1="6" y1="6" x2="18" y2="18"></line>
+
                       </svg>
+
                     </button>
+
                   </div>
+
                 </div>
+
               </div>
+
             </div>
+
+
 
             <!-- Game World Layer containing all floating platforms -->
+
             <div class="islands-game-world" id="islandsGameWorld">
+
               <div class="islands-platforms-container" id="islandsPlatformsContainer"></div>
 
+
+
               <!-- Animated Explorer Character -->
+
               <div class="explorer-island-character" id="explorerCharacter" role="img" aria-label="Explorer on floating island platform">
+
                 <div class="explorer-character-shadow"></div>
+
                 <img src="assets/images/explorer-idle.png" alt="Anime explorer standing on floating island" class="explorer-island-img" id="explorerImg">
+
                 <div class="explorer-speech-bubble" id="explorerSpeechBubble" aria-live="polite">
+
                   Ready for the sky adventure! 🏝️
+
                 </div>
+
                 <div class="explorer-particles-container" id="explorerParticles"></div>
+
               </div>
+
             </div>
+
+
 
             <!-- Compact Journey Overview Bar (Bottom-Center) -->
+
             <nav class="islands-journey-overview-wrap" id="islandsJourneyOverviewWrap" aria-label="Journey Step Navigation">
+
               <div class="islands-journey-overview" id="islandsJourneyOverview"></div>
+
             </nav>
+
           </div>
+
         </section>
+
       </section>
+
+
 
       <!-- DASHBOARD LOWER CARDS GRID (Row 1: Focus & Weekly, Row 2: Habits & Waylo AI) -->
+
       <section class="dashboard-grid" id="dashboardGrid">
+
         <!-- CARD 1: Focus Pomodoro Timer (Soft Lavender Redesign) -->
+
         <article class="card card-focus" id="focusCard" aria-labelledby="focusCardTitle">
+
           <div class="card-header">
+
             <h3 id="focusCardTitle" class="card-title">Focus Timer</h3>
-            <div class="focus-modes" role="tablist" aria-label="Timer Modes">
-              <button class="mode-pill active" id="modePomo" data-mode="pomodoro" role="tab" aria-selected="true">Pomodoro</button>
-              <button class="mode-pill" id="modeDeep" data-mode="deepwork" role="tab" aria-selected="false">Deep Work</button>
-              <button class="mode-pill" id="modeCustom" data-mode="custom" role="tab" aria-selected="false">Custom</button>
+
+            <div class="focus-modes-wrapper">
+
+              <div class="focus-modes" role="tablist" aria-label="Timer Modes">
+
+                <button class="mode-pill active" id="modePomo" data-mode="pomodoro" role="tab" aria-selected="true">Pomodoro</button>
+
+                <button class="mode-pill" id="modeDeep" data-mode="deepwork" role="tab" aria-selected="false">Deep Work</button>
+
+                <button class="mode-pill" id="modeCustom" data-mode="custom" role="tab" aria-selected="false">Custom</button>
+
+              </div>
+
+              <!-- Custom Minutes Input Bar (Compact row directly below mode selector) -->
+
+              <div class="custom-timer-bar" id="customTimerBar" style="display: none;">
+
+                <label for="customMinutesInput">Minutes:</label>
+
+                <input type="number" id="customMinutesInput" min="1" max="180" value="45" aria-label="Custom focus minutes">
+
+                <button type="button" class="btn btn-sm btn-secondary" id="applyCustomTimerBtn">Apply</button>
+
+              </div>
+
             </div>
+
           </div>
+
+
 
           <div class="focus-content">
-            <!-- Custom Minutes Input Bar -->
-            <div class="custom-timer-bar" id="customTimerBar" style="display: none;">
-              <label for="customMinutesInput">Minutes:</label>
-              <input type="number" id="customMinutesInput" min="1" max="180" value="45" aria-label="Custom focus minutes">
-              <button class="btn btn-sm btn-secondary" id="applyCustomTimerBtn">Apply</button>
-            </div>
 
             <!-- Soft Lavender Circular Dial -->
+
             <div class="timer-dial-container" role="timer" aria-live="off">
+
               <svg class="timer-ring-svg" viewBox="0 0 200 200" aria-hidden="true">
+
                 <circle class="timer-ring-bg" cx="100" cy="100" r="92"></circle>
+
                 <circle class="timer-ring-progress" id="timerRingProgress" cx="100" cy="100" r="92"></circle>
+
               </svg>
+
               <div class="timer-display-wrap">
+
                 <span class="timer-display" id="timerDisplay">25:00</span>
-                <span class="timer-sublabel" id="timerSublabel">FOCUS</span>
+
               </div>
+
             </div>
+
+            <div class="timer-break-label" id="timerBreakLabel" style="display: none;">Break time</div>
+
+
 
             <!-- Prominent Actions -->
+
             <div class="focus-actions">
+
               <button class="btn btn-primary btn-start" id="timerStartBtn">Start</button>
+
               <button class="btn btn-secondary btn-reset" id="timerResetBtn" title="Reset timer">Reset</button>
+
             </div>
+
+
 
             <!-- Two Bottom Icons: Ambient Sound & Breathing (Centered & Balanced) -->
+
             <div class="focus-ambient-toolbar">
+
               <button class="ambient-tool-btn" id="ambientMusicBtn" title="Focus Sounds" aria-label="Focus sounds picker" aria-expanded="false">
+
                 <i data-lucide="music"></i>
+
                 <span class="ambient-active-dot" id="musicActiveDot"></span>
+
               </button>
+
               <button class="ambient-tool-btn" id="breatheBtn" title="Take a Mindful Breath" aria-label="Take a mindful breath">
+
                 <i data-lucide="leaf"></i>
+
               </button>
+
             </div>
 
-            <!-- Ambient Sound Popover -->
-            <div class="ambient-sound-popover" id="ambientSoundPopover" aria-hidden="true" style="display: none;">
-              <div class="ambient-popover-header">
-                <h4>Focus Sounds</h4>
-                <button class="btn-icon-subtle" id="closeAmbientPopoverBtn" aria-label="Close sound picker">&times;</button>
-              </div>
 
-              <!-- Category Tabs -->
-              <div class="ambient-category-tabs" role="tablist">
-                <button class="ambient-cat-tab active" data-cat="nature" role="tab" aria-selected="true">Nature</button>
-                <button class="ambient-cat-tab" data-cat="cozy" role="tab" aria-selected="false">Cozy</button>
-                <button class="ambient-cat-tab" data-cat="music" role="tab" aria-selected="false">Music</button>
-              </div>
 
-              <!-- Playback Error Notice -->
-              <div class="ambient-error-msg" id="ambientErrorMsg" style="display: none;" role="alert"></div>
+            <!-- Ambient Sound modal rendered at root (#ambientSoundModalBackdrop) -->
 
-              <!-- Sound Options List -->
-              <div class="ambient-sound-list" id="ambientSoundList">
-                <!-- Nature -->
-                <button class="ambient-sound-btn" data-cat="nature" data-sound="rain">
-                  <i data-lucide="cloud-rain"></i>
-                  <span>Gentle Rain</span>
-                </button>
-                <button class="ambient-sound-btn" data-cat="nature" data-sound="thunder">
-                  <i data-lucide="cloud-lightning"></i>
-                  <span>Rain & Thunder</span>
-                </button>
-                <button class="ambient-sound-btn" data-cat="nature" data-sound="forest">
-                  <i data-lucide="trees"></i>
-                  <span>Forest Ambience</span>
-                </button>
-                <button class="ambient-sound-btn" data-cat="nature" data-sound="waves">
-                  <i data-lucide="waves"></i>
-                  <span>Ocean Waves</span>
-                </button>
-                <button class="ambient-sound-btn" data-cat="nature" data-sound="stream">
-                  <i data-lucide="droplet"></i>
-                  <span>Flowing Stream</span>
-                </button>
-
-                <!-- Cozy -->
-                <button class="ambient-sound-btn" data-cat="cozy" data-sound="fireplace" style="display: none;">
-                  <i data-lucide="flame"></i>
-                  <span>Fireplace</span>
-                </button>
-                <button class="ambient-sound-btn" data-cat="cozy" data-sound="coffeeshop" style="display: none;">
-                  <i data-lucide="coffee"></i>
-                  <span>Coffee Shop</span>
-                </button>
-
-                <!-- Music -->
-                <button class="ambient-sound-btn" data-cat="music" data-sound="piano" style="display: none;">
-                  <i data-lucide="music"></i>
-                  <span>Soft Piano</span>
-                </button>
-                <button class="ambient-sound-btn" data-cat="music" data-sound="ambient" style="display: none;">
-                  <i data-lucide="sparkles"></i>
-                  <span>Dreamy Ambient</span>
-                </button>
-              </div>
-
-              <!-- Popover Controls -->
-              <div class="ambient-popover-controls">
-                <div class="ambient-volume-row">
-                  <i data-lucide="volume-2" class="vol-icon"></i>
-                  <input type="range" class="ambient-vol-slider" id="ambientVolumeSlider" min="0" max="100" value="65" aria-label="Volume">
-                  <span class="ambient-vol-pct" id="ambientVolumePercent">65%</span>
-                </div>
-                <div class="ambient-playback-actions">
-                  <button class="btn btn-sm btn-ghost" id="ambientStopBtn">Sound Off</button>
-                  <button class="btn btn-sm btn-primary" id="ambientPlayPauseBtn">
-                    <i data-lucide="play" id="ambientPlayIcon"></i>
-                    <span id="ambientPlayLabel">Play</span>
-                  </button>
-                </div>
-              </div>
-            </div>
           </div>
+
         </article>
+
+
 
         <!-- CARD 2: This Week Analytics -->
+
         <article class="card card-weekly card-activity" id="weeklyCard" aria-labelledby="weeklyCardTitle">
+
           <div class="card-header">
+
             <div class="card-title-group">
+
               <h3 id="weeklyCardTitle" class="card-title">This Week</h3>
-              <span class="weekly-range-badge" id="weeklyRangeBadge">Active Week</span>
+
+              <div class="weekly-nav-controls" id="weeklyNavControls">
+                <button type="button" class="weekly-nav-btn" id="weeklyPrevBtn" title="Previous week" aria-label="Previous week">
+                  <i data-lucide="chevron-left" aria-hidden="true"></i>
+                </button>
+                <span class="weekly-range-badge" id="weeklyRangeBadge">Active Week</span>
+                <button type="button" class="weekly-nav-btn" id="weeklyNextBtn" title="Next week" aria-label="Next week" disabled aria-disabled="true">
+                  <i data-lucide="chevron-right" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="weekly-this-week-btn" id="weeklyThisWeekBtn" title="Return to current week" hidden>This week</button>
+              </div>
+
             </div>
+
             <div class="weekly-metric-tabs weekly-metric-selector" role="tablist">
+
               <button class="metric-tab active" id="tabMetricTasks" data-metric="tasks" role="tab" aria-selected="true">Tasks</button>
+
               <button class="metric-tab" id="tabMetricFocus" data-metric="focus" role="tab" aria-selected="false">Focus</button>
+
               <button class="metric-tab" id="tabMetricHabits" data-metric="habits" role="tab" aria-selected="false">Habits</button>
+
             </div>
+
           </div>
+
+
 
           <div class="weekly-content">
+
             <!-- 7-Day Bar Chart -->
+
             <div class="weekly-barchart" id="weeklyBarChart" role="region" aria-label="Weekly Activity Bar Chart">
+
               <!-- Dynamically populated 7 day bars (Mon-Sun) -->
+
             </div>
 
-            <!-- Selected Day Detail Card -->
-            <div class="weekly-day-detail-card" id="weeklyDayDetailCard">
-              <div class="detail-top-row">
-                <span class="detail-date" id="weeklyDetailDate">Thursday, Oct 29</span>
-                <span class="detail-today-pill" id="weeklyDetailTodayPill">Today</span>
+
+
+            <!-- Selected Day Bar (Date + View Activity Button) -->
+
+            <div class="weekly-selected-day-bar" id="weeklyDayDetailCard">
+
+              <div class="selected-day-info">
+
+                <div class="selected-day-primary">
+                  <span class="detail-date" id="weeklyDetailDate">Thursday, Oct 29</span>
+                  <span class="detail-today-pill" id="weeklyDetailTodayPill">Today</span>
+  
+                </div>
+                <span class="weekly-week-totals" id="weeklyWeekTotals">Week: 0 tasks &middot; 0m &middot; 0 habits</span>
+
+
+
               </div>
-              <div class="detail-metrics-row">
-                <div class="detail-metric-item">
-                  <span class="detail-val" id="weeklyDetailTasksCount">0</span>
-                  <span class="detail-lbl">Tasks Done</span>
-                </div>
-                <div class="detail-metric-item">
-                  <span class="detail-val" id="weeklyDetailFocusCount">0m</span>
-                  <span class="detail-lbl">Focus Time</span>
-                </div>
-                <div class="detail-metric-item">
-                  <span class="detail-val" id="weeklyDetailHabitsCount">0</span>
-                  <span class="detail-lbl">Habits Met</span>
-                </div>
-              </div>
-              <div class="weekly-detail-chips" id="weeklyDetailTaskChips"></div>
+
+              <button type="button" class="btn-view-activity" id="viewDailyActivityBtn" aria-haspopup="dialog" aria-controls="dailyActivityModal">
+
+                <i data-lucide="history" aria-hidden="true"></i>
+
+                <span>View Activity</span>
+
+              </button>
+
             </div>
+
+
 
             <!-- Weekly Summary Totals -->
+
             <div class="weekly-summary-wrap">
+
               <div class="summary-stat-box">
+
                 <span class="stat-number" id="statTasksDone">0</span>
+
                 <span class="stat-desc">Tasks Completed</span>
+
               </div>
+
               <div class="summary-stat-box">
+
                 <span class="stat-number" id="statFocusTime">0m</span>
+
                 <span class="stat-desc">Deep Focus</span>
+
               </div>
+
               <div class="summary-stat-box">
+
                 <span class="stat-number" id="statHabitsMet">0</span>
+
                 <span class="stat-desc">Habits Kept</span>
+
               </div>
+
             </div>
+
           </div>
+
         </article>
+
+
 
         <!-- CARD 3: Daily Habits (Accurate Streaks) -->
+
         <article class="card card-habits" id="habitsCard" aria-labelledby="habitsCardTitle">
+
           <div class="card-header">
+
             <div class="card-title-group">
+
               <h3 id="habitsCardTitle" class="card-title">Daily Habits</h3>
+
               <span class="card-badge" id="habitsCountLabel">0 / 0 completed</span>
+
             </div>
+
             <div class="habits-header-actions">
+
               <button class="btn btn-sm btn-ghost" id="aiSuggestHabitsBtn" title="Get AI habit ideas">
+
                 <i data-lucide="sparkles"></i>
+
               </button>
+
               <button class="btn btn-sm btn-primary" id="openAddHabitBtn">+ Add</button>
+
             </div>
+
           </div>
+
+
 
           <div class="habits-content">
+
             <!-- Lavender Progress Bar -->
+
             <div class="habits-progress-wrap">
+
               <div class="habits-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+
                 <div class="habits-progress-fill" id="habitsProgressBar" style="width: 0%;"></div>
+
               </div>
+
               <span class="habits-progress-percent" id="habitsProgressPercent">0%</span>
+
             </div>
+
+
 
             <!-- Quick Habit Form -->
+
             <form class="quick-habit-inline-form" id="quickHabitInlineForm">
+
               <input type="text" id="quickHabitInput" placeholder="New daily habit..." autocomplete="off">
-              <select id="quickHabitCategory" aria-label="Habit Category">
-                <option value="wellness">Wellness</option>
-                <option value="focus">Focus</option>
-                <option value="health">Health</option>
-                <option value="learning">Learning</option>
-              </select>
-              <button type="submit" class="inline-submit-btn" aria-label="Add habit">
-                <i data-lucide="corner-down-left"></i>
-              </button>
+
+              <div class="custom-category-dropdown" id="quickHabitDropdownWrap">
+                <button type="button" class="category-dropdown-trigger" id="quickHabitCategoryBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="quickHabitCategoryMenu" aria-label="Select habit category">
+                  <span class="category-trigger-content">
+                    <span class="category-trigger-icon cat-wellness-theme"><i data-lucide="sparkles"></i></span>
+                    <span class="category-trigger-label">Wellness</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="category-trigger-chevron"></i>
+                </button>
+                <div class="category-dropdown-menu" id="quickHabitCategoryMenu" role="listbox" aria-label="Habit Categories" hidden>
+                  <div class="category-search-box">
+                    <i data-lucide="search" class="category-search-icon"></i>
+                    <input type="text" class="category-search-input" id="quickHabitCategorySearch" placeholder="Search categories..." aria-label="Search habit categories" autocomplete="off" spellcheck="false">
+                    <button type="button" class="category-search-clear" id="quickHabitCategoryClear" aria-label="Clear category search" hidden>&times;</button>
+                  </div>
+                  <div class="category-options-list" id="quickHabitCategoryOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="quickHabitCategory" aria-label="Habit Category" class="hidden-accessible-select" tabindex="-1">
+                  <option value="wellness">Wellness</option>
+                  <option value="focus">Focus</option>
+                  <option value="health">Health</option>
+                  <option value="learning">Learning</option>
+                  <option value="fitness">Fitness</option>
+                  <option value="productivity">Productivity</option>
+                  <option value="sleep">Sleep</option>
+                  <option value="finance">Finance</option>
+                  <option value="creativity">Creativity</option>
+                  <option value="social">Social</option>
+                  <option value="digital-balance">Digital Balance</option>
+                  <option value="personal-growth">Personal Growth</option>
+                </select>
+              </div>
+
+
+
             </form>
+
+
 
             <!-- Habits Checklist (Independently Scrollable with Streaks) -->
+
             <ul class="habits-list" id="habitsList" aria-label="Habits checklist">
+
               <!-- Dynamically populated by script.js -->
+
             </ul>
+
           </div>
+
         </article>
+
+
 
         <!-- CARD 4: Waylo AI Chatbox -->
+
         <article class="card card-ai-chatbox" id="aiChatboxCard" aria-labelledby="aiChatboxCardTitle">
+
           <div class="card-header">
+
             <div class="card-title-group">
+
               <h3 id="aiChatboxCardTitle" class="card-title">Waylo AI</h3>
-              <span class="ai-demo-badge" title="Running in intelligent local demo mode. Ready for live backend LLM integration.">
-                <i data-lucide="zap"></i> Demo Mode
-              </span>
+
             </div>
+
             <div class="ai-header-actions">
-              <button class="card-action-btn" id="clearCardAiChatBtn" title="Reset chat history" aria-label="Reset chat">
-                <i data-lucide="rotate-ccw"></i>
+
+              <button type="button" class="card-action-btn no-rotate" id="newCardAiChatBtn" title="New Chat" aria-label="New Chat">
+
+                <i data-lucide="square-pen"></i>
+
               </button>
-              <button class="card-action-btn no-rotate" id="expandCardAiChatBtn" title="Expand chat" aria-label="Expand chat">
+
+              <button type="button" class="card-action-btn no-rotate" id="expandCardAiChatBtn" title="Expand Chat" aria-label="Expand Chat">
+
                 <i data-lucide="maximize-2"></i>
+
               </button>
+
             </div>
+
           </div>
+
+
 
           <!-- Chat Messages (Scrollable internally) -->
+
           <div class="ai-card-messages" id="cardAiChatMessages" aria-label="AI message history">
+
             <!-- Rendered dynamically by script.js -->
+
           </div>
+
+
 
           <!-- Bottom Prompt Chips & Fixed Input Form -->
+
           <div class="ai-card-bottom">
+
             <div class="ai-card-chips" id="cardAiChips">
+
               <button type="button" class="ai-card-chip" data-template="Break down my goal: ">🎯 Break Down a Goal</button>
+
               <button type="button" class="ai-card-chip" data-template="Suggest habits to build daily focus">🌿 Suggest Habits</button>
+
             </div>
+
             <form class="ai-card-input-form" id="cardAiChatForm">
-              <input type="text" id="cardAiChatInput" placeholder="What are you working on today?" autocomplete="off">
+
+              <textarea id="cardAiChatInput" class="ai-chat-textarea" rows="1" placeholder="What are you working on today?" autocomplete="off" aria-label="Message Waylo AI"></textarea>
+
               <button type="submit" class="ai-card-send-btn" id="cardAiSendBtn" aria-label="Send message to AI">
+
                 <i data-lucide="send"></i>
+
               </button>
+
             </form>
+
           </div>
+
         </article>
+
       </section>
+
     </main>
 
+
+
     <!-- Modals and Overlays -->
+
     <!-- Welcome Modal -->
+
     <div class="modal-backdrop" id="welcomeModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="welcomeModalTitle">
+
       <div class="modal-card">
+
         <h3 id="welcomeModalTitle" class="modal-title">Welcome to Waylo</h3>
+
         <p class="modal-subtitle">Less overwhelm. More progress. What should we call you?</p>
+
         <form id="welcomeNameForm">
+
           <div class="form-group">
+
             <label for="welcomeNameInput">Your Name or Explorer Call-Sign</label>
+
             <input type="text" id="welcomeNameInput" placeholder="e.g. Samaira" required autocomplete="name">
+
           </div>
+
           <div class="modal-actions">
+
             <button type="submit" class="btn btn-primary btn-block">Begin Journey</button>
+
           </div>
+
         </form>
+
       </div>
+
     </div>
 
+
+
     <!-- Edit Profile Modal -->
+
     <div class="modal-backdrop" id="editProfileModal" aria-hidden="true" role="dialog" aria-modal="true">
-      <div class="modal-card">
+
+      <div class="modal-card modal-card-edit-profile">
+
         <div class="modal-header">
+
           <h3 class="modal-title">Edit Your Profile</h3>
+
           <button class="modal-close-btn" id="closeEditProfileModal" aria-label="Close modal">&times;</button>
+
         </div>
+
         <form id="editProfileForm">
+
           <div class="form-group">
+
             <label for="editProfileNameInput">Display Name</label>
+
             <input type="text" id="editProfileNameInput" required autocomplete="name">
+            <div class="ai-privacy-setting-card" id="modalAiPrivacyCard">
+              <div class="ai-privacy-setting-header">
+                <label class="ai-privacy-setting-title" for="modalPersonalizedAiToggle">Personalized AI assistance</label>
+                <label class="waylo-switch" title="Toggle Personalized AI assistance">
+                  <input type="checkbox" id="modalPersonalizedAiToggle" role="switch" aria-checked="false" aria-describedby="modalPersonalizedAiDesc modalPersonalizedAiNote">
+                  <span class="waylo-switch-slider"></span>
+                </label>
+              </div>
+              <p class="ai-privacy-setting-desc" id="modalPersonalizedAiDesc">Allow Waylo to use relevant dashboard activity to personalize AI responses. Relevant information will be shared with Google Gemini when needed.</p>
+              <p class="ai-privacy-setting-note" id="modalPersonalizedAiNote">Disabled by default. Turning this off stops future sharing immediately, though it does not undo previous API requests.</p>
+            </div>
+
+          </div>
+
+          <div class="modal-actions">
+
+            <button type="button" class="btn btn-secondary" id="cancelEditProfileBtn">Cancel</button>
+
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+
+          </div>
+
+        </form>
+
+      </div>
+
+    </div>
+
+
+
+    <!-- Avatar Crop & Reposition Modal -->
+    <div class="modal-backdrop" id="avatarCropModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="avatarCropModalTitle">
+      <div class="modal-card modal-card-avatar-crop">
+        <div class="modal-header">
+          <h3 class="modal-title" id="avatarCropModalTitle">Adjust Profile Picture</h3>
+          <button type="button" class="modal-close-btn" id="closeAvatarCropModalBtn" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="avatar-crop-body">
+          <div class="avatar-crop-stage-container" id="avatarCropStageContainer">
+            <div class="avatar-crop-viewport" id="avatarCropViewport">
+              <img id="avatarCropImage" src="" alt="Avatar to adjust" draggable="false">
+              <div class="avatar-crop-mask-circle" aria-hidden="true"></div>
+            </div>
+          </div>
+          <p class="avatar-crop-instruction">Drag to reposition &bull; Slider to zoom</p>
+          <div class="avatar-crop-controls">
+            <span class="crop-zoom-label" title="Zoom out"><i data-lucide="zoom-out"></i></span>
+            <input type="range" id="avatarZoomSlider" min="1" max="3" step="0.02" value="1" aria-label="Zoom avatar picture">
+            <span class="crop-zoom-label" title="Zoom in"><i data-lucide="zoom-in"></i></span>
           </div>
           <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" id="cancelEditProfileBtn">Cancel</button>
-            <button type="submit" class="btn btn-primary">Save Changes</button>
+            <button type="button" class="btn btn-secondary" id="cancelAvatarCropBtn">Cancel</button>
+            <button type="button" class="btn btn-primary" id="saveAvatarCropBtn">
+              <i data-lucide="check"></i>
+              <span>Save Picture</span>
+            </button>
           </div>
-        </form>
+        </div>
       </div>
     </div>
 
     <!-- Create Journey Modal -->
-    <div class="modal-backdrop" id="createJourneyModal" aria-hidden="true" role="dialog" aria-modal="true">
-      <div class="modal-card">
+    <div class="modal-backdrop" id="createJourneyModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="createJourneyModalTitle">
+      <div class="modal-card create-journey-modal-card">
         <div class="modal-header">
-          <h3 class="modal-title">Start a New Journey</h3>
+          <div class="modal-title-group">
+            <h3 class="modal-title" id="createJourneyModalTitle">Create New Journey</h3>
+            <p class="modal-subtitle-note">Build your expedition step by step.</p>
+          </div>
           <button class="modal-close-btn" id="closeCreateJourneyModal" aria-label="Close modal">&times;</button>
         </div>
-        <form id="createJourneyForm">
+        <form id="createJourneyForm" class="create-journey-modal-form">
           <div class="form-group">
-            <label for="newJourneyTitleInput">Journey Title</label>
-            <input type="text" id="newJourneyTitleInput" placeholder="e.g. Peak Expedition" required>
+            <label for="newJourneyTitleInput" class="modal-field-label">Journey Name</label>
+            <input type="text" id="newJourneyTitleInput" class="modal-field-input" placeholder="e.g. Software Engineering Revision" required autocomplete="off">
           </div>
           <div class="form-group">
-            <label for="newJourneyFirstStepInput">First Step</label>
-            <input type="text" id="newJourneyFirstStepInput" placeholder="e.g. Review requirements">
+            <div class="journey-steps-header-row">
+              <label class="modal-field-label" style="margin-bottom: 0;">Journey Steps</label>
+              <span class="journey-steps-count-badge" id="createJourneyStepCount">1 step</span>
+            </div>
+            <div class="create-journey-steps-container" id="createJourneyStepsList">
+              <!-- Dynamically populated step rows -->
+            </div>
+            <button type="button" class="create-journey-add-step-btn" id="createJourneyAddStepBtn">
+              <i data-lucide="plus"></i>
+              <span>Add another step</span>
+            </button>
           </div>
           <div class="modal-actions">
-            <button type="submit" class="btn btn-primary">Create Journey</button>
+            <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelCreateJourneyBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary modal-btn-primary" id="confirmCreateJourneySaveBtn">Create Journey</button>
           </div>
         </form>
       </div>
     </div>
 
+
+
+    <!-- AI Journey Preview / Confirmation Modal -->
+
+    <div class="modal-backdrop" id="aiJourneyPreviewModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="aiJourneyPreviewModalTitle">
+
+      <div class="modal-card ai-journey-preview-card">
+
+        <div class="modal-header ai-journey-preview-header">
+
+          <div class="modal-title-group ai-journey-title-group">
+
+            <h3 class="modal-title ai-journey-modal-title" id="aiJourneyPreviewModalTitle">Create Your Journey</h3>
+
+            <span class="ai-preview-badge">✨ AI Generated</span>
+
+          </div>
+
+          <button class="modal-close-btn" id="closeAiJourneyPreviewModal" aria-label="Close modal">&times;</button>
+
+        </div>
+
+        <form id="aiJourneyPreviewForm" class="ai-journey-preview-form">
+
+          <div class="ai-journey-preview-body">
+
+            <div class="form-group ai-journey-field-group">
+
+              <label for="aiJourneyPreviewTitle" class="ai-journey-field-label">Journey name</label>
+
+              <input type="text" id="aiJourneyPreviewTitle" class="ai-journey-name-input" required placeholder="Journey title" autocomplete="off">
+
+            </div>
+
+            <div class="form-group ai-journey-steps-group">
+
+              <div class="ai-journey-steps-header">
+
+                <label class="ai-journey-field-label" style="margin-bottom: 0;">Journey steps</label>
+
+                <span class="ai-journey-count-badge" id="aiJourneyPreviewStepCount">0</span>
+
+              </div>
+
+              <p class="modal-subtitle-note">Edit your steps before starting your adventure.</p>
+
+              <div class="ai-preview-steps-container" id="aiJourneyPreviewStepsList">
+
+                <!-- Rendered dynamically -->
+
+              </div>
+
+              <button type="button" class="ai-preview-add-step-btn" id="aiJourneyPreviewAddStepBtn">
+
+                <i data-lucide="plus"></i>
+
+                <span>Add another step</span>
+
+              </button>
+
+            </div>
+
+          </div>
+
+          <div class="modal-actions ai-journey-preview-actions">
+
+            <button type="button" class="btn btn-secondary ai-journey-cancel-btn" id="cancelAiJourneyPreviewBtn">Cancel</button>
+
+            <button type="submit" class="btn btn-primary ai-journey-submit-btn" id="confirmAiJourneySaveBtn">Create Journey</button>
+
+          </div>
+
+        </form>
+
+      </div>
+
+    </div>
+
+
+
+    <!-- AI Habit Preview / Confirmation Modal -->
+
+    <div class="modal-backdrop" id="aiHabitPreviewModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="aiHabitPreviewModalTitle">
+
+      <div class="modal-card ai-habit-preview-card">
+
+        <div class="modal-header ai-habit-preview-header">
+
+          <div class="modal-title-group ai-habit-title-group">
+
+            <h3 class="modal-title ai-habit-modal-title" id="aiHabitPreviewModalTitle">Create Your Habits</h3>
+
+            <span class="ai-preview-badge">✨ AI Generated</span>
+
+          </div>
+
+          <button class="modal-close-btn" id="closeAiHabitPreviewModal" aria-label="Close modal">&times;</button>
+
+        </div>
+
+        <form id="aiHabitPreviewForm" class="ai-habit-preview-form">
+
+          <div class="ai-habit-preview-body">
+
+            <div class="form-group ai-habit-steps-group">
+
+              <div class="ai-habit-steps-header">
+
+                <label class="ai-habit-field-label" style="margin-bottom: 0;">Habit suggestions</label>
+
+                <span class="ai-journey-count-badge" id="aiHabitPreviewCount">0</span>
+
+              </div>
+
+              <p class="modal-subtitle-note">Edit names, categories, or schedules before adding to your routine.</p>
+
+              <div class="ai-preview-habits-container" id="aiHabitPreviewList">
+
+                <!-- Rendered dynamically -->
+
+              </div>
+
+              <button type="button" class="ai-preview-add-step-btn" id="aiHabitPreviewAddBtn">
+
+                <i data-lucide="plus"></i>
+
+                <span>Add another habit</span>
+
+              </button>
+
+            </div>
+
+          </div>
+
+          <div class="modal-actions ai-habit-preview-actions">
+
+            <button type="button" class="btn btn-secondary ai-habit-cancel-btn" id="cancelAiHabitPreviewBtn">Cancel</button>
+
+            <button type="submit" class="btn btn-primary ai-habit-submit-btn" id="confirmAiHabitSaveBtn">Add to Habits</button>
+
+          </div>
+
+        </form>
+
+      </div>
+
+    </div>
+
+
+
     <!-- Rename Journey Modal -->
-    <div class="modal-backdrop" id="renameJourneyModal" aria-hidden="true" role="dialog" aria-modal="true">
-      <div class="modal-card">
+    <div class="modal-backdrop" id="renameJourneyModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="renameJourneyModalTitle">
+      <div class="modal-card rename-journey-modal-card">
         <div class="modal-header">
-          <h3 class="modal-title">Rename Journey</h3>
+          <h3 class="modal-title" id="renameJourneyModalTitle">Rename Journey</h3>
           <button class="modal-close-btn" id="closeRenameJourneyModal" aria-label="Close modal">&times;</button>
         </div>
-        <form id="renameJourneyForm">
+        <form id="renameJourneyForm" class="rename-journey-form">
           <input type="hidden" id="renameJourneyId">
           <div class="form-group">
-            <label for="renameJourneyInput">Title</label>
-            <input type="text" id="renameJourneyInput" required>
+            <label for="renameJourneyInput" class="modal-field-label">Journey Name</label>
+            <input type="text" id="renameJourneyInput" class="modal-field-input" placeholder="e.g. Software Engineering Revision" required autocomplete="off">
           </div>
           <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" id="cancelRenameJourneyBtn">Cancel</button>
-            <button type="submit" class="btn btn-primary">Rename</button>
+            <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelRenameJourneyBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary modal-btn-primary" id="confirmRenameJourneyBtn">Rename</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Add Task Modal -->
+    <div class="modal-backdrop" id="addTaskModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="addTaskModalTitle">
+      <div class="modal-card task-editor-modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title" id="addTaskModalTitle">Add New Task</h3>
+          <button class="modal-close-btn" id="closeAddTaskModal" aria-label="Close modal">&times;</button>
+        </div>
+        <form id="addTaskForm" class="task-modal-form">
+          <div class="form-group">
+            <label for="addTaskInput" class="modal-field-label">Task Description</label>
+            <input type="text" id="addTaskInput" class="modal-field-input" placeholder="e.g. Revise Software Engineering" required autocomplete="off">
+          </div>
+          <div class="form-row">
+            <div class="form-group task-dropdown-col">
+              <label for="addTaskCategoryBtn" class="modal-field-label">Category</label>
+              <div class="custom-task-dropdown" id="addTaskCategoryWrap">
+                <button type="button" class="task-dropdown-trigger" id="addTaskCategoryBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="addTaskCategoryMenu" aria-label="Select task category">
+                  <span class="task-trigger-content">
+                    <span class="task-trigger-icon cat-learning-theme"><i data-lucide="book-open"></i></span>
+                    <span class="task-trigger-label">Learning</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="task-trigger-chevron"></i>
+                </button>
+                <div class="task-dropdown-menu" id="addTaskCategoryMenu" role="listbox" aria-label="Task Categories" hidden>
+                  <div class="task-options-list" id="addTaskCategoryOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="addTaskCategory" aria-label="Category" class="hidden-accessible-select" tabindex="-1">
+                  <option value="learning">Learning</option>
+                  <option value="coding">Coding</option>
+                  <option value="work">Work</option>
+                  <option value="personal">Personal</option>
+                  <option value="health">Health</option>
+                  <option value="fitness">Fitness</option>
+                  <option value="reading">Reading</option>
+                  <option value="planning">Planning</option>
+                  <option value="creativity">Creativity</option>
+                  <option value="finance">Finance</option>
+                  <option value="wellness">Wellness</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group task-dropdown-col">
+              <label for="addTaskPriorityBtn" class="modal-field-label">Priority</label>
+              <div class="custom-task-dropdown" id="addTaskPriorityWrap">
+                <button type="button" class="task-dropdown-trigger" id="addTaskPriorityBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="addTaskPriorityMenu" aria-label="Select task priority">
+                  <span class="task-trigger-content">
+                    <span class="task-priority-dot-wrap">
+                      <span class="priority-dot priority-dot-medium" aria-hidden="true"></span>
+                    </span>
+                    <span class="task-trigger-label">Medium</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="task-trigger-chevron"></i>
+                </button>
+                <div class="task-dropdown-menu" id="addTaskPriorityMenu" role="listbox" aria-label="Task Priorities" hidden>
+                  <div class="task-options-list" id="addTaskPriorityOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="addTaskPriority" aria-label="Priority" class="hidden-accessible-select" tabindex="-1">
+                  <option value="low">Low</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="addTaskTime" class="modal-field-label">Time / Duration <span class="optional-hint">(optional)</span></label>
+              <input type="text" id="addTaskTime" class="modal-field-input" placeholder="e.g. 30m, 2:00 PM">
+            </div>
+            <div class="form-group task-dropdown-col">
+              <label for="addTaskDeadlineBtn" class="modal-field-label">Deadline <span class="optional-hint">(optional)</span></label>
+              <div class="custom-datepicker-wrap" id="addTaskDatePickerWrap">
+                <button type="button" class="datepicker-trigger-btn" id="addTaskDeadlineBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="addTaskDatePickerPopover" aria-label="Select deadline date">
+                  <span class="datepicker-trigger-content">
+                    <span class="datepicker-trigger-icon-wrap">
+                      <i data-lucide="calendar" class="datepicker-trigger-icon"></i>
+                    </span>
+                    <span class="datepicker-trigger-label" id="addTaskDeadlineDisplay">Select deadline...</span>
+                  </span>
+                  <span class="datepicker-trigger-actions">
+                    <span class="datepicker-inline-clear" id="addTaskDeadlineClear" title="Clear deadline" aria-label="Clear deadline" hidden tabindex="-1">&times;</span>
+                    <i data-lucide="chevron-down" class="datepicker-trigger-chevron"></i>
+                  </span>
+                </button>
+                <div class="datepicker-popover" id="addTaskDatePickerPopover" role="dialog" aria-modal="false" aria-label="Deadline date picker" hidden>
+                  <!-- Populated dynamically -->
+                </div>
+                <input type="hidden" id="addTaskDeadline" value="">
+              </div>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelAddTaskBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary modal-btn-primary" id="confirmAddTaskBtn">Add Task</button>
           </div>
         </form>
       </div>
     </div>
 
     <!-- Edit Task Modal -->
-    <div class="modal-backdrop" id="editTaskModal" aria-hidden="true" role="dialog" aria-modal="true">
-      <div class="modal-card">
+    <div class="modal-backdrop" id="editTaskModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="editTaskModalTitle">
+      <div class="modal-card task-editor-modal-card">
         <div class="modal-header">
-          <h3 class="modal-title">Edit Task</h3>
+          <h3 class="modal-title" id="editTaskModalTitle">Edit Task</h3>
           <button class="modal-close-btn" id="closeEditTaskModal" aria-label="Close modal">&times;</button>
         </div>
-        <form id="editTaskForm">
+        <form id="editTaskForm" class="task-modal-form">
           <input type="hidden" id="editTaskId">
           <div class="form-group">
-            <label for="editTaskInput">Task Description</label>
-            <input type="text" id="editTaskInput" required>
+            <label for="editTaskInput" class="modal-field-label">Task Description</label>
+            <input type="text" id="editTaskInput" class="modal-field-input" required autocomplete="off">
+          </div>
+          <div class="form-row">
+            <div class="form-group task-dropdown-col">
+              <label for="editTaskCategoryBtn" class="modal-field-label">Category</label>
+              <div class="custom-task-dropdown" id="editTaskCategoryWrap">
+                <button type="button" class="task-dropdown-trigger" id="editTaskCategoryBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="editTaskCategoryMenu" aria-label="Select task category">
+                  <span class="task-trigger-content">
+                    <span class="task-trigger-icon cat-learning-theme"><i data-lucide="book-open"></i></span>
+                    <span class="task-trigger-label">Learning</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="task-trigger-chevron"></i>
+                </button>
+                <div class="task-dropdown-menu" id="editTaskCategoryMenu" role="listbox" aria-label="Task Categories" hidden>
+                  <div class="task-options-list" id="editTaskCategoryOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="editTaskCategory" aria-label="Category" class="hidden-accessible-select" tabindex="-1">
+                  <option value="learning">Learning</option>
+                  <option value="coding">Coding</option>
+                  <option value="work">Work</option>
+                  <option value="personal">Personal</option>
+                  <option value="health">Health</option>
+                  <option value="fitness">Fitness</option>
+                  <option value="reading">Reading</option>
+                  <option value="planning">Planning</option>
+                  <option value="creativity">Creativity</option>
+                  <option value="finance">Finance</option>
+                  <option value="wellness">Wellness</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group task-dropdown-col">
+              <label for="editTaskPriorityBtn" class="modal-field-label">Priority</label>
+              <div class="custom-task-dropdown" id="editTaskPriorityWrap">
+                <button type="button" class="task-dropdown-trigger" id="editTaskPriorityBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="editTaskPriorityMenu" aria-label="Select task priority">
+                  <span class="task-trigger-content">
+                    <span class="task-priority-dot-wrap">
+                      <span class="priority-dot priority-dot-medium" aria-hidden="true"></span>
+                    </span>
+                    <span class="task-trigger-label">Medium</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="task-trigger-chevron"></i>
+                </button>
+                <div class="task-dropdown-menu" id="editTaskPriorityMenu" role="listbox" aria-label="Task Priorities" hidden>
+                  <div class="task-options-list" id="editTaskPriorityOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="editTaskPriority" aria-label="Priority" class="hidden-accessible-select" tabindex="-1">
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+            </div>
           </div>
           <div class="form-row">
             <div class="form-group">
-              <label for="editTaskCategory">Category</label>
-              <select id="editTaskCategory">
-                <option value="work">Work</option>
-                <option value="personal">Personal</option>
-                <option value="health">Health</option>
-                <option value="learning">Learning</option>
-              </select>
+              <label for="editTaskTime" class="modal-field-label">Time / Duration <span class="optional-hint">(optional)</span></label>
+              <input type="text" id="editTaskTime" class="modal-field-input" placeholder="e.g. 30m">
             </div>
-            <div class="form-group">
-              <label for="editTaskPriority">Priority</label>
-              <select id="editTaskPriority">
-                <option value="high">High</option>
-                <option value="med">Medium</option>
-                <option value="low">Low</option>
-              </select>
+            <div class="form-group task-dropdown-col">
+              <label for="editTaskDeadlineBtn" class="modal-field-label">Deadline <span class="optional-hint">(optional)</span></label>
+              <div class="custom-datepicker-wrap" id="editTaskDatePickerWrap">
+                <button type="button" class="datepicker-trigger-btn" id="editTaskDeadlineBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="editTaskDatePickerPopover" aria-label="Select deadline date">
+                  <span class="datepicker-trigger-content">
+                    <span class="datepicker-trigger-icon-wrap">
+                      <i data-lucide="calendar" class="datepicker-trigger-icon"></i>
+                    </span>
+                    <span class="datepicker-trigger-label" id="editTaskDeadlineDisplay">Select deadline...</span>
+                  </span>
+                  <span class="datepicker-trigger-actions">
+                    <span class="datepicker-inline-clear" id="editTaskDeadlineClear" title="Clear deadline" aria-label="Clear deadline" hidden tabindex="-1">&times;</span>
+                    <i data-lucide="chevron-down" class="datepicker-trigger-chevron"></i>
+                  </span>
+                </button>
+                <div class="datepicker-popover" id="editTaskDatePickerPopover" role="dialog" aria-modal="false" aria-label="Deadline date picker" hidden>
+                  <!-- Populated dynamically -->
+                </div>
+                <input type="hidden" id="editTaskDeadline" value="">
+              </div>
             </div>
-          </div>
-          <div class="form-group">
-            <label for="editTaskTime">Time / Duration</label>
-            <input type="text" id="editTaskTime" placeholder="e.g. 30m">
           </div>
           <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" id="cancelEditTaskBtn">Cancel</button>
-            <button type="submit" class="btn btn-primary">Save Changes</button>
+            <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelEditTaskBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary modal-btn-primary" id="confirmEditTaskBtn">Save Changes</button>
           </div>
         </form>
       </div>
     </div>
+
+
 
     <!-- Habit Modal -->
+
     <div class="modal-backdrop" id="habitModal" aria-hidden="true" role="dialog" aria-modal="true">
-      <div class="modal-card">
+
+      <div class="modal-card habit-modal-card">
+
         <div class="modal-header">
+
           <h3 class="modal-title" id="habitModalTitle">Add Habit</h3>
+
           <button class="modal-close-btn" id="closeHabitModal" aria-label="Close modal">&times;</button>
+
         </div>
+
         <form id="habitModalForm">
+
           <input type="hidden" id="modalHabitId">
+
           <div class="form-group">
-            <label for="modalHabitName">Habit Name</label>
-            <input type="text" id="modalHabitName" placeholder="e.g. Read 15 pages" required>
+
+            <label for="modalHabitName" class="modal-field-label">Habit Name</label>
+
+            <input type="text" id="modalHabitName" class="modal-field-input" placeholder="e.g. Read 15 pages" required>
+
           </div>
+
           <div class="form-row">
-            <div class="form-group">
-              <label for="modalHabitCategory">Category</label>
-              <select id="modalHabitCategory">
-                <option value="wellness">Wellness</option>
-                <option value="focus">Focus</option>
-                <option value="health">Health</option>
-                <option value="learning">Learning</option>
-              </select>
+
+            <div class="form-group task-dropdown-col">
+
+              <label for="modalHabitCategoryBtn" class="modal-field-label">Category</label>
+
+              <div class="custom-category-dropdown modal-category-dropdown" id="modalHabitDropdownWrap">
+                <button type="button" class="category-dropdown-trigger" id="modalHabitCategoryBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="modalHabitCategoryMenu" aria-label="Select habit category">
+                  <span class="category-trigger-content">
+                    <span class="category-trigger-icon cat-wellness-theme"><i data-lucide="sparkles"></i></span>
+                    <span class="category-trigger-label">Wellness</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="category-trigger-chevron"></i>
+                </button>
+                <div class="category-dropdown-menu" id="modalHabitCategoryMenu" role="listbox" aria-label="Habit Categories" hidden>
+                  <div class="category-search-box">
+                    <i data-lucide="search" class="category-search-icon"></i>
+                    <input type="text" class="category-search-input" id="modalHabitCategorySearch" placeholder="Search categories..." aria-label="Search habit categories" autocomplete="off" spellcheck="false">
+                    <button type="button" class="category-search-clear" id="modalHabitCategoryClear" aria-label="Clear category search" hidden>&times;</button>
+                  </div>
+                  <div class="category-options-list" id="modalHabitCategoryOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="modalHabitCategory" aria-label="Habit Category" class="hidden-accessible-select" tabindex="-1">
+                  <option value="wellness">Wellness</option>
+                  <option value="focus">Focus</option>
+                  <option value="health">Health</option>
+                  <option value="learning">Learning</option>
+                  <option value="fitness">Fitness</option>
+                  <option value="productivity">Productivity</option>
+                  <option value="sleep">Sleep</option>
+                  <option value="finance">Finance</option>
+                  <option value="creativity">Creativity</option>
+                  <option value="social">Social</option>
+                  <option value="digital-balance">Digital Balance</option>
+                  <option value="personal-growth">Personal Growth</option>
+                </select>
+              </div>
+
             </div>
-            <div class="form-group">
-              <label for="modalHabitFrequency">Frequency</label>
-              <select id="modalHabitFrequency">
-                <option value="daily">Every Day</option>
-                <option value="weekdays">Weekdays</option>
-                <option value="weekends">Weekends</option>
-              </select>
+
+            <div class="form-group task-dropdown-col">
+
+              <label for="modalHabitFrequencyBtn" class="modal-field-label">Frequency</label>
+
+              <div class="custom-task-dropdown" id="modalHabitFrequencyWrap">
+                <button type="button" class="task-dropdown-trigger" id="modalHabitFrequencyBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="modalHabitFrequencyMenu" aria-label="Select habit frequency">
+                  <span class="task-trigger-content">
+                    <span class="task-trigger-icon cat-wellness-theme"><i data-lucide="calendar"></i></span>
+                    <span class="task-trigger-label">Every Day</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="task-trigger-chevron"></i>
+                </button>
+                <div class="task-dropdown-menu" id="modalHabitFrequencyMenu" role="listbox" aria-label="Habit Frequency" hidden>
+                  <div class="task-options-list" id="modalHabitFrequencyOptions" tabindex="-1">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+                <select id="modalHabitFrequency" aria-label="Habit Frequency" class="hidden-accessible-select" tabindex="-1">
+                  <option value="daily" selected>Every Day</option>
+                  <option value="weekdays">Weekdays</option>
+                  <option value="weekends">Weekends</option>
+                </select>
+              </div>
+
             </div>
+
           </div>
+
           <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" id="cancelHabitModalBtn">Cancel</button>
-            <button type="submit" class="btn btn-primary">Save Habit</button>
+
+            <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelHabitModalBtn">Cancel</button>
+
+            <button type="submit" class="btn btn-primary modal-btn-primary" id="saveHabitModalBtn">Save Habit</button>
+
           </div>
+
         </form>
+
       </div>
+
     </div>
+
+
 
     <!-- Expandable Waylo AI Chat Modal -->
+
     <div class="modal-backdrop" id="aiChatModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="aiChatModalTitle">
+
       <div class="modal-card ai-chat-card">
+
         <div class="modal-header ai-modal-header">
+
           <div class="card-title-group">
+
+            <button type="button" class="ai-sidebar-toggle-btn" id="toggleAiSidebarBtn" title="Toggle My Chats" aria-label="Toggle My Chats">
+
+              <i data-lucide="panel-left"></i>
+
+            </button>
+
             <h3 id="aiChatModalTitle" class="modal-title">Waylo AI Assistant</h3>
-            <span class="ai-demo-badge" title="Demo Mode">
-              <i data-lucide="zap"></i> Demo Mode
-            </span>
+
+            <span class="ai-current-chat-title-badge" id="aiCurrentChatTitleBadge" title="Current chat"></span>
+
           </div>
+
           <div class="ai-modal-header-actions">
-            <button class="card-action-btn" id="clearAiChatModalBtn" title="Reset chat history" aria-label="Reset chat">
+
+            <button class="card-action-btn" id="clearAiChatModalBtn" title="Clear current chat" aria-label="Clear current chat">
+
               <i data-lucide="rotate-ccw"></i>
+
             </button>
+
             <button class="card-action-btn no-rotate" id="minimizeAiChatModal" title="Minimize chat to card" aria-label="Minimize chat">
+
               <i data-lucide="minimize-2"></i>
+
             </button>
+
             <button class="modal-close-btn" id="closeAiChatModal" aria-label="Close modal" title="Close (Esc)">&times;</button>
+
           </div>
+
         </div>
 
-        <div class="ai-prompt-chips" id="modalAiChips">
-          <button type="button" class="ai-chip" data-template="Break down my goal: ">🎯 Break Down a Goal</button>
-          <button type="button" class="ai-chip" data-template="Suggest habits to build daily focus">🌿 Suggest Habits</button>
+
+
+        <div class="ai-modal-body-layout" id="aiModalBodyLayout">
+
+          <!-- Collapsible Left Sidebar: My Chats -->
+
+          <aside class="ai-chats-sidebar" id="aiChatsSidebar" aria-label="My Chats history">
+
+            <div class="ai-chats-sidebar-top">
+
+              <div class="ai-chats-sidebar-header">
+
+                <div class="ai-chats-sidebar-title-wrap">
+
+                  <span class="ai-chats-sidebar-title">My Chats</span>
+
+                  <span class="ai-chats-count-badge" id="aiChatsCountBadge">0</span>
+
+                </div>
+
+                <button type="button" class="btn-new-chat" id="aiNewChatBtn" title="Start a New Chat" aria-label="Start a New Chat">
+
+                  <i data-lucide="plus"></i>
+
+                  <span>New Chat</span>
+
+                </button>
+
+              </div>
+
+              <div class="ai-chats-search-box">
+
+                <i data-lucide="search" class="ai-chats-search-icon" aria-hidden="true"></i>
+
+                <input type="text" class="ai-chats-search-input" id="aiChatsSearchInput" placeholder="Search chats..." autocomplete="off">
+
+                <button type="button" class="ai-chats-search-clear" id="aiChatsSearchClearBtn" style="display: none;" title="Clear search" aria-label="Clear search">&times;</button>
+
+              </div>
+
+            </div>
+
+
+
+            <div class="ai-chats-list" id="aiChatsList" role="list" aria-label="Previous conversations">
+
+              <!-- Rendered dynamically -->
+
+            </div>
+
+          </aside>
+
+
+
+          <!-- Right Main Area: Active Chat Conversation -->
+
+          <div class="ai-chat-main-area">
+
+            <div class="ai-prompt-chips" id="modalAiChips">
+
+              <button type="button" class="ai-chip" data-template="Break down my goal: ">🎯 Break Down a Goal</button>
+
+              <button type="button" class="ai-chip" data-template="Suggest habits to build daily focus">🌿 Suggest Habits</button>
+
+            </div>
+
+
+
+            <div class="ai-chat-messages" id="aiChatMessages" aria-label="Expanded AI message history">
+
+              <!-- Synchronized with AI chat state -->
+
+            </div>
+
+
+
+            <form class="ai-chat-input-form" id="aiChatForm">
+
+              <textarea id="aiChatInput" class="ai-chat-textarea" rows="1" placeholder="What are you working on today?" autocomplete="off" aria-label="Message Waylo AI"></textarea>
+
+              <button type="submit" class="ai-send-btn" aria-label="Send message to AI">
+
+                <i data-lucide="send"></i>
+
+              </button>
+
+            </form>
+
+          </div>
+
         </div>
 
-        <div class="ai-chat-messages" id="aiChatMessages" aria-label="Expanded AI message history">
-          <!-- Synchronized with AI chat state -->
-        </div>
-
-        <form class="ai-chat-input-form" id="aiChatForm">
-          <input type="text" id="aiChatInput" placeholder="What are you working on today?" autocomplete="off">
-          <button type="submit" class="ai-send-btn" aria-label="Send message to AI">
-            <i data-lucide="send"></i>
-          </button>
-        </form>
       </div>
+
     </div>
+
+
 
     <!-- Mindful Breathing Modal -->
+
     <div class="modal-backdrop" id="breatheModal" aria-hidden="true" role="dialog" aria-modal="true">
+
       <div class="modal-card breathe-modal-card">
+
         <div class="modal-header">
+
           <h3 class="modal-title">Mindful Breathing</h3>
+
           <button class="modal-close-btn" id="closeBreatheModal" aria-label="Close modal">&times;</button>
+
         </div>
+
         <div class="breathe-circle-container">
+
           <div class="breathe-circle breathe-visual" id="breatheVisual"></div>
+
         </div>
+
         <p class="breathe-instruction" id="breatheInstruction">Inhale gently...</p>
+
         <div class="breathe-controls">
+
           <button type="button" class="btn btn-primary btn-sm" id="breatheToggleBtn">Pause</button>
+
           <button type="button" class="btn btn-secondary btn-sm" id="breatheCloseBtn">Close</button>
+
         </div>
+
       </div>
+
     </div>
 
+
+
     <!-- Milestone Popover Modal -->
+
     <div class="modal-backdrop" id="milestoneModal" aria-hidden="true" role="dialog" aria-modal="true">
+
       <div class="modal-card">
+
         <div class="modal-header">
+
           <h3 class="modal-title" id="milestoneTitle">Checkpoint Reached!</h3>
+
           <button class="modal-close-btn" id="closeMilestoneModal" aria-label="Close">&times;</button>
+
         </div>
+
         <p id="milestoneDescription">Great job reaching this stage of your journey.</p>
+
         <span class="milestone-status-tag" id="milestoneStatusText">Completed</span>
+
         <div class="modal-actions">
+
           <button type="button" class="btn btn-primary" id="milestoneActionBtn">Continue</button>
+
         </div>
+
       </div>
+
     </div>
+
+
 
     <!-- Search Modal / Command Palette -->
     <div class="modal-backdrop" id="searchModal" aria-hidden="true" role="dialog" aria-modal="true">
       <div class="modal-card search-modal-card">
         <div class="search-input-wrap">
-          <i data-lucide="search"></i>
-          <input type="text" id="searchModalInput" placeholder="Search tasks, habits, journeys, commands..." autocomplete="off">
+          <i data-lucide="search" class="search-modal-icon"></i>
+          <input type="text" id="searchModalInput" placeholder="Search tasks, journeys, habits..." autocomplete="off" spellcheck="false">
+          <button type="button" class="search-clear-btn" id="searchClearBtn" aria-label="Clear search" title="Clear search" style="display: none;">
+            <i data-lucide="x"></i>
+          </button>
+          <kbd class="kbd-shortcut search-kbd-hint" id="searchEscHint" title="Press Escape to close">ESC</kbd>
         </div>
-        <div class="search-results-list" id="searchResultsList"></div>
+        <div class="search-results-list" id="searchResultsList" role="listbox"></div>
+      </div>
+    </div>
+
+
+
+    <!-- Daily Activity Modal -->
+    <div class="modal-backdrop" id="dailyActivityModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="dailyActivityModalTitle">
+      <div class="modal-card daily-activity-modal-card">
+        <div class="modal-header">
+          <div class="daily-activity-header-info">
+            <h3 class="modal-title" id="dailyActivityModalTitle">Daily Activity</h3>
+            <div class="daily-activity-date-row">
+              <span class="daily-activity-date" id="dailyActivityDateText">Today</span>
+              <span class="detail-today-pill" id="dailyActivityTodayBadge">Today</span>
+            </div>
+          </div>
+          <button type="button" class="modal-close-btn" id="closeDailyActivityModal" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="daily-activity-summary-strip" id="dailyActivitySummaryStrip">
+          <div class="daily-summary-pill">
+            <span class="daily-summary-val" id="dailyActivityTaskCount">0</span>
+            <span class="daily-summary-lbl">Tasks Completed</span>
+          </div>
+          <div class="daily-summary-pill">
+            <span class="daily-summary-val" id="dailyActivityFocusTime">0m</span>
+            <span class="daily-summary-lbl">Deep Focus</span>
+          </div>
+          <div class="daily-summary-pill">
+            <span class="daily-summary-val" id="dailyActivityHabitCount">0</span>
+            <span class="daily-summary-lbl">Habits Kept</span>
+          </div>
+        </div>
+
+        <div class="daily-activity-body" id="dailyActivityBody">
+          <!-- Dynamically populated by script.js -->
+        </div>
+
+        <div class="modal-actions daily-activity-footer">
+          <button type="button" class="btn btn-secondary modal-btn-secondary" id="closeDailyActivityBtn">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Unsaved Pending Writes Logout Confirmation Modal -->
+    <div class="modal-backdrop" id="pendingLogoutModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pendingLogoutModalTitle" aria-describedby="pendingLogoutModalDesc">
+      <div class="modal-card pending-logout-modal-card">
+        <div class="modal-header">
+          <div class="pending-logout-header-row">
+            <span class="pending-logout-icon-badge" aria-hidden="true"><i data-lucide="cloud-off"></i></span>
+            <h3 class="modal-title" id="pendingLogoutModalTitle">Unsaved Changes Pending Sync</h3>
+          </div>
+          <button type="button" class="modal-close-btn" id="closePendingLogoutModalBtn" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="pending-logout-body">
+          <p class="pending-logout-desc" id="pendingLogoutModalDesc">Some recorded changes have not finished saving to your cloud account yet.</p>
+          <div class="pending-logout-summary" id="pendingLogoutSummaryChip"></div>
+          <p class="pending-logout-status" id="pendingLogoutStatusMsg" role="status" aria-live="polite" hidden></p>
+          <p class="pending-logout-privacy-note">For shared-device privacy, signing out now will permanently clear unsynchronized local records from this browser unless you sync them first.</p>
+        </div>
+        <div class="modal-actions pending-logout-actions">
+          <button type="button" class="btn btn-primary modal-btn-primary" id="pendingLogoutRetryBtn">Retry sync</button>
+          <button type="button" class="btn btn-secondary modal-btn-secondary" id="pendingLogoutCancelBtn">Cancel logout</button>
+          <button type="button" class="btn btn-danger modal-btn-danger" id="pendingLogoutDiscardBtn">Discard unsaved changes and sign out</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Legacy localStorage Data Import Modal -->
+    <div class="modal-backdrop" id="legacyImportModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="legacyImportModalTitle" aria-describedby="legacyImportWarningBox">
+      <div class="modal-card legacy-import-modal-card">
+        <div class="modal-header">
+          <div class="legacy-import-header-row">
+            <span class="legacy-import-icon-badge" aria-hidden="true"><i data-lucide="archive-restore"></i></span>
+            <h3 class="modal-title" id="legacyImportModalTitle">Import Previous Browser Data</h3>
+          </div>
+          <button type="button" class="modal-close-btn" id="closeLegacyImportModalBtn" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="legacy-import-body">
+          <div class="legacy-import-warning" id="legacyImportWarningBox" role="alert">
+            <i data-lucide="shield-alert"></i>
+            <p>Browser storage data is not tied to an account and may belong to another person who used this browser. Confirm these records are yours before importing. Existing cloud data and privacy settings will not be overwritten.</p>
+          </div>
+          <div class="legacy-import-categories" id="legacyImportCategoriesList">
+            <!-- Populated dynamically with eligible categories and record counts -->
+          </div>
+          <div class="legacy-import-status" id="legacyImportStatusBanner" role="status" aria-live="polite" hidden></div>
+        </div>
+        <div class="modal-actions legacy-import-actions">
+          <button type="button" class="btn btn-secondary modal-btn-secondary" id="cancelLegacyImportBtn">Cancel</button>
+          <button type="button" class="btn btn-secondary modal-btn-secondary" id="retryLegacyImportBtn" hidden>Retry Failed Records</button>
+          <button type="button" class="btn btn-primary modal-btn-primary" id="confirmLegacyImportBtn">Import Selected Data</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Focus Sounds Modal -->
+    <div class="modal-backdrop ambient-sound-modal-backdrop" id="ambientSoundModalBackdrop" aria-hidden="true">
+      <div class="ambient-sound-popover" id="ambientSoundPopover" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="ambientPopoverTitle" style="display: none;">
+        <div class="ambient-popover-header">
+          <h4 id="ambientPopoverTitle">Focus Sounds</h4>
+          <button type="button" class="btn-icon-subtle" id="closeAmbientPopoverBtn" aria-label="Close sound picker" title="Close (Esc)">&times;</button>
+        </div>
+
+        <!-- Category Tabs -->
+        <div class="ambient-category-tabs" role="tablist" aria-label="Sound Categories">
+          <button type="button" class="ambient-cat-tab active" data-cat="nature" role="tab" aria-selected="true">Nature</button>
+          <button type="button" class="ambient-cat-tab" data-cat="cozy" role="tab" aria-selected="false">Cozy</button>
+          <button type="button" class="ambient-cat-tab" data-cat="music" role="tab" aria-selected="false">Music</button>
+        </div>
+
+        <!-- Playback Error Notice -->
+        <div class="ambient-error-msg" id="ambientErrorMsg" style="display: none;" role="alert"></div>
+
+        <!-- Sound Options List -->
+        <div class="ambient-sound-list" id="ambientSoundList" role="listbox" aria-label="Select focus sound">
+          <!-- Nature -->
+          <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="rain" role="option" aria-selected="false">
+            <i data-lucide="cloud-rain" aria-hidden="true"></i>
+            <span>Gentle Rain</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="thunder" role="option" aria-selected="false">
+            <i data-lucide="cloud-lightning" aria-hidden="true"></i>
+            <span>Rain & Thunder</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="forest" role="option" aria-selected="false">
+            <i data-lucide="trees" aria-hidden="true"></i>
+            <span>Forest Ambience</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="waves" role="option" aria-selected="false">
+            <i data-lucide="waves" aria-hidden="true"></i>
+            <span>Ocean Waves</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="nature" data-sound="stream" role="option" aria-selected="false">
+            <i data-lucide="droplet" aria-hidden="true"></i>
+            <span>Flowing Stream</span>
+          </button>
+
+          <!-- Cozy -->
+          <button type="button" class="ambient-sound-btn" data-cat="cozy" data-sound="fireplace" role="option" aria-selected="false" style="display: none;">
+            <i data-lucide="flame" aria-hidden="true"></i>
+            <span>Fireplace</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="cozy" data-sound="coffeeshop" role="option" aria-selected="false" style="display: none;">
+            <i data-lucide="coffee" aria-hidden="true"></i>
+            <span>Coffee Shop</span>
+          </button>
+
+          <!-- Music -->
+          <button type="button" class="ambient-sound-btn" data-cat="music" data-sound="piano" role="option" aria-selected="false" style="display: none;">
+            <i data-lucide="music" aria-hidden="true"></i>
+            <span>Soft Piano</span>
+          </button>
+          <button type="button" class="ambient-sound-btn" data-cat="music" data-sound="ambient" role="option" aria-selected="false" style="display: none;">
+            <i data-lucide="sparkles" aria-hidden="true"></i>
+            <span>Dreamy Ambient</span>
+          </button>
+        </div>
+
+        <!-- Popover Controls / Playback Footer -->
+        <div class="ambient-popover-controls">
+          <div class="ambient-controls-left">
+            <div class="ambient-current-track-info">
+              <i data-lucide="volume-2" class="vol-icon" aria-hidden="true"></i>
+              <span class="ambient-track-title" id="ambientTrackTitle">Gentle Rain</span>
+            </div>
+            <div class="ambient-volume-row">
+              <input type="range" class="ambient-vol-slider" id="ambientVolumeSlider" min="0" max="100" value="65" aria-label="Volume">
+              <span class="ambient-vol-pct" id="ambientVolumePercent">65%</span>
+            </div>
+          </div>
+          <div class="ambient-controls-right">
+            <div class="ambient-status-indicator">
+              <span class="ambient-status-dot" id="ambientStatusDot"></span>
+              <span class="ambient-status-label" id="ambientStatusLabel">Sound Off</span>
+            </div>
+            <div class="ambient-playback-actions">
+              <button type="button" class="btn btn-sm btn-ghost" id="ambientStopBtn" title="Turn Sound Off" aria-label="Turn sound off">Turn Off</button>
+              <button type="button" class="btn btn-sm btn-primary" id="ambientPlayPauseBtn" aria-label="Play or pause sound">
+                <i data-lucide="play" id="ambientPlayIcon"></i>
+                <span id="ambientPlayLabel">Play</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
     <!-- Toast Notification Container -->
+
     <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
   </div>
 
+
+
+  <!-- Supabase JS v2 Client & Waylo Initialization Module -->
+
+  <script src="assets/vendor/supabase.min.js" integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5" crossorigin="anonymous"></script>
+
+  <script src="supabase-client.js"></script>
+
   <script src="script.js"></script>
-<script>if (window.lucide) { lucide.createIcons(); }</script>
+
+  <script src="auth.js"></script>
+
+
+
 </body>
+
 </html>

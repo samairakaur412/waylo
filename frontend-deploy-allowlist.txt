@@ -1,0 +1,29 @@
+# Waylo Production Frontend Static Deployment Allowlist
+# Include ONLY these paths when publishing the static frontend artifact.
+# Explicitly excludes: backend/, supabase/, .env*, *.bak*, *.backup*, *.sqlite3*,
+# scratch/, .git/, dev verification screenshots, and unused legacy images.
+
+index.html
+style.css
+supabase-client.js
+script.js
+auth.js
+assets/vendor/lucide.min.js
+assets/vendor/supabase.min.js
+assets/vendor/LICENSES.txt
+assets/images/explorer.png
+assets/images/explorer-idle.png
+assets/images/island-checkpoint.png
+assets/images/island-finish.png
+assets/images/island-start.png
+assets/images/island-step.png
+assets/images/sky-background.png
+assets/audio/ambient.ogg
+assets/audio/coffeeshop.ogg
+assets/audio/fireplace.ogg
+assets/audio/forest.ogg
+assets/audio/piano.ogg
+assets/audio/rain.ogg
+assets/audio/stream.ogg
+assets/audio/thunder.ogg
+assets/audio/waves.ogg
