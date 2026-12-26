@@ -18,9 +18,9 @@
     publishableKey: 'YOUR_SUPABASE_PUBLISHABLE_KEY'
   };
 
-  // Optional production/non-local API origin (e.g. "https://api.waylo.app" or "/" for same-origin proxy).
+  // Production API origin (e.g. "https://waylo-0rbg.onrender.com" or "/" for same-origin proxy).
   // Can also be supplied via <meta name="waylo-api-base-url" content="..."> or window.__WAYLO_CONFIG__.apiBaseUrl.
-  const WAYLO_DEFAULT_API_BASE_URL = '';
+  const WAYLO_DEFAULT_API_BASE_URL = 'https://waylo-0rbg.onrender.com';
 
   let activeConfig = {
     url: WAYLO_SUPABASE_CONFIG.url,
@@ -63,9 +63,11 @@
     const runtimeCfg = (global.__WAYLO_CONFIG__ && typeof global.__WAYLO_CONFIG__ === 'object')
       ? global.__WAYLO_CONFIG__
       : null;
-    const rawCandidate = (
+    const explicitOverride = (
       (typeof explicitApiBaseUrl === 'string' ? explicitApiBaseUrl : '') ||
-      (runtimeCfg && typeof runtimeCfg.apiBaseUrl === 'string' ? runtimeCfg.apiBaseUrl : '') ||
+      (runtimeCfg && typeof runtimeCfg.apiBaseUrl === 'string' ? runtimeCfg.apiBaseUrl : '')
+    ).trim();
+    const configuredDefault = (
       readMetaContent('waylo-api-base-url') ||
       WAYLO_DEFAULT_API_BASE_URL
     ).trim();
@@ -73,6 +75,14 @@
     const prodContext = isProductionBrowserContext();
     const proto = global.location ? String(global.location.protocol || '').toLowerCase() : '';
     const host = global.location ? String(global.location.hostname || '').toLowerCase() : '';
+
+    // Preserve localhost/127.0.0.1 dev backend unless explicitly overridden at runtime
+    if (!explicitOverride && !prodContext && proto === 'http:' && isLocalDevHost(host)) {
+      const localHost = host === 'localhost' ? 'localhost' : '127.0.0.1';
+      return { ok: true, baseUrl: `http://${localHost}:8000`, source: 'local_dev_default' };
+    }
+
+    const rawCandidate = explicitOverride || configuredDefault;
 
     if (!rawCandidate || /^YOUR_API_BASE_URL$/i.test(rawCandidate)) {
       if (!prodContext && proto === 'http:' && isLocalDevHost(host)) {
