@@ -53401,6 +53401,88 @@ body:not(.waylo-authenticated) .toast-container {
   color: #6E7E94;
 }
 
+.auth-waking-view {
+  padding: 6px 0 2px 0;
+  text-align: center;
+}
+
+.auth-waking-badge {
+  width: 46px;
+  height: 46px;
+  margin: 4px auto 16px auto;
+  border-radius: 999px;
+  background-color: #F4F1FA;
+  border: 1px solid #DCD3F0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6E5AA8;
+}
+
+.auth-waking-spinner {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 2.5px solid rgba(147, 130, 197, 0.28);
+  border-top-color: #9382C5;
+  animation: authWakingSpin 0.85s linear infinite;
+}
+
+.auth-waking-view.is-error .auth-waking-badge {
+  background-color: #FDF2F2;
+  border-color: #EFCBCB;
+  color: #9B2C2C;
+}
+
+.auth-waking-view.is-error .auth-waking-spinner {
+  display: none;
+}
+
+.auth-waking-view.is-error .auth-waking-badge::after {
+  content: "!";
+  font-family: var(--font-heading);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.auth-waking-title {
+  text-align: center;
+}
+
+.auth-waking-desc {
+  margin-bottom: 14px;
+  text-align: center;
+}
+
+.auth-waking-hint {
+  margin: 0 0 14px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background-color: #F4F1FA;
+  border: 1px solid #E5DDF5;
+  color: #524285;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.auth-waking-hint[hidden],
+.auth-retry-btn[hidden] {
+  display: none !important;
+}
+
+@keyframes authWakingSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-waking-spinner {
+    animation-duration: 2s;
+  }
+}
+
 @media (max-width: 480px) {
   .auth-screen {
     padding: 16px 12px;

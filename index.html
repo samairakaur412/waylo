@@ -190,6 +190,19 @@
           <button type="button" class="auth-text-link auth-switch-link" id="authGoLoginFromVerifyBtn">Back to Sign in</button>
         </p>
       </div>
+
+      <!-- View 6: Cold-Start Waking / Connection Retry State -->
+      <div class="auth-view auth-waking-view" id="authViewWaking" data-auth-view="waking" hidden>
+        <div class="auth-waking-badge" id="authWakingBadge" aria-hidden="true">
+          <span class="auth-waking-spinner"></span>
+        </div>
+        <h2 class="auth-title auth-waking-title" id="authWakingTitle">Waking up your workspace...</h2>
+        <p class="auth-subtitle auth-waking-desc" id="authWakingDesc">
+          Connecting to Waylo. This can take a few seconds after inactivity.
+        </p>
+        <p class="auth-waking-hint" id="authWakingHint" role="status" aria-live="polite" hidden></p>
+        <button type="button" class="auth-submit-btn auth-retry-btn" id="authRetryConnectBtn" hidden>Retry connection</button>
+      </div>
     </main>
   </section>
 

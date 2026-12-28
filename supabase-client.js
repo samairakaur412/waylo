@@ -22,6 +22,10 @@
   // Can also be supplied via <meta name="waylo-api-base-url" content="..."> or window.__WAYLO_CONFIG__.apiBaseUrl.
   const WAYLO_DEFAULT_API_BASE_URL = 'https://waylo-0rbg.onrender.com';
 
+  const COLD_START_RETRY_DELAYS_MS = [1500, 3000, 5000, 8000, 12000];
+  const COLD_START_ATTEMPT_TIMEOUT_MS = 20000;
+  const COLD_START_MAX_TOTAL_MS = 70000;
+
   let activeConfig = {
     url: WAYLO_SUPABASE_CONFIG.url,
     publishableKey: WAYLO_SUPABASE_CONFIG.publishableKey
@@ -29,7 +33,39 @@
   let explicitApiBaseUrl = null;
   let supabaseClientInstance = null;
   let lastInitError = null;
-  let backendConfigLoaded = false;
+  let lastInitErrorKind = 'none';
+  let inFlightConfigPromise = null;
+  let inFlightInitPromise = null;
+  const statusListeners = new Set();
+  let currentInitStatus = {
+    phase: 'idle',
+    attempt: 0,
+    maxAttempts: COLD_START_RETRY_DELAYS_MS.length + 1,
+    errorKind: 'none',
+    message: ''
+  };
+
+  function emitInitStatus(patch = {}) {
+    currentInitStatus = Object.assign({}, currentInitStatus, patch);
+    const snapshot = Object.assign({}, currentInitStatus);
+    statusListeners.forEach((cb) => {
+      try {
+        cb(snapshot);
+      } catch (_err) {
+        // Ignore subscriber callback errors
+      }
+    });
+  }
+
+  function onInitStatusChange(cb) {
+    if (typeof cb !== 'function') {
+      return () => {};
+    }
+    statusListeners.add(cb);
+    return () => {
+      statusListeners.delete(cb);
+    };
+  }
 
   function readMetaContent(metaName) {
     try {
@@ -254,6 +290,7 @@
 
     if (isDisallowedSecretKey(nextKey)) {
       lastInitError = 'Refused secret/service_role key in frontend Supabase configuration.';
+      lastInitErrorKind = 'secret_key';
       console.error('[WayloSupabase]', lastInitError);
       return false;
     }
@@ -263,6 +300,7 @@
     if (changed) {
       supabaseClientInstance = null;
       lastInitError = null;
+      lastInitErrorKind = 'none';
     }
     return true;
   }
@@ -274,17 +312,20 @@
 
     if (isDisallowedSecretKey(activeConfig.publishableKey)) {
       lastInitError = 'Secret/service_role keys are not allowed in frontend code.';
+      lastInitErrorKind = 'secret_key';
       console.error('[WayloSupabase]', lastInitError);
       return null;
     }
 
     if (!isConfigured()) {
       lastInitError = 'Supabase URL or publishable key is still set to placeholder values.';
+      lastInitErrorKind = 'placeholder';
       return null;
     }
 
     if (!global.supabase || typeof global.supabase.createClient !== 'function') {
       lastInitError = 'Supabase JS v2 SDK (`window.supabase.createClient`) is not loaded.';
+      lastInitErrorKind = 'config_error';
       console.warn('[WayloSupabase]', lastInitError);
       return null;
     }
@@ -302,9 +343,11 @@
         }
       );
       lastInitError = null;
+      lastInitErrorKind = 'none';
       return supabaseClientInstance;
     } catch (err) {
       lastInitError = err && err.message ? err.message : 'Failed to initialize Supabase client.';
+      lastInitErrorKind = 'config_error';
       console.warn('[WayloSupabase] Initialization failed:', lastInitError);
       supabaseClientInstance = null;
       return null;
@@ -315,53 +358,329 @@
     return supabaseClientInstance || init();
   }
 
-  async function loadConfigFromBackend(configEndpoint = null) {
-    hydrateInlineConfigFromOverrides();
-    if (isConfigured()) {
-      return { configured: true, source: 'frontend', client: init() };
-    }
-    if (backendConfigLoaded && !isConfigured()) {
-      return { configured: false, source: 'none', client: null };
-    }
+  function delayMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+  }
 
-    const resolvedEndpoint = (typeof configEndpoint === 'string' && configEndpoint.trim())
-      ? configEndpoint.trim()
-      : buildApiUrl('/api/supabase/config');
-    if (!resolvedEndpoint) {
-      return { configured: false, source: 'unconfigured_api', client: null };
+  function parseConfigOptions(configEndpointOrOptions) {
+    if (configEndpointOrOptions && typeof configEndpointOrOptions === 'object') {
+      return {
+        configEndpoint: typeof configEndpointOrOptions.configEndpoint === 'string'
+          ? configEndpointOrOptions.configEndpoint.trim()
+          : null,
+        retryDelaysMs: Array.isArray(configEndpointOrOptions.retryDelaysMs)
+          ? configEndpointOrOptions.retryDelaysMs
+          : COLD_START_RETRY_DELAYS_MS,
+        attemptTimeoutMs: Number.isFinite(configEndpointOrOptions.attemptTimeoutMs)
+          ? Math.max(50, Number(configEndpointOrOptions.attemptTimeoutMs))
+          : COLD_START_ATTEMPT_TIMEOUT_MS,
+        maxTotalMs: Number.isFinite(configEndpointOrOptions.maxTotalMs)
+          ? Math.max(100, Number(configEndpointOrOptions.maxTotalMs))
+          : COLD_START_MAX_TOTAL_MS
+      };
     }
+    return {
+      configEndpoint: (typeof configEndpointOrOptions === 'string' && configEndpointOrOptions.trim())
+        ? configEndpointOrOptions.trim()
+        : null,
+      retryDelaysMs: COLD_START_RETRY_DELAYS_MS,
+      attemptTimeoutMs: COLD_START_ATTEMPT_TIMEOUT_MS,
+      maxTotalMs: COLD_START_MAX_TOTAL_MS
+    };
+  }
 
+  function isRetryableConfigHttpStatus(status) {
+    return status === 408 || status === 425 || status === 429 || status >= 500;
+  }
+
+  async function attemptSingleBackendConfigFetch(resolvedEndpoint, timeoutMs) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+    let timer = null;
+    let timedOut = false;
+    if (controller) {
+      timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+    }
+
     try {
-      const fetchOpts = { method: 'GET', headers: { Accept: 'application/json' } };
-      if (controller) fetchOpts.signal = controller.signal;
+      const fetchOpts = {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      };
+      if (controller) {
+        fetchOpts.signal = controller.signal;
+      }
+
       const res = await fetch(resolvedEndpoint, fetchOpts);
-      backendConfigLoaded = true;
       if (!res.ok) {
-        return { configured: false, source: 'backend', client: null };
-      }
-      const data = await res.json();
-      if (data && data.configured && data.url && data.publishable_key) {
-        const accepted = configure({ url: data.url, publishableKey: data.publishable_key });
-        if (accepted) {
-          return { configured: true, source: 'backend', client: init() };
+        if (isRetryableConfigHttpStatus(res.status)) {
+          return {
+            ok: false,
+            retryable: true,
+            errorKind: 'backend_unavailable',
+            error: `Backend is still waking up (HTTP ${res.status}).`
+          };
         }
+        return {
+          ok: false,
+          retryable: false,
+          errorKind: 'config_error',
+          error: `Backend configuration endpoint returned HTTP ${res.status}.`
+        };
       }
-      return { configured: false, source: 'backend', client: null };
-    } catch (_err) {
-      return { configured: false, source: 'unreachable', client: null };
+
+      let data = null;
+      try {
+        data = await res.json();
+      } catch (_jsonErr) {
+        // Waking edge proxies sometimes serve non-JSON HTML with unexpected status
+        return {
+          ok: false,
+          retryable: true,
+          errorKind: 'backend_unavailable',
+          error: 'Received an incomplete response while the backend is waking up.'
+        };
+      }
+
+      if (!data || typeof data !== 'object') {
+        return {
+          ok: false,
+          retryable: false,
+          errorKind: 'config_error',
+          error: 'Backend returned an invalid Supabase configuration payload.'
+        };
+      }
+
+      if (!data.configured) {
+        return {
+          ok: false,
+          retryable: false,
+          errorKind: 'config_error',
+          error: 'Authentication is not configured on the backend yet. Please set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.'
+        };
+      }
+
+      if (!data.url || !data.publishable_key) {
+        return {
+          ok: false,
+          retryable: false,
+          errorKind: 'config_error',
+          error: 'Backend returned incomplete Supabase configuration.'
+        };
+      }
+
+      const accepted = configure({ url: data.url, publishableKey: data.publishable_key });
+      if (!accepted) {
+        return {
+          ok: false,
+          retryable: false,
+          errorKind: lastInitErrorKind || 'secret_key',
+          error: lastInitError || 'Refused secret/service_role key in Supabase configuration.'
+        };
+      }
+
+      if (!isConfigured()) {
+        return {
+          ok: false,
+          retryable: false,
+          errorKind: 'config_error',
+          error: 'Backend returned an invalid Supabase URL or publishable key.'
+        };
+      }
+
+      const client = init();
+      if (!client) {
+        return {
+          ok: false,
+          retryable: false,
+          errorKind: lastInitErrorKind || 'config_error',
+          error: lastInitError || 'Failed to initialize Supabase client.'
+        };
+      }
+
+      return { ok: true, retryable: false, errorKind: 'none', client };
+    } catch (err) {
+      const isAbort = timedOut || (err && err.name === 'AbortError');
+      return {
+        ok: false,
+        retryable: true,
+        errorKind: 'backend_unavailable',
+        error: isAbort
+          ? 'The server is still waking up from inactivity.'
+          : 'Unable to reach the Waylo server right now.'
+      };
     } finally {
       if (timer !== null) clearTimeout(timer);
     }
   }
 
-  async function initAsync(configEndpoint = null) {
+  async function loadConfigFromBackend(configEndpointOrOptions = null) {
     hydrateInlineConfigFromOverrides();
-    const inlineClient = init();
-    if (inlineClient) return inlineClient;
-    const loaded = await loadConfigFromBackend(configEndpoint);
-    return loaded.client || null;
+    if (isConfigured()) {
+      const client = init();
+      if (client) {
+        lastInitError = null;
+        lastInitErrorKind = 'none';
+        emitInitStatus({ phase: 'ready', attempt: 0, errorKind: 'none', message: '' });
+        return { configured: true, source: 'frontend', errorKind: 'none', client };
+      }
+      return {
+        configured: false,
+        source: 'frontend',
+        errorKind: lastInitErrorKind || 'config_error',
+        client: null
+      };
+    }
+
+    if (inFlightConfigPromise) {
+      return inFlightConfigPromise;
+    }
+
+    const opts = parseConfigOptions(configEndpointOrOptions);
+    const resolvedEndpoint = opts.configEndpoint || buildApiUrl('/api/supabase/config');
+    if (!resolvedEndpoint) {
+      lastInitErrorKind = 'config_error';
+      lastInitError = lastInitError || 'API base URL is not configured for this environment.';
+      emitInitStatus({ phase: 'error', attempt: 0, errorKind: 'config_error', message: lastInitError });
+      return { configured: false, source: 'unconfigured_api', errorKind: 'config_error', client: null };
+    }
+
+    const maxAttempts = opts.retryDelaysMs.length + 1;
+    const startedAt = Date.now();
+
+    inFlightConfigPromise = (async () => {
+      let finalResult = null;
+
+      for (let idx = 0; idx < maxAttempts; idx++) {
+        if (isConfigured()) {
+          const existingClient = init();
+          if (existingClient) {
+            lastInitError = null;
+            lastInitErrorKind = 'none';
+            emitInitStatus({ phase: 'ready', attempt: idx, maxAttempts, errorKind: 'none', message: '' });
+            return { configured: true, source: 'frontend', errorKind: 'none', client: existingClient };
+          }
+        }
+
+        const attempt = idx + 1;
+        const elapsedBeforeAttempt = Date.now() - startedAt;
+        const remainingBudget = opts.maxTotalMs - elapsedBeforeAttempt;
+        if (idx > 0 && remainingBudget <= 0) {
+          break;
+        }
+
+        const attemptTimeout = idx === 0
+          ? Math.min(opts.attemptTimeoutMs, opts.maxTotalMs)
+          : Math.min(opts.attemptTimeoutMs, Math.max(50, remainingBudget));
+
+        emitInitStatus({
+          phase: attempt === 1 ? 'connecting' : 'waking',
+          attempt,
+          maxAttempts,
+          errorKind: 'none',
+          message: attempt === 1
+            ? 'Connecting to Waylo...'
+            : `Server is waking up (attempt ${attempt} of ${maxAttempts})...`
+        });
+
+        const res = await attemptSingleBackendConfigFetch(resolvedEndpoint, attemptTimeout);
+        finalResult = res;
+
+        if (res.ok && res.client) {
+          lastInitError = null;
+          lastInitErrorKind = 'none';
+          emitInitStatus({ phase: 'ready', attempt, maxAttempts, errorKind: 'none', message: '' });
+          return { configured: true, source: 'backend', errorKind: 'none', client: res.client };
+        }
+
+        if (!res.retryable) {
+          lastInitError = res.error || 'Supabase configuration error.';
+          lastInitErrorKind = res.errorKind || 'config_error';
+          emitInitStatus({
+            phase: 'error',
+            attempt,
+            maxAttempts,
+            errorKind: lastInitErrorKind,
+            message: lastInitError
+          });
+          return {
+            configured: false,
+            source: 'backend',
+            errorKind: lastInitErrorKind,
+            client: null
+          };
+        }
+
+        const elapsedAfterAttempt = Date.now() - startedAt;
+        const remainingAfterAttempt = opts.maxTotalMs - elapsedAfterAttempt;
+        if (idx >= maxAttempts - 1 || remainingAfterAttempt <= 0) {
+          break;
+        }
+
+        const plannedDelay = Math.max(0, Number(opts.retryDelaysMs[idx]) || 0);
+        const boundedDelay = Math.min(plannedDelay, remainingAfterAttempt);
+        if (boundedDelay > 0) {
+          emitInitStatus({
+            phase: 'waking',
+            attempt,
+            maxAttempts,
+            errorKind: 'none',
+            message: `Still waking up your workspace (retrying shortly)...`
+          });
+          await delayMs(boundedDelay);
+        }
+      }
+
+      lastInitErrorKind = 'backend_unavailable';
+      lastInitError = 'Unable to connect to your workspace right now. The backend may still be waking up from inactivity.';
+      emitInitStatus({
+        phase: 'error',
+        attempt: maxAttempts,
+        maxAttempts,
+        errorKind: 'backend_unavailable',
+        message: lastInitError
+      });
+      return {
+        configured: false,
+        source: finalResult && finalResult.errorKind ? 'unreachable' : 'unreachable',
+        errorKind: 'backend_unavailable',
+        client: null
+      };
+    })();
+
+    try {
+      return await inFlightConfigPromise;
+    } finally {
+      inFlightConfigPromise = null;
+    }
+  }
+
+  async function initAsync(configEndpointOrOptions = null) {
+    if (supabaseClientInstance) {
+      return supabaseClientInstance;
+    }
+
+    if (inFlightInitPromise) {
+      return inFlightInitPromise;
+    }
+
+    inFlightInitPromise = (async () => {
+      hydrateInlineConfigFromOverrides();
+      if (isConfigured()) {
+        return init();
+      }
+      const loaded = await loadConfigFromBackend(configEndpointOrOptions);
+      return loaded && loaded.client ? loaded.client : null;
+    })();
+
+    try {
+      return await inFlightInitPromise;
+    } finally {
+      inFlightInitPromise = null;
+    }
   }
 
   async function checkConnectivity() {
@@ -445,7 +764,10 @@
     getClient,
     loadConfigFromBackend,
     checkConnectivity,
-    getLastError: () => lastInitError
+    getLastError: () => lastInitError,
+    getLastErrorKind: () => lastInitErrorKind,
+    getInitStatus: () => Object.assign({}, currentInitStatus),
+    onInitStatusChange
   });
 
   hydrateInlineConfigFromOverrides();

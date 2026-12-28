@@ -27,6 +27,11 @@
   let resendTimerId = null;
   let pendingLogoutUserId = null;
   let isPendingLogoutRetrying = false;
+  let pendingClientInitPromise = null;
+  let initialUrlSignals = null;
+  let authEventsBound = false;
+
+  const WAKING_REVEAL_DELAY_MS = 220;
 
   const els = {};
 
@@ -40,8 +45,15 @@
       signup: document.getElementById('authViewSignup'),
       forgot: document.getElementById('authViewForgot'),
       'update-password': document.getElementById('authViewUpdatePassword'),
-      verify: document.getElementById('authViewVerify')
+      verify: document.getElementById('authViewVerify'),
+      waking: document.getElementById('authViewWaking')
     };
+
+    els.wakingView = els.views.waking;
+    els.wakingTitle = document.getElementById('authWakingTitle');
+    els.wakingDesc = document.getElementById('authWakingDesc');
+    els.wakingHint = document.getElementById('authWakingHint');
+    els.retryConnectBtn = document.getElementById('authRetryConnectBtn');
 
     els.loginEmail = document.getElementById('authLoginEmail');
     els.loginPassword = document.getElementById('authLoginPassword');
@@ -497,22 +509,110 @@
     showAuthScreen(nextView, { preserveAlert: shouldPreserve });
   }
 
-  async function ensureAuthClientReady() {
+  function renderWakingState({ error = false, title = 'Waking up your workspace...', description = 'Connecting to Waylo. This can take a few seconds after inactivity.', hint = '', showRetry = false } = {}) {
+    if (els.wakingView) {
+      els.wakingView.classList.toggle('is-error', Boolean(error));
+    }
+    if (els.wakingTitle) {
+      els.wakingTitle.textContent = title;
+    }
+    if (els.wakingDesc) {
+      els.wakingDesc.textContent = description;
+    }
+    if (els.wakingHint) {
+      const cleanHint = String(hint || '').trim();
+      els.wakingHint.textContent = cleanHint;
+      els.wakingHint.hidden = !cleanHint;
+    }
+    if (els.retryConnectBtn) {
+      els.retryConnectBtn.hidden = !showRetry;
+      els.retryConnectBtn.disabled = false;
+      els.retryConnectBtn.textContent = 'Retry connection';
+    }
+  }
+
+  function getFriendlyInitFailureInfo() {
+    if (!window.WayloSupabase || typeof window.WayloSupabase.initAsync !== 'function') {
+      return {
+        isConfigError: true,
+        title: 'Authentication unavailable',
+        description: 'Authentication service is unavailable. Please reload the page.'
+      };
+    }
+
+    const kind = typeof window.WayloSupabase.getLastErrorKind === 'function'
+      ? window.WayloSupabase.getLastErrorKind()
+      : 'none';
+    const rawReason = typeof window.WayloSupabase.getLastError === 'function'
+      ? window.WayloSupabase.getLastError()
+      : null;
+
+    if (kind === 'backend_unavailable') {
+      return {
+        isConfigError: false,
+        title: 'Workspace is still waking up',
+        description: rawReason || 'Unable to reach the Waylo server right now. It may still be waking up after inactivity.'
+      };
+    }
+
+    return {
+      isConfigError: true,
+      title: 'Workspace configuration issue',
+      description: rawReason || 'Supabase configuration is missing. Check your Supabase project URL and publishable key.'
+    };
+  }
+
+  async function ensureAuthClientReady(options = {}) {
     if (authClient) return authClient;
     if (!window.WayloSupabase || typeof window.WayloSupabase.initAsync !== 'function') {
-      showAlert('Authentication service is unavailable. Please reload the page.', 'error');
+      if (!options.suppressAlert) {
+        showAlert('Authentication service is unavailable. Please reload the page.', 'error');
+      }
       return null;
     }
-    const client = await window.WayloSupabase.initAsync();
-    if (!client) {
-      const reason = typeof window.WayloSupabase.getLastError === 'function'
-        ? window.WayloSupabase.getLastError()
-        : null;
-      showAlert(reason || 'Supabase configuration is missing. Check your Supabase project URL and publishable key.', 'error');
-      return null;
+
+    if (pendingClientInitPromise) {
+      return pendingClientInitPromise;
     }
-    authClient = client;
-    return client;
+
+    let unsubscribeStatus = null;
+    pendingClientInitPromise = (async () => {
+      try {
+        if (typeof window.WayloSupabase.onInitStatusChange === 'function') {
+          unsubscribeStatus = window.WayloSupabase.onInitStatusChange((status) => {
+            if (!status || !els.wakingView || els.wakingView.hidden || els.wakingView.classList.contains('is-error')) {
+              return;
+            }
+            if (status.phase === 'waking' && status.message && els.wakingHint) {
+              els.wakingHint.textContent = status.message;
+              els.wakingHint.hidden = false;
+            }
+          });
+        }
+
+        const client = await window.WayloSupabase.initAsync();
+        if (!client) {
+          if (!options.suppressAlert) {
+            const info = getFriendlyInitFailureInfo();
+            showAlert(info.description, 'error');
+          }
+          return null;
+        }
+        authClient = client;
+        return client;
+      } finally {
+        if (typeof unsubscribeStatus === 'function') {
+          try {
+            unsubscribeStatus();
+          } catch (_err) {
+            // Ignore unsubscribe error
+          }
+        }
+        pendingClientInitPromise = null;
+      }
+    })();
+
+    return pendingClientInitPromise;
   }
 
   async function handleLoginSubmit(event) {
@@ -1058,6 +1158,9 @@
         setView('login');
       });
     }
+    if (els.retryConnectBtn) {
+      els.retryConnectBtn.addEventListener('click', handleRetryConnectClick);
+    }
     if (els.resendVerifyBtn) {
       els.resendVerifyBtn.addEventListener('click', handleResendVerification);
     }
@@ -1109,22 +1212,16 @@
     });
   }
 
-  async function bootstrapAuth() {
-    cacheElements();
-    bindAuthEvents();
-    refreshIcons();
-
-    const urlSignals = parseUrlAuthSignals();
-    if (urlSignals.isRecovery) {
-      isRecoveryMode = true;
+  async function handleRetryConnectClick() {
+    if (pendingClientInitPromise) return;
+    if (els.retryConnectBtn) {
+      els.retryConnectBtn.disabled = true;
+      els.retryConnectBtn.textContent = 'Retrying...';
     }
+    await initializeAuthConnectionAndSession({ revealWakingImmediately: true });
+  }
 
-    const client = await ensureAuthClientReady();
-    if (!client) {
-      showAuthScreen('login', { preserveAlert: true });
-      return;
-    }
-
+  async function completeAuthBootstrapWithClient(client, urlSignals) {
     if (authSubscription && typeof authSubscription.unsubscribe === 'function') {
       authSubscription.unsubscribe();
     }
@@ -1152,7 +1249,7 @@
       authSubscription = listenerData.subscription;
     }
 
-    if (urlSignals.error || urlSignals.errorDescription) {
+    if (urlSignals && (urlSignals.error || urlSignals.errorDescription)) {
       const msg = formatAuthError(urlSignals.errorDescription || urlSignals.error, urlSignals.isRecovery ? 'update-password' : 'login');
       clearUrlAuthParams();
       isRecoveryMode = false;
@@ -1183,12 +1280,12 @@
 
       if (session && session.user) {
         await handleAuthenticatedSession(client, session, 'INITIAL_SESSION');
-        if (urlSignals.isSignupConfirm) {
+        if (urlSignals && urlSignals.isSignupConfirm) {
           clearUrlAuthParams();
         }
       } else {
         handleSignedOut();
-        if (urlSignals.isSignupConfirm) {
+        if (urlSignals && urlSignals.isSignupConfirm) {
           clearUrlAuthParams();
           showAlert('Your email has been verified. Sign in to open your workspace.', 'success');
         }
@@ -1197,6 +1294,82 @@
       showAuthScreen('login');
       showAlert(formatAuthError(err, 'login'), 'error');
     }
+  }
+
+  async function initializeAuthConnectionAndSession(options = {}) {
+    const revealImmediately = Boolean(options && options.revealWakingImmediately);
+    let wakingTimerId = null;
+
+    const showWakingProgress = () => {
+      renderWakingState({
+        error: false,
+        title: 'Waking up your workspace...',
+        description: 'Connecting to Waylo. This can take a few seconds after inactivity.',
+        hint: '',
+        showRetry: false
+      });
+      showAuthScreen('waking');
+    };
+
+    if (revealImmediately) {
+      showWakingProgress();
+    } else {
+      wakingTimerId = setTimeout(() => {
+        wakingTimerId = null;
+        if (!authClient) {
+          showWakingProgress();
+        }
+      }, WAKING_REVEAL_DELAY_MS);
+    }
+
+    let client = null;
+    try {
+      client = await ensureAuthClientReady({ suppressAlert: true });
+    } finally {
+      if (wakingTimerId !== null) {
+        clearTimeout(wakingTimerId);
+        wakingTimerId = null;
+      }
+    }
+
+    if (!client) {
+      const info = getFriendlyInitFailureInfo();
+      if (els.wakingView) {
+        renderWakingState({
+          error: true,
+          title: info.title,
+          description: info.description,
+          hint: '',
+          showRetry: true
+        });
+        showAuthScreen('waking');
+      } else {
+        showAuthScreen('login', { preserveAlert: true });
+        showAlert(info.description, 'error');
+      }
+      return false;
+    }
+
+    await completeAuthBootstrapWithClient(client, initialUrlSignals);
+    return true;
+  }
+
+  async function bootstrapAuth() {
+    cacheElements();
+    if (!authEventsBound) {
+      bindAuthEvents();
+      authEventsBound = true;
+    }
+    refreshIcons();
+
+    if (!initialUrlSignals) {
+      initialUrlSignals = parseUrlAuthSignals();
+      if (initialUrlSignals.isRecovery) {
+        isRecoveryMode = true;
+      }
+    }
+
+    await initializeAuthConnectionAndSession({ revealWakingImmediately: false });
   }
 
   function getJwtExpSeconds(token) {

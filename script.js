@@ -3735,12 +3735,9 @@
 
 
     // 2. Journey Milestones (Completed Journeys)
-
     if (Array.isArray(state.journeys) && Array.isArray(state.tasks)) {
-
       state.journeys.forEach(j => {
-
-        const steps = state.tasks.filter(t => t.journeyId === j.id);
+        const steps = getJourneyStepsOrdered(j.id);
 
         if (steps.length > 0 && steps.every(t => t.completed)) {
 
@@ -7604,6 +7601,266 @@
     ) + 1;
   }
 
+  function compareTasksBySortOrder(a, b, fallbackIdxMap = null) {
+    const aOrder = Number.isFinite(a && a.sortOrder) ? a.sortOrder : Number.MAX_SAFE_INTEGER;
+    const bOrder = Number.isFinite(b && b.sortOrder) ? b.sortOrder : Number.MAX_SAFE_INTEGER;
+    if (aOrder !== bOrder) return aOrder - bOrder;
+    const aCreated = a && a.createdAt ? Date.parse(a.createdAt) : NaN;
+    const bCreated = b && b.createdAt ? Date.parse(b.createdAt) : NaN;
+    if (Number.isFinite(aCreated) && Number.isFinite(bCreated) && aCreated !== bCreated) {
+      return aCreated - bCreated;
+    }
+    if (fallbackIdxMap) {
+      return (fallbackIdxMap.get(a) ?? 0) - (fallbackIdxMap.get(b) ?? 0);
+    }
+    return 0;
+  }
+
+  function getJourneyStepsOrdered(journeyId, taskList = null) {
+    if (!journeyId) return [];
+    const source = Array.isArray(taskList) ? taskList : (Array.isArray(state.tasks) ? state.tasks : []);
+    const matched = source.filter(t => t && t.journeyId === journeyId);
+    if (matched.length <= 1) return matched;
+    const idxMap = new Map(matched.map((t, idx) => [t, idx]));
+    return matched.slice().sort((a, b) => compareTasksBySortOrder(a, b, idxMap));
+  }
+
+  function extractExplicitAiSequenceNumber(title) {
+    const text = String(title || '').trim();
+    if (!text) return null;
+    const match = text.match(/^(?:day|week|phase|stage|module|lesson|step)\s*#?\s*(\d{1,3})\s*(?:[:.\-–—]|\s|$)/i);
+    if (!match) return null;
+    const num = parseInt(match[1], 10);
+    return Number.isFinite(num) && num >= 1 ? num : null;
+  }
+
+  function findAiPlanStepIndexForTask(plan, taskTitle, reservedIndices = null) {
+    if (!plan || !Array.isArray(plan.steps) || plan.steps.length === 0) return -1;
+    const targetNorm = normalizeComparableAiItemText(taskTitle);
+    if (!targetNorm) return -1;
+    for (let idx = 0; idx < plan.steps.length; idx++) {
+      if (reservedIndices && reservedIndices.has(idx)) continue;
+      const step = plan.steps[idx];
+      if (!step) continue;
+      const rawTitle = normalizeComparableAiItemText(step.title);
+      const fullTitle = normalizeComparableAiItemText(formatAiJourneyStepTitle(step));
+      if ((rawTitle && rawTitle === targetNorm) || (fullTitle && fullTitle === targetNorm)) {
+        return idx;
+      }
+    }
+    return -1;
+  }
+
+  function getAllLoadedAiJourneyPlans() {
+    const plans = [];
+    const seen = new Set();
+    const pushPlan = (plan) => {
+      if (!plan || !Array.isArray(plan.steps) || plan.steps.length === 0) return;
+      if (seen.has(plan)) return;
+      seen.add(plan);
+      plans.push(plan);
+    };
+    if (state && state.aiGeneratedPlans && typeof state.aiGeneratedPlans === 'object') {
+      Object.values(state.aiGeneratedPlans).forEach(pushPlan);
+    }
+    if (state && Array.isArray(state.conversations)) {
+      state.conversations.forEach(conv => {
+        if (!conv || !Array.isArray(conv.messages)) return;
+        conv.messages.forEach(msg => {
+          if (msg && msg.journeyPlan) {
+            pushPlan(msg.journeyPlan);
+          }
+        });
+      });
+    }
+    return plans;
+  }
+
+  function findMatchingAiPlanForJourney(journey, steps, candidatePlans) {
+    if (!journey || !Array.isArray(steps) || steps.length < 2 || !Array.isArray(candidatePlans)) return null;
+    const normJourneyTitle = normalizeComparableAiItemText(journey.title);
+    let bestPlan = null;
+    let bestMatchCount = 0;
+
+    candidatePlans.forEach(plan => {
+      if (!plan || !Array.isArray(plan.steps) || plan.steps.length < 2) return;
+      const idMatched = Boolean(plan.createdJourneyId && plan.createdJourneyId === journey.id);
+      const titleMatched = Boolean(normJourneyTitle && normalizeComparableAiItemText(plan.title) === normJourneyTitle);
+      if (!idMatched && !titleMatched) return;
+
+      const used = new Set();
+      let matchedCount = 0;
+      steps.forEach(stepTask => {
+        const idx = findAiPlanStepIndexForTask(plan, stepTask && stepTask.title, used);
+        if (idx >= 0) {
+          used.add(idx);
+          matchedCount++;
+        }
+      });
+
+      if (matchedCount >= 2 && matchedCount > bestMatchCount) {
+        bestMatchCount = matchedCount;
+        bestPlan = plan;
+      }
+    });
+
+    return bestPlan;
+  }
+
+  function computeOrderedAiJourneyLayout(existingSteps, newEntries, sourcePlan) {
+    const planLength = sourcePlan && Array.isArray(sourcePlan.steps) ? sourcePlan.steps.length : 0;
+    const reservedIndices = new Set();
+    (Array.isArray(newEntries) ? newEntries : []).forEach(entry => {
+      if (entry && Number.isFinite(entry.stepIdx)) {
+        reservedIndices.add(entry.stepIdx);
+      }
+    });
+
+    const items = [];
+    (Array.isArray(existingSteps) ? existingSteps : []).forEach((task, orderIdx) => {
+      let planIdx = null;
+      if (sourcePlan) {
+        const matchedIdx = findAiPlanStepIndexForTask(sourcePlan, task && task.title, reservedIndices);
+        if (matchedIdx >= 0) {
+          reservedIndices.add(matchedIdx);
+          planIdx = matchedIdx;
+        }
+      }
+      items.push({
+        kind: 'existing',
+        task,
+        planIdx,
+        tieOrder: orderIdx
+      });
+    });
+
+    (Array.isArray(newEntries) ? newEntries : []).forEach((entry, orderIdx) => {
+      items.push({
+        kind: 'new',
+        entry,
+        planIdx: entry && Number.isFinite(entry.stepIdx) ? entry.stepIdx : null,
+        tieOrder: orderIdx
+      });
+    });
+
+    const planItems = items
+      .filter(item => Number.isFinite(item.planIdx))
+      .sort((a, b) => (a.planIdx - b.planIdx) || (a.kind === 'existing' ? -1 : 1) || (a.tieOrder - b.tieOrder));
+    const trailingItems = items
+      .filter(item => !Number.isFinite(item.planIdx))
+      .sort((a, b) => (a.kind === 'existing' && b.kind !== 'existing' ? -1 : (a.kind !== 'existing' && b.kind === 'existing' ? 1 : (a.tieOrder - b.tieOrder))));
+
+    const ordered = [...planItems, ...trailingItems];
+    const usedSlots = new Set();
+    let maxPlanSlot = Math.max(-1, planLength - 1);
+
+    ordered.forEach(item => {
+      if (Number.isFinite(item.planIdx) && !usedSlots.has(item.planIdx)) {
+        item.targetSortOrder = item.planIdx;
+        usedSlots.add(item.planIdx);
+        maxPlanSlot = Math.max(maxPlanSlot, item.targetSortOrder);
+      } else if (Number.isFinite(item.planIdx)) {
+        let nextSlot = item.planIdx + 1;
+        while (usedSlots.has(nextSlot)) nextSlot++;
+        item.targetSortOrder = nextSlot;
+        usedSlots.add(nextSlot);
+        maxPlanSlot = Math.max(maxPlanSlot, nextSlot);
+      }
+    });
+
+    let manualSlot = Math.max(planLength, maxPlanSlot + 1);
+    ordered.forEach(item => {
+      if (!Number.isFinite(item.targetSortOrder)) {
+        while (usedSlots.has(manualSlot)) manualSlot++;
+        item.targetSortOrder = manualSlot;
+        usedSlots.add(manualSlot);
+        manualSlot++;
+      }
+    });
+
+    return ordered;
+  }
+
+  function repairExistingJourneyStepOrdersFromCloud(userId, sessionEpoch) {
+    if (!userId || !Array.isArray(state.journeys) || !Array.isArray(state.tasks)) return;
+    const candidatePlans = getAllLoadedAiJourneyPlans();
+    const pendingUpdates = [];
+
+    state.journeys.forEach(journey => {
+      if (!journey) return;
+      const currentSteps = getJourneyStepsOrdered(journey.id);
+      if (currentSteps.length < 2) return;
+
+      const matchedPlan = findMatchingAiPlanForJourney(journey, currentSteps, candidatePlans);
+      if (matchedPlan) {
+        if (!matchedPlan.createdJourneyId) {
+          matchedPlan.createdJourneyId = journey.id;
+        }
+        const layout = computeOrderedAiJourneyLayout(currentSteps, [], matchedPlan);
+        const reorderedIds = layout.map(item => item.task.id);
+        const orderChanged = reorderedIds.some((id, idx) => currentSteps[idx] && currentSteps[idx].id !== id);
+        if (!orderChanged) return;
+
+        layout.forEach(item => {
+          const prevOrder = Number.isFinite(item.task.sortOrder) ? item.task.sortOrder : null;
+          if (prevOrder !== item.targetSortOrder) {
+            item.task.sortOrder = item.targetSortOrder;
+            pendingUpdates.push({ id: item.task.id, sortOrder: item.targetSortOrder });
+          }
+        });
+        return;
+      }
+
+      const seqNums = currentSteps.map(t => extractExplicitAiSequenceNumber(t.title));
+      const allExplicit = seqNums.every(n => Number.isFinite(n));
+      if (!allExplicit) return;
+      const uniqueNums = new Set(seqNums);
+      if (uniqueNums.size !== currentSteps.length) return;
+
+      const reordered = currentSteps
+        .map((task, idx) => ({ task, num: seqNums[idx], idx }))
+        .sort((a, b) => (a.num - b.num) || (a.idx - b.idx))
+        .map(item => item.task);
+
+      const orderChanged = reordered.some((task, idx) => task.id !== currentSteps[idx].id);
+      if (!orderChanged) return;
+
+      reordered.forEach((task, newSortOrder) => {
+        const prevOrder = Number.isFinite(task.sortOrder) ? task.sortOrder : null;
+        if (prevOrder !== newSortOrder) {
+          task.sortOrder = newSortOrder;
+          pendingUpdates.push({ id: task.id, sortOrder: newSortOrder });
+        }
+      });
+    });
+
+    if (pendingUpdates.length === 0) return;
+
+    enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) return { ok: false, reason: dbCtx.reason };
+      const { client } = dbCtx;
+      const results = await Promise.all(
+        pendingUpdates.map(u =>
+          client
+            .from('tasks')
+            .update({ sort_order: u.sortOrder })
+            .eq('id', u.id)
+            .eq('user_id', userId)
+            .select('id')
+            .maybeSingle()
+        )
+      );
+      if (!isSameUserSession(sessionEpoch, userId)) return { ok: false, reason: 'session_changed' };
+      const anyFailed = results.some(r => !r || r.error);
+      if (anyFailed) {
+        console.warn('Could not persist repaired journey step ordering to Supabase.');
+        return { ok: false, reason: 'repair_update_failed' };
+      }
+      return { ok: true, updatedCount: pendingUpdates.length };
+    });
+  }
+
   const SUPABASE_HYDRATION_PAGE_SIZE = 1000;
   const SUPABASE_HYDRATION_MAX_PAGES = 100;
 
@@ -8056,6 +8313,7 @@
       if (nextActiveConv) {
         hydratePlanRegistriesForConversation(nextActiveConv);
       }
+      repairExistingJourneyStepOrdersFromCloud(userId, sessionEpoch);
 
       if (!state.analytics || typeof state.analytics !== 'object') {
         state.analytics = { focusSessions: [], taskCompletions: [] };
@@ -8216,7 +8474,7 @@
   function getActiveJourneySteps() {
     const active = getActiveJourney();
     if (!active) return [];
-    return state.tasks.filter(t => t.journeyId === active.id);
+    return getJourneyStepsOrdered(active.id);
   }
 
   function handleJourneyHeaderClick(journeyId) {
@@ -8375,7 +8633,7 @@
     handleJourneyHeaderClick(journeyId);
   }
 
-  function createJourneyWithSteps(title, steps = []) {
+  function createJourneyWithSteps(title, steps = [], options = {}) {
     if (!title || !title.trim()) return null;
     if (!ensureCloudReadyForMutation()) return null;
 
@@ -8386,6 +8644,9 @@
     const journeySortOrder = getNextJourneySortOrder();
     const prevActiveJourneyId = state.activeJourneyId;
     const mySelectionSeq = ++activeJourneySelectionVersion;
+    const customStepSortOrders = Array.isArray(options && options.stepSortOrders)
+      ? options.stepSortOrders
+      : null;
     journeyCollapseVersions.set(newJourneyId, ++cloudMutationSeq);
 
     const newJourney = {
@@ -8405,6 +8666,9 @@
     const createdStepTasks = [];
     validSteps.forEach((stepTitle, idx) => {
       const stepId = generateUuid();
+      const stepSortOrder = (customStepSortOrders && Number.isFinite(customStepSortOrders[idx]))
+        ? customStepSortOrders[idx]
+        : idx;
       const stepTask = {
         id: stepId,
         clientId: stepId,
@@ -8417,7 +8681,7 @@
         completedDate: null,
         journeyId: newJourneyId,
         deadline: null,
-        sortOrder: idx
+        sortOrder: stepSortOrder
       };
       state.tasks.push(stepTask);
       createdStepTasks.push(stepTask);
@@ -8504,7 +8768,7 @@
           priority: st.priority,
           deadline: null,
           completed: false,
-          sort_order: idx
+          sort_order: Number.isFinite(st.sortOrder) ? st.sortOrder : idx
         }));
 
         const { data: stepsRows, error: stepsErr } = await client
@@ -11098,7 +11362,7 @@
 
   function isJourneyCompleted(journey) {
     if (!journey) return false;
-    const steps = state.tasks.filter(t => t.journeyId === journey.id);
+    const steps = getJourneyStepsOrdered(journey.id);
     if (steps.length === 0) return false;
     return steps.every(t => !!t.completed);
   }
@@ -11106,7 +11370,7 @@
 
   function createJourneyCardElement(journey, isCompletedSection = false) {
     const isActive = (journey.id === state.activeJourneyId);
-    const steps = state.tasks.filter(t => t.journeyId === journey.id);
+    const steps = getJourneyStepsOrdered(journey.id);
     const firstIncompleteIdx = steps.findIndex(t => !t.completed);
     const completedCount = steps.filter(t => t.completed).length;
     const pct = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;
@@ -11617,6 +11881,238 @@
   }
 
   window.addNewTask = addNewTask;
+
+  function addAiStepsToExistingJourney(journey, entries, options = {}) {
+    if (!journey || !journey.id) return null;
+    if (!ensureCloudReadyForMutation()) return null;
+
+    const normalizedEntries = (Array.isArray(entries) ? entries : [])
+      .map(entry => {
+        if (!entry) return null;
+        const cleanTitle = String(entry.title || '').trim();
+        if (!cleanTitle) return null;
+        const validTaskCats = ['learning', 'coding', 'work', 'personal', 'health', 'fitness', 'reading', 'planning', 'creativity', 'finance', 'wellness'];
+        const rawCat = entry.category || 'coding';
+        const finalCategory = (rawCat && (validTaskCats.includes(rawCat) || CATEGORIES[rawCat])) ? rawCat : normalizeCategory(rawCat);
+        const cleanTime = (entry.time && typeof entry.time === 'string' && entry.time.trim()) ? entry.time.trim() : 'Today';
+        const cleanPriority = normalizePriority(entry.priority || 'medium');
+        const stepIdx = Number.isFinite(entry.stepIdx) ? entry.stepIdx : null;
+        return {
+          title: cleanTitle,
+          category: finalCategory,
+          time: cleanTime,
+          priority: cleanPriority,
+          stepIdx
+        };
+      })
+      .filter(Boolean);
+
+    if (normalizedEntries.length === 0) return null;
+
+    const userId = window.__wayloActiveUserId;
+    const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const sourcePlan = options.sourcePlan || null;
+    const activateJourney = Boolean(options.activateJourney);
+    const prevActiveJourneyId = state.activeJourneyId;
+    const mySelectionSeq = activateJourney ? ++activeJourneySelectionVersion : activeJourneySelectionVersion;
+
+    const existingSteps = getJourneyStepsOrdered(journey.id);
+    const layout = computeOrderedAiJourneyLayout(existingSteps, normalizedEntries, sourcePlan);
+
+    const existingSortUpdates = [];
+    layout.forEach(item => {
+      if (item.kind === 'existing' && item.task) {
+        const prevSortOrder = Number.isFinite(item.task.sortOrder) ? item.task.sortOrder : null;
+        if (prevSortOrder !== item.targetSortOrder) {
+          existingSortUpdates.push({
+            task: item.task,
+            id: item.task.id,
+            prevSortOrder,
+            nextSortOrder: item.targetSortOrder
+          });
+        }
+      }
+    });
+
+    const newTasks = [];
+    layout.forEach(item => {
+      if (item.kind !== 'new' || !item.entry) return;
+      const newId = generateUuid();
+      newTasks.push({
+        id: newId,
+        clientId: newId,
+        title: item.entry.title,
+        category: item.entry.category,
+        time: item.entry.time,
+        priority: item.entry.priority,
+        completed: false,
+        completedAt: null,
+        completedDate: null,
+        journeyId: journey.id,
+        deadline: null,
+        sortOrder: item.targetSortOrder
+      });
+    });
+
+    if (newTasks.length === 0) return null;
+
+    // Apply optimistic in-memory reordering + additions
+    existingSortUpdates.forEach(u => {
+      u.task.sortOrder = u.nextSortOrder;
+    });
+    newTasks.forEach(t => state.tasks.push(t));
+    if (activateJourney) {
+      state.activeJourneyId = journey.id;
+    }
+    syncGlobalTaskAliases();
+
+    if (activateJourney && FloatingIslandsEngine.dismissVictoryCelebration) {
+      FloatingIslandsEngine.dismissVictoryCelebration();
+    }
+    if (journey.id === state.activeJourneyId) {
+      updateJourneyProgress(false);
+    }
+    renderTasks();
+    if (activateJourney && state.activeJourneyId === journey.id && FloatingIslandsEngine.renderJourneyScene) {
+      FloatingIslandsEngine.renderJourneyScene(journey.id);
+    }
+
+    const newTaskIds = new Set(newTasks.map(t => t.id));
+
+    const applyRevert = () => {
+      if (!isSameUserSession(sessionEpoch, userId)) return;
+      state.tasks = state.tasks.filter(t => !newTaskIds.has(t.id));
+      existingSortUpdates.forEach(u => {
+        if (u.prevSortOrder !== null) {
+          u.task.sortOrder = u.prevSortOrder;
+        }
+      });
+      if (activateJourney && activeJourneySelectionVersion === mySelectionSeq && state.activeJourneyId === journey.id) {
+        state.activeJourneyId = state.journeys.some(j => j.id === prevActiveJourneyId)
+          ? prevActiveJourneyId
+          : (state.journeys[0] ? state.journeys[0].id : null);
+      }
+      syncGlobalTaskAliases();
+      updateJourneyProgress(false);
+      renderTasks();
+    };
+
+    const persistPromise = enqueueCloudWrite(sessionEpoch, userId, async () => {
+      const dbCtx = await getAuthenticatedDbContext(sessionEpoch, userId);
+      if (!dbCtx.ok) {
+        if (dbCtx.reason !== 'session_changed' && isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          handleUnavailableWriteContext(dbCtx, sessionEpoch, userId, 'Could not save journey step to database. Changes reverted.');
+        }
+        return { ok: false, reason: dbCtx.reason };
+      }
+
+      const { client } = dbCtx;
+
+      // 1. Update sort_order on existing steps if re-sequencing was needed (non-destructive)
+      if (existingSortUpdates.length > 0) {
+        const updateResults = await Promise.all(
+          existingSortUpdates.map(u =>
+            client
+              .from('tasks')
+              .update({ sort_order: u.nextSortOrder })
+              .eq('id', u.id)
+              .eq('user_id', userId)
+              .select('id')
+              .maybeSingle()
+          )
+        );
+        const updateFailed = updateResults.some(r => !r || r.error);
+        if (updateFailed) {
+          await Promise.all(
+            existingSortUpdates
+              .filter((_, idx) => updateResults[idx] && !updateResults[idx].error && updateResults[idx].data && existingSortUpdates[idx].prevSortOrder !== null)
+              .map(u =>
+                client
+                  .from('tasks')
+                  .update({ sort_order: u.prevSortOrder })
+                  .eq('id', u.id)
+                  .eq('user_id', userId)
+              )
+          );
+          if (isSameUserSession(sessionEpoch, userId)) {
+            applyRevert();
+            showToast('Could not update journey step order in database. Changes reverted.', 'error');
+          }
+          return { ok: false, reason: 'sort_order_update_failed' };
+        }
+      }
+
+      // 2. Insert new step(s) with target sort_order values
+      const insertPayload = newTasks.map(nt => ({
+        id: nt.id,
+        user_id: userId,
+        client_id: nt.clientId,
+        journey_id: journey.id,
+        title: nt.title,
+        category: nt.category,
+        scheduled_time_label: nt.time,
+        priority: nt.priority,
+        deadline: null,
+        completed: false,
+        sort_order: nt.sortOrder
+      }));
+
+      const { data: insertedRows, error: insertErr } = await client
+        .from('tasks')
+        .insert(insertPayload)
+        .select();
+
+      const insertedAll = !insertErr && Array.isArray(insertedRows) && insertedRows.length === insertPayload.length;
+      if (!insertedAll) {
+        console.warn('Journey step insert failed:', insertErr ? insertErr.message : 'Incomplete step insert');
+        if (existingSortUpdates.length > 0) {
+          await Promise.all(
+            existingSortUpdates
+              .filter(u => u.prevSortOrder !== null)
+              .map(u =>
+                client
+                  .from('tasks')
+                  .update({ sort_order: u.prevSortOrder })
+                  .eq('id', u.id)
+                  .eq('user_id', userId)
+              )
+          );
+        }
+        if (isSameUserSession(sessionEpoch, userId)) {
+          applyRevert();
+          showToast('Could not save journey step to database. Changes reverted.', 'error');
+        }
+        return { ok: false, reason: 'step_insert_failed' };
+      }
+
+      if (isSameUserSession(sessionEpoch, userId)) {
+        const createdAtById = new Map((insertedRows || []).map(r => [r.id, r.created_at]));
+        newTasks.forEach(nt => {
+          const liveTask = state.tasks.find(t => t.id === nt.id);
+          const createdAt = createdAtById.get(nt.id);
+          if (liveTask && createdAt) {
+            liveTask.createdAt = createdAt;
+          }
+        });
+      }
+
+      let activeSettingSaved = true;
+      if (activateJourney) {
+        const { data: settingsData, error: settingsErr } = await persistUserSettingsPatch(
+          client,
+          userId,
+          { active_journey_id: journey.id },
+          'user_id, active_journey_id'
+        );
+        activeSettingSaved = !settingsErr && Boolean(settingsData);
+      }
+
+      return { ok: true, tasks: newTasks, activeSettingSaved };
+    });
+
+    return { tasks: newTasks, persistPromise };
+  }
 
   function handleTaskDelete(taskId) {
     const taskIdx = state.tasks.findIndex(t => t.id === taskId);
@@ -16349,15 +16845,21 @@
 
 
 
-  function openAiJourneyPreviewModal(suggestedTitle, steps) {
+  function openAiJourneyPreviewModal(suggestedTitle, steps, options = {}) {
 
     if (!dom.aiJourneyPreviewModal) return;
+
+    const existingJourneyId = options && options.existingJourneyId ? options.existingJourneyId : null;
 
     currentPreviewJourneyPlan = {
 
       title: suggestedTitle || 'New Journey',
 
-      steps: steps ? JSON.parse(JSON.stringify(steps)) : []
+      steps: steps ? JSON.parse(JSON.stringify(steps)) : [],
+
+      sourcePlanId: options && options.sourcePlanId ? options.sourcePlanId : null,
+
+      existingJourneyId
 
     };
 
@@ -16366,6 +16868,20 @@
     if (dom.aiJourneyPreviewTitle) {
 
       dom.aiJourneyPreviewTitle.value = currentPreviewJourneyPlan.title;
+
+    }
+
+
+
+    if (dom.confirmAiJourneySaveBtn) {
+
+      const hasExistingTarget = Boolean(
+
+        existingJourneyId && Array.isArray(state.journeys) && state.journeys.some(j => j && j.id === existingJourneyId)
+
+      );
+
+      dom.confirmAiJourneySaveBtn.textContent = hasExistingTarget ? 'Add to Journey' : 'Create Journey';
 
     }
 
@@ -16441,6 +16957,12 @@
 
       row.dataset.idx = idx;
 
+      if (step && Number.isFinite(step.sourcePlanIdx)) {
+
+        row.dataset.sourcePlanIdx = String(step.sourcePlanIdx);
+
+      }
+
       row.innerHTML = `
 
         <span class="ai-preview-step-num">${idx + 1}</span>
@@ -16474,14 +16996,20 @@
       return;
     }
 
-    const stepInputs = dom.aiJourneyPreviewStepsList.querySelectorAll('.ai-preview-step-input');
-    const validSteps = [];
-    stepInputs.forEach(input => {
-      const val = input.value.trim();
+    const stepRows = dom.aiJourneyPreviewStepsList.querySelectorAll('.ai-preview-step-row');
+    const validStepEntries = [];
+    stepRows.forEach(row => {
+      const input = row.querySelector('.ai-preview-step-input');
+      const val = input ? input.value.trim() : '';
       if (val) {
-        validSteps.push(val);
+        const parsedIdx = row.dataset.sourcePlanIdx !== undefined ? parseInt(row.dataset.sourcePlanIdx, 10) : NaN;
+        validStepEntries.push({
+          title: val,
+          stepIdx: Number.isFinite(parsedIdx) ? parsedIdx : null
+        });
       }
     });
+    const validSteps = validStepEntries.map(s => s.title);
 
     if (validSteps.length === 0) {
       showToast('Please include at least one step for the journey', 'warning');
@@ -16492,13 +17020,67 @@
 
     const userId = window.__wayloActiveUserId;
     const sessionEpoch = window.__wayloSessionEpoch || 0;
+    const sourcePlan = (currentPreviewJourneyPlan.sourcePlanId && state.aiGeneratedPlans)
+      ? state.aiGeneratedPlans[currentPreviewJourneyPlan.sourcePlanId]
+      : null;
+    let targetExistingJourney = null;
+    if (currentPreviewJourneyPlan.existingJourneyId && Array.isArray(state.journeys)) {
+      targetExistingJourney = state.journeys.find(j => j && j.id === currentPreviewJourneyPlan.existingJourneyId) || null;
+    }
+    if (!targetExistingJourney && sourcePlan) {
+      targetExistingJourney = findSavedJourneyForAiPlan(sourcePlan);
+    }
+
     isSavingJourney = true;
     if (dom.confirmAiJourneySaveBtn) {
       dom.confirmAiJourneySaveBtn.disabled = true;
-      dom.confirmAiJourneySaveBtn.textContent = 'Creating...';
+      dom.confirmAiJourneySaveBtn.textContent = targetExistingJourney ? 'Adding...' : 'Creating...';
     }
 
     try {
+      if (targetExistingJourney) {
+        const addedRes = addAiStepsToExistingJourney(
+          targetExistingJourney,
+          validStepEntries,
+          { sourcePlan, activateJourney: true }
+        );
+        if (!addedRes || !addedRes.tasks || addedRes.tasks.length === 0) return;
+
+        const outcome = addedRes.persistPromise ? await addedRes.persistPromise : { ok: false };
+        if (!isSameUserSession(sessionEpoch, userId)) return;
+        if (!outcome || !outcome.ok) return;
+
+        if (sourcePlan) {
+          sourcePlan.createdJourneyId = targetExistingJourney.id;
+        }
+        closeAiJourneyPreviewModal();
+        reconcileAiPlanAddedStates();
+
+        const activeClause = outcome.activeSettingSaved === false
+          ? ''
+          : ' It is now loaded as your active journey.';
+        const addedNoticeText = `🚀 Added ${validSteps.length} step${validSteps.length === 1 ? '' : 's'} to your journey: ${targetExistingJourney.title}!${activeClause}`;
+        appendChatMessage(
+          'bot',
+          `<p>🚀 Added <strong>${validSteps.length} step${validSteps.length === 1 ? '' : 's'}</strong> to your journey: <strong>${escapeHtml(targetExistingJourney.title)}</strong>!${activeClause}</p>`,
+          addedNoticeText,
+          {
+            structuredNotice: {
+              kind: 'journey_created',
+              journeyTitle: targetExistingJourney.title,
+              stepCount: validSteps.length,
+              isActive: outcome.activeSettingSaved !== false
+            }
+          }
+        );
+
+        const journeysContainer = document.getElementById('journeysList');
+        if (journeysContainer) {
+          journeysContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        return;
+      }
+
       const created = createJourneyWithSteps(title, validSteps);
       if (!created || !created.journey) return;
 
@@ -16513,6 +17095,9 @@
         return;
       }
 
+      if (sourcePlan) {
+        sourcePlan.createdJourneyId = created.journey.id;
+      }
       closeAiJourneyPreviewModal();
       reconcileAiPlanAddedStates();
 
@@ -16751,7 +17336,7 @@
     if (selection.scopes.includes('journeys')) {
       const activeJ = getActiveJourney();
       const summarizeJourney = (j) => {
-        const steps = allTasks.filter(t => t && t.journeyId === j.id);
+        const steps = getJourneyStepsOrdered(j.id, allTasks);
         const total = steps.length;
         const done = steps.filter(s => s.completed).length;
         const pct = total > 0 ? Math.round((done / total) * 100) : 0;
@@ -18203,12 +18788,16 @@
         try {
           const existingJourney = findSavedJourneyForAiPlan(plan);
           if (existingJourney) {
-            const createdTask = addNewTask(stepTitleText, 'coding', 'Today', 'medium', existingJourney.id, null);
-            if (!createdTask) {
+            const addedRes = addAiStepsToExistingJourney(
+              existingJourney,
+              [{ title: stepTitleText, stepIdx }],
+              { sourcePlan: plan }
+            );
+            if (!addedRes || !addedRes.tasks || addedRes.tasks.length === 0) {
               showToast('Could not save journey step to database. Please try again.', 'error');
               return;
             }
-            const outcome = createdTask._persistPromise ? await createdTask._persistPromise : { ok: false };
+            const outcome = addedRes.persistPromise ? await addedRes.persistPromise : { ok: false };
             if (!isSameUserSession(sessionEpoch, userId)) return;
             if (outcome && outcome.ok) {
               confirmed = true;
@@ -18218,7 +18807,7 @@
             }
           } else {
             const targetTitle = String(plan.title || 'New Journey').trim() || 'New Journey';
-            const created = createJourneyWithSteps(targetTitle, [stepTitleText]);
+            const created = createJourneyWithSteps(targetTitle, [stepTitleText], { stepSortOrders: [stepIdx] });
             if (!created || !created.journey) {
               showToast('Could not create journey in database. Please try again.', 'error');
               return;
@@ -18256,13 +18845,19 @@
         const planId = addAllBtn.dataset.planId;
         const plan = state.aiGeneratedPlans[planId];
         if (!plan) return;
-        const pendingSteps = (plan.steps || []).filter(s => !isAiJourneyStepSavedInDashboard(plan, s));
+        const existingJourney = findSavedJourneyForAiPlan(plan);
+        const pendingSteps = (plan.steps || [])
+          .map((s, sIdx) => (isAiJourneyStepSavedInDashboard(plan, s) ? null : { ...(s || {}), sourcePlanIdx: sIdx }))
+          .filter(Boolean);
         if (pendingSteps.length === 0) {
           reconcileAiPlanAddedStates();
           showToast('All steps from this journey card are already saved.', 'info');
           return;
         }
-        openAiJourneyPreviewModal(plan.title, pendingSteps);
+        openAiJourneyPreviewModal(plan.title, pendingSteps, {
+          sourcePlanId: planId,
+          existingJourneyId: existingJourney ? existingJourney.id : null
+        });
         return;
       }
 
@@ -18272,13 +18867,19 @@
         const planId = reviewDraftBtn.dataset.planId;
         const plan = state.aiGeneratedPlans[planId];
         if (!plan) return;
-        const pendingSteps = (plan.steps || []).filter(s => !isAiJourneyStepSavedInDashboard(plan, s));
+        const existingJourney = findSavedJourneyForAiPlan(plan);
+        const pendingSteps = (plan.steps || [])
+          .map((s, sIdx) => (isAiJourneyStepSavedInDashboard(plan, s) ? null : { ...(s || {}), sourcePlanIdx: sIdx }))
+          .filter(Boolean);
         if (pendingSteps.length === 0) {
           reconcileAiPlanAddedStates();
           showToast('All steps from this journey card are already saved.', 'info');
           return;
         }
-        openAiJourneyPreviewModal(plan.title, pendingSteps);
+        openAiJourneyPreviewModal(plan.title, pendingSteps, {
+          sourcePlanId: planId,
+          existingJourneyId: existingJourney ? existingJourney.id : null
+        });
         return;
       }
 
@@ -19596,7 +20197,7 @@
       if (!journey) return false;
       const title = String(journey.title || '').toLowerCase();
       if (title.includes(cleanQuery)) return true;
-      const journeySteps = (state.tasks || []).filter(t => t && t.journeyId === journey.id);
+      const journeySteps = getJourneyStepsOrdered(journey.id);
       return journeySteps.some(step => String(step.title || '').toLowerCase().includes(cleanQuery));
     });
 
@@ -19724,7 +20325,7 @@
         titleEl.className = 'search-result-title';
         titleEl.innerHTML = highlightSearchMatch(journey.title || 'Untitled Journey', cleanQuery);
 
-        const steps = (state.tasks || []).filter(t => t && t.journeyId === journey.id);
+        const steps = getJourneyStepsOrdered(journey.id);
         const completedSteps = steps.filter(t => t.completed).length;
 
         const subtitleEl = document.createElement('span');
