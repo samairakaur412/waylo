@@ -13,9 +13,9 @@
 
   const WAYLO_SUPABASE_CONFIG = {
     // 1. Supabase Project URL (e.g. "https://xyzcompany.supabase.co")
-    url: 'YOUR_SUPABASE_URL',
+    url: 'https://gbtwylxmdfdlscgnwnxl.supabase.co',
     // 2. Supabase Publishable key (safe client-side public key ONLY)
-    publishableKey: 'YOUR_SUPABASE_PUBLISHABLE_KEY'
+    publishableKey: 'sb_publishable_KGY_JjHLcux8oksAQcK4qg_yx3ZdHlX'
   };
 
   // Production API origin (e.g. "https://waylo-0rbg.onrender.com" or "/" for same-origin proxy).
@@ -672,8 +672,13 @@
       if (isConfigured()) {
         return init();
       }
-      const loaded = await loadConfigFromBackend(configEndpointOrOptions);
-      return loaded && loaded.client ? loaded.client : null;
+      // Authentication/Supabase must not depend on Render cold starts by default.
+      // Only fetch remote config if an explicit endpoint/options argument was supplied.
+      if (configEndpointOrOptions) {
+        const loaded = await loadConfigFromBackend(configEndpointOrOptions);
+        return loaded && loaded.client ? loaded.client : null;
+      }
+      return init();
     })();
 
     try {

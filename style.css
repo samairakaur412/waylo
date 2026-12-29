@@ -53058,6 +53058,23 @@ input[type="date"].modal-field-input::-webkit-calendar-picker-indicator:hover {
   cursor: not-allowed;
 }
 
+.ai-cold-start-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ai-cold-start-status {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #524285;
+  background-color: #F4F1FA;
+  border: 1px solid #DCD3F0;
+  border-radius: 10px;
+  padding: 5px 10px;
+}
+
 /* ==========================================================================
    AI CHAT AUTO-EXPANDING TEXTAREA & FLEX SCROLL REFINEMENTS
    ========================================================================== */

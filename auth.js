@@ -1259,7 +1259,11 @@
     }
 
     try {
-      const { data, error } = await client.auth.getSession();
+      const sessionPromise = client.auth.getSession();
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('Authentication session check timed out.')), 15000);
+      });
+      const { data, error } = await Promise.race([sessionPromise, timeoutPromise]);
       if (error) {
         showAuthScreen('login');
         showAlert(formatAuthError(error, 'login'), 'error');
@@ -1297,6 +1301,15 @@
   }
 
   async function initializeAuthConnectionAndSession(options = {}) {
+    const syncClient = (window.WayloSupabase && typeof window.WayloSupabase.getClient === 'function')
+      ? window.WayloSupabase.getClient()
+      : null;
+    if (syncClient) {
+      authClient = syncClient;
+      await completeAuthBootstrapWithClient(syncClient, initialUrlSignals);
+      return true;
+    }
+
     const revealImmediately = Boolean(options && options.revealWakingImmediately);
     let wakingTimerId = null;
 

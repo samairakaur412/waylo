@@ -17459,8 +17459,12 @@
     return snapshot;
   }
 
-  const AI_REQUEST_TIMEOUT_MS = 60000;  // Must exceed backend bounded deadline (40s) + final attempt timeout (15s)
+  const AI_REQUEST_TIMEOUT_MS = 45000;  // Single-attempt ceiling (exceeds backend 40s Gemini deadline)
+  const AI_COLD_START_TOTAL_TIMEOUT_MS = 75000; // Total budget across bounded cold-start retries
+  const AI_COLD_START_RETRY_DELAYS_MS = [1500, 3000, 5000, 8000];
+  const AI_COLD_START_HINT_DELAY_MS = 1800;
   const DEFAULT_AI_UNAVAILABLE_TEXT = 'Waylo is temporarily unavailable. Please try again.';
+  const DEFAULT_AI_COLD_START_EXHAUSTED_TEXT = 'Waylo AI is still waking up or unreachable right now. Please tap Retry to try again.';
   const aiRateLimitCooldowns = new Map(); // Keyed by `${userId}:${scope}` ('chat'|'journey'|'habits'|'daily'|'global')
 
   function getAiEndpointScopeFromUrl(endpoint) {
@@ -17622,11 +17626,17 @@
       }
     };
 
+    const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+
     const sendWithToken = async (token, attemptTimeoutMs) => {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       let timerId = null;
+      let timedOut = false;
       if (controller) {
-        timerId = setTimeout(() => controller.abort(), Math.max(1000, attemptTimeoutMs));
+        timerId = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, Math.max(1000, attemptTimeoutMs));
       }
       try {
         const fetchOpts = {
@@ -17639,6 +17649,13 @@
         };
         if (controller) fetchOpts.signal = controller.signal;
         return await fetch(endpoint, fetchOpts);
+      } catch (fetchErr) {
+        if (timedOut || (fetchErr && fetchErr.name === 'AbortError')) {
+          const timeoutErr = new Error('AI request timed out while connecting to the server.');
+          timeoutErr.isColdStartTimeout = true;
+          throw timeoutErr;
+        }
+        throw fetchErr;
       } finally {
         if (timerId !== null) clearTimeout(timerId);
       }
@@ -17660,6 +17677,17 @@
       throw err;
     }
 
+    const retryDelaysMs = Array.isArray(requestMeta && requestMeta.retryDelaysMs)
+      ? requestMeta.retryDelaysMs
+      : AI_COLD_START_RETRY_DELAYS_MS;
+    const maxTotalMs = (requestMeta && Number.isFinite(requestMeta.maxTotalMs))
+      ? Math.max(500, Number(requestMeta.maxTotalMs))
+      : AI_COLD_START_TOTAL_TIMEOUT_MS;
+    const onColdStartStatus = (requestMeta && typeof requestMeta.onColdStartStatus === 'function')
+      ? requestMeta.onColdStartStatus
+      : null;
+    const maxAttempts = retryDelaysMs.length + 1;
+
     const startMs = Date.now();
     let accessToken = await getToken(false);
     if (!isSameActiveSession()) {
@@ -17671,33 +17699,55 @@
       throw makeAbortFlagError('isAuthExpired', 'Please sign in to continue.');
     }
 
-    try {
-      const elapsedFirst = Date.now() - startMs;
-      let res = await sendWithToken(accessToken, Math.max(5000, timeoutMs - elapsedFirst));
+    for (let attemptIdx = 0; attemptIdx < maxAttempts; attemptIdx++) {
       if (!isSameActiveSession()) {
         throw makeAbortFlagError('isSessionChanged');
       }
 
-      if (res.status === 401) {
-        const refreshedToken = await getToken(true);
+      const elapsed = Date.now() - startMs;
+      const remainingTotalMs = maxTotalMs - elapsed;
+      if (attemptIdx > 0 && remainingTotalMs <= 0) {
+        break;
+      }
+
+      const attemptBudgetMs = attemptIdx === 0
+        ? Math.min(Math.max(1000, timeoutMs), Math.max(1000, maxTotalMs))
+        : Math.min(Math.max(1000, timeoutMs), Math.max(1000, remainingTotalMs));
+
+      if (attemptIdx > 0 && onColdStartStatus) {
+        onColdStartStatus(`Waking up Waylo AI... (reconnecting ${attemptIdx + 1}/${maxAttempts})`);
+      }
+
+      try {
+        let res = await sendWithToken(accessToken, attemptBudgetMs);
         if (!isSameActiveSession()) {
           throw makeAbortFlagError('isSessionChanged');
         }
-        if (refreshedToken) {
-          const elapsedBeforeRetry = Date.now() - startMs;
-          const remainingMs = Math.max(8000, timeoutMs - elapsedBeforeRetry);
-          res = await sendWithToken(refreshedToken, remainingMs);
+
+        if (res.status === 401) {
+          const refreshedToken = await getToken(true);
           if (!isSameActiveSession()) {
             throw makeAbortFlagError('isSessionChanged');
           }
+          if (refreshedToken) {
+            accessToken = refreshedToken;
+            const elapsedBeforeRetry = Date.now() - startMs;
+            const remainingMs = Math.max(8000, maxTotalMs - elapsedBeforeRetry);
+            res = await sendWithToken(refreshedToken, Math.min(Math.max(5000, timeoutMs), remainingMs));
+            if (!isSameActiveSession()) {
+              throw makeAbortFlagError('isSessionChanged');
+            }
+          }
+          if (!refreshedToken || res.status === 401) {
+            await triggerExpiredSessionRedirect();
+            throw makeAbortFlagError('isAuthExpired', 'Your session has expired. Please sign in again.');
+          }
         }
-        if (!refreshedToken || res.status === 401) {
-          await triggerExpiredSessionRedirect();
-          throw makeAbortFlagError('isAuthExpired', 'Your session has expired. Please sign in again.');
-        }
-      }
 
-      if (!res.ok) {
+        if (res.ok) {
+          return await res.json();
+        }
+
         if (res.status === 429) {
           const retryAfterSec = parseRetryAfterSeconds(res);
           let serverDetail = null;
@@ -17713,34 +17763,66 @@
           const rateErr = new Error(rateMsg);
           rateErr.userMessage = rateMsg;
           rateErr.isRateLimited = true;
+          rateErr.nonRetryable = true;
           rateErr.statusCode = 429;
           rateErr.retryAfterSeconds = retryAfterSec;
           throw rateErr;
         }
 
-        let userErr = DEFAULT_AI_UNAVAILABLE_TEXT;
-        if (res.status === 400 || res.status === 422) {
-          userErr = "Waylo couldn't process that message. Please check it and try again.";
-        }
+        let errBody = null;
         try {
-          const errBody = await res.json();
-          if (errBody && typeof errBody.detail === 'string' && errBody.detail.trim() && errBody.detail.length <= 160 && !/\b(traceback|exception|error:|api[_\s-]?key|status\s+\d+)\b/i.test(errBody.detail)) {
+          errBody = await res.json();
+        } catch (_parseErr) {
+          errBody = null;
+        }
+
+        const hasFastApiDetail = Boolean(errBody && typeof errBody.detail === 'string' && errBody.detail.trim());
+        const isColdStartHttp = (
+          res.status === 408 ||
+          res.status === 502 ||
+          res.status === 504 ||
+          ((res.status === 503 || res.status >= 500) && !hasFastApiDetail)
+        );
+
+        if (!isColdStartHttp) {
+          let userErr = DEFAULT_AI_UNAVAILABLE_TEXT;
+          if (res.status === 400 || res.status === 422) {
+            userErr = "Waylo couldn't process that message. Please check it and try again.";
+          }
+          if (hasFastApiDetail && errBody.detail.trim().length <= 160 && !/\b(traceback|exception|error:|api[_\s-]?key|status\s+\d+)\b/i.test(errBody.detail)) {
             userErr = errBody.detail.trim();
           }
-        } catch (_parseErr) {
-          // Keep safe default message on non-JSON error responses
+          const err = new Error(userErr);
+          err.userMessage = userErr;
+          err.nonRetryable = true;
+          throw err;
         }
-        const err = new Error(userErr);
-        err.userMessage = userErr;
-        throw err;
+      } catch (err) {
+        if (err && (err.isSessionChanged || err.isAuthExpired || err.isRateLimited || err.nonRetryable)) {
+          throw err;
+        }
       }
-      return await res.json();
-    } catch (err) {
-      if (err && (err.isSessionChanged || err.isAuthExpired || err.userMessage)) throw err;
-      const wrapped = new Error(DEFAULT_AI_UNAVAILABLE_TEXT);
-      wrapped.userMessage = DEFAULT_AI_UNAVAILABLE_TEXT;
-      throw wrapped;
+
+      const elapsedAfterAttempt = Date.now() - startMs;
+      const remainingAfterAttempt = maxTotalMs - elapsedAfterAttempt;
+      if (attemptIdx >= maxAttempts - 1 || remainingAfterAttempt <= 0) {
+        break;
+      }
+
+      const plannedDelay = Math.max(0, Number(retryDelaysMs[attemptIdx]) || 0);
+      const boundedDelay = Math.min(plannedDelay, remainingAfterAttempt);
+      if (boundedDelay > 0) {
+        if (onColdStartStatus) {
+          onColdStartStatus('Waking up Waylo AI... this may take a few seconds.');
+        }
+        await waitMs(boundedDelay);
+      }
     }
+
+    const exhaustedErr = new Error(DEFAULT_AI_COLD_START_EXHAUSTED_TEXT);
+    exhaustedErr.userMessage = DEFAULT_AI_COLD_START_EXHAUSTED_TEXT;
+    exhaustedErr.isColdStartExhausted = true;
+    throw exhaustedErr;
   }
 
   function executeAiPromptRequest({ convId, resetEpoch, cleanPrompt, userMsgId = null, replaceErrorId = null }) {
@@ -17836,10 +17918,64 @@
 
     let requestSettled = false;
 
+    const updateAiTypingStatusUi = (statusText) => {
+      if (requestSettled) return;
+      if ((window.__wayloSessionEpoch || 0) !== requestSessionEpoch || window.__wayloActiveUserId !== requestUserId) {
+        return;
+      }
+      const latestConv = state.conversations.find(c => c.id === convId);
+      if (!latestConv || (latestConv._resetEpoch || 0) !== resetEpoch) return;
+      const slot = latestConv.messages.find(m => m && m.typingId === typingId);
+      if (!slot || !slot.isTyping) return;
+
+      const cleanStatus = String(statusText || 'Waking up Waylo AI... this may take a few seconds.').trim();
+      slot.html = (
+        '<div class="ai-cold-start-loading">' +
+          '<div class="ai-typing-indicator"><span></span><span></span><span></span></div>' +
+          `<span class="ai-cold-start-status">${escapeHtml(cleanStatus)}</span>` +
+        '</div>'
+      );
+
+      if (state.activeConversationId === convId) {
+        [dom.cardAiChatMessages, dom.aiChatMessages].forEach(container => {
+          if (!container) return;
+          const typingDots = container.querySelector('.ai-typing-indicator');
+          const bubble = typingDots ? typingDots.closest('.ai-msg-bubble') : null;
+          if (!bubble) return;
+          const existingStatus = bubble.querySelector('.ai-cold-start-status');
+          if (existingStatus) {
+            existingStatus.textContent = cleanStatus;
+          } else {
+            bubble.innerHTML = slot.html;
+          }
+        });
+      }
+    };
+
+    const coldHintTimerId = setTimeout(() => {
+      updateAiTypingStatusUi('Waking up Waylo AI... this may take a few seconds.');
+    }, AI_COLD_START_HINT_DELAY_MS);
+
+    const allowTestTimingOverride = Boolean(
+      window.__WAYLO_AI_RETRY_TEST_CONFIG__ &&
+      typeof window.__WAYLO_AI_RETRY_TEST_CONFIG__ === 'object' &&
+      (!window.WayloConfig || typeof window.WayloConfig.isProductionBrowserContext !== 'function' || !window.WayloConfig.isProductionBrowserContext())
+    );
+    const retryOverride = allowTestTimingOverride ? window.__WAYLO_AI_RETRY_TEST_CONFIG__ : {};
+    const requestAttemptTimeoutMs = Number.isFinite(retryOverride.attemptTimeoutMs)
+      ? Math.max(500, Number(retryOverride.attemptTimeoutMs))
+      : AI_REQUEST_TIMEOUT_MS;
+
     const aiPromise = endpoint
-      ? fetchAiJsonWithTimeout(endpoint, payload, AI_REQUEST_TIMEOUT_MS, {
+      ? fetchAiJsonWithTimeout(endpoint, payload, requestAttemptTimeoutMs, {
           sessionEpoch: requestSessionEpoch,
-          userId: requestUserId
+          userId: requestUserId,
+          retryDelaysMs: retryOverride.retryDelaysMs,
+          maxTotalMs: retryOverride.maxTotalMs,
+          onColdStartStatus: (statusText) => {
+            clearTimeout(coldHintTimerId);
+            updateAiTypingStatusUi(statusText);
+          }
         })
       : Promise.reject(Object.assign(new Error(DEFAULT_AI_UNAVAILABLE_TEXT), {
           userMessage: 'Waylo AI API endpoint is not configured securely for this environment.'
@@ -18019,6 +18155,7 @@
         }
       })
       .finally(() => {
+        clearTimeout(coldHintTimerId);
         if (replaceErrorId) {
           inFlightAiRetryIds.delete(replaceErrorId);
         }
